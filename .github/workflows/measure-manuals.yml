@@ -24,9 +24,6 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - name: Install (no third-party install scripts)
-        run: npm ci --ignore-scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Measure
-        run: node scripts/measure-manuals.mjs
-      - name: Request log per product
-        if: always()
-        run: node -e 'for (const r of require("./.measure/results.json")) console.log("##", r.brand, r.model, r.ok ? "ok" : r.stop, "\n" + (r.manuals ?? []).map((m) => "   = " + m.score + " " + m.title + " " + m.url).join("\n") + "\n" + r.log.map((l) => "   " + l).join("\n"))'
+        run: node scripts/measure-manuals.mjs --log

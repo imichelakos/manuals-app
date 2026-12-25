@@ -1,6 +1,6 @@
 // Μέτρηση της αυτόματης εύρεσης εγχειριδίου (src/services/manualFinder) στα πραγματικά sites των κατασκευαστών, χωρίς
 // εκτέλεση JavaScript — όπως θα το έκανε η εφαρμογή. Δεν κατεβάζει εγχειρίδια: διαβάζει μόνο την αρχή κάθε PDF.
-// Χρήση: node scripts/measure-manuals.mjs [μάρκα…]     Αποτελέσματα: πίνακας και .measure/results.json
+// Χρήση: node scripts/measure-manuals.mjs [--log] [μάρκα…]   (--log: κάθε αίτημα)   Αποτελέσματα: πίνακας και .measure/results.json
 import { build } from 'esbuild';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -41,7 +41,8 @@ async function fetcher(url, { maxBytes, signal }) {
   return { status: r.status, url: r.url, type: r.headers.get('content-type') ?? '', body: new Uint8Array(Buffer.concat(chunks)).subarray(0, maxBytes) };
 }
 
-const only = process.argv.slice(2).map((x) => x.toLowerCase());
+const args = process.argv.slice(2);
+const only = args.filter((x) => x !== '--log').map((x) => x.toLowerCase());
 const todo = PRODUCTS.filter(([b]) => !only.length || only.includes(b.toLowerCase()));
 const results = [];
 const queue = [...todo];
@@ -60,3 +61,11 @@ console.log('\n| Μάρκα | Μοντέλο | Αποτέλεσμα | Από | �
 for (const r of results) console.log(`| ${r.brand} | ${r.model} | ${r.ok ? `✓ ${r.manuals[0].url}` : `${r.stop}${r.page ? ` (${r.page})` : ''}`} | ${r.site?.source ?? ''} | ${r.requests} | ${r.seconds} |`);
 console.log(`\nΒρέθηκαν ${results.filter((r) => r.ok).length} από ${results.length}. Χρειάζεται έλεγχος με το μάτι ότι κάθε PDF είναι το σωστό εγχειρίδιο.`);
 writeFileSync(path.join(out, 'results.json'), JSON.stringify(results, null, 1));
+if (args.includes('--log')) {
+  for (const r of results) {
+    console.log(`\n## ${r.brand} ${r.model}: ${r.ok ? 'ok' : r.stop}`);
+    for (const m of r.manuals ?? []) console.log(`   = ${m.score} ${m.title} ${m.url}`);
+    for (const l of r.log) console.log(`   ${l}`);
+  }
+}
+process.exit(0); // ανοιχτές συνδέσεις δεν κρατούν τη διεργασία
