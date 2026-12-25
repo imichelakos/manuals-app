@@ -35,6 +35,17 @@ const watch = (page) => {
   page.on('response', (r) => { if (r.status() >= 400) errors.push(`HTTP ${r.status()} ${r.url()}`); });
 };
 const step = (name) => console.log(`• ${name}`);
+/**
+ * Περιμένει μέχρι ο locator να έχει n στοιχεία (έως 5 s), αντί για σταθερή αναμονή: η αναζήτηση της βιβλιοθήκης
+ * (useDeferredValue) και τα φίλτρα ενημερώνουν τη λίστα με καθυστέρηση που εξαρτάται από το φόρτο του μηχανήματος —
+ * με 150 ms το CI αποτύγχανε τυχαία («αναζήτηση «φιλτρο»», 7 και 14/12/2026).
+ */
+async function expectCount(loc, n, msg) {
+  const until = Date.now() + 5000;
+  let c = await loc.count();
+  while (c !== n && Date.now() < until) { await new Promise((r) => setTimeout(r, 50)); c = await loc.count(); }
+  assert.equal(c, n, msg);
+}
 
 /** Δοκιμαστικές εικόνες, ζωγραφισμένες σε canvas: εξώφυλλο εγχειριδίου με δύο QR, και απόδειξη με ημερομηνία. */
 async function makeImages(page) {
@@ -249,8 +260,7 @@ try {
 
   step('αναζήτηση και φίλτρα');
   const cards = page.locator('ul > li a[href^="#/item/"]');
-  await cards.first().waitFor();
-  assert.equal(await cards.count(), 2);
+  await expectCount(cards, 2, 'βιβλιοθήκη');
   await cards.filter({ hasText: 'Samsung' }).getByText('Κουζίνα').waitFor(); // κατηγορία με εικονίδιο στην κάρτα
   await cards.filter({ hasText: 'Samsung' }).getByText('+1 μέρος σε εγγύηση').waitFor();
   await page.getByText('σελίδες ψηφιακά').waitFor();                   // 3 σελίδες στο PDF → 2 φύλλα → ≈ 5 g
@@ -260,15 +270,14 @@ try {
   const search = page.getByRole('searchbox');
   for (const [q, n] of [['πλυντ', 1], ['psyg', 1], ['wau28', 1], ['samsnug', 1], ['φιλτρο', 1], ['εξοχικο', 1], ['παπαδοπουλος', 1], ['zzz', 0], ['', 2]]) {
     await search.fill(q);
-    await page.waitForTimeout(150);
-    assert.equal(await cards.count(), n, `αναζήτηση «${q}»`);
+    await expectCount(cards, n, `αναζήτηση «${q}»`);
   }
   await search.fill('bosch');
-  await page.waitForTimeout(200);
+  await expectCount(cards, 1, 'αναζήτηση «bosch»');
   await shot('09-search');
   await search.fill('');
   await page.getByRole('button', { name: /^Χωρίς ψηφιακό/ }).click();
-  assert.equal(await cards.count(), 1);
+  await expectCount(cards, 1, 'φίλτρο «Χωρίς ψηφιακό»');
   await page.getByRole('button', { name: /^Χωρίς ψηφιακό/ }).click();
   await page.getByRole('button', { name: /^Φίλτρα/ }).click();
   await page.getByRole('heading', { name: 'Φίλτρα' }).waitFor();
@@ -280,9 +289,9 @@ try {
   await page.waitForTimeout(400);
   await shot('10-filters');
   await page.getByRole('button', { name: 'Εμφάνιση 1 προϊόντος' }).click();
-  assert.equal(await cards.count(), 1);
+  await expectCount(cards, 1, 'φίλτρο «Έχει λήξει»');
   await page.getByRole('button', { name: 'Καθαρισμός', exact: true }).click();
-  assert.equal(await cards.count(), 2);
+  await expectCount(cards, 2, 'καθαρισμός φίλτρων');
 
   step('ειδοποιήσεις: κρατιούνται στη λίστα μέχρι να σβηστούν (σύρσιμο ή ×)');
   await page.getByRole('button', { name: 'Ειδοποιήσεις: 1' }).click(); // έληξε: μένει μόνο η ειδοποίηση της ημέρας λήξης
