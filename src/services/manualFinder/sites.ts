@@ -63,7 +63,7 @@ export class SiteQueue {
     else if (hostHasBrand(host, this.brand)) n += 1;
     if (host.replace(/^www\./, '') !== main) n -= 3;                        // υποτομέας: apps., ir., news.
     if (/home|applian|haushalt|electronics|consumer|support|service|manual|shop|store/.test(s)) n += 2;
-    if (/corp|group|career|jobs|press|news|media|invest|foundation|stiftung|blog|communit|challenge|financ|(?<![a-z])(?:ir|csr)(?![a-z])/.test(host)) n -= 4;
+    if (/corp|group|career|jobs|(?<![a-z])press|news|media|invest|foundation|stiftung|blog|communit|challenge|financ|(?<![a-z])(?:ir|csr)(?![a-z])/.test(host)) n -= 4;
     return n;
   }
 }

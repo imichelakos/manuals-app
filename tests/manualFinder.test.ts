@@ -45,6 +45,9 @@ test('sitemaps: index, CDATA, όχι image:loc· σειρά ανάγνωσης',
   const score = (u: string) => sitemapScore(u, EL);
   assert.ok(score('https://x.com/gr/sitemap-products.xml') > score('https://x.com/fr/sitemap-products.xml'));
   assert.ok(score('https://x.com/sitemap-products.xml') > score('https://x.com/sitemap-news.xml'));
+  assert.ok(sitemapScore('https://www.nespresso.com/shared_res/sitemap-index.xml', EL) >= 0);        // όχι «press»
+  const long = `https://x.com/s.xml?context=${'a'.repeat(400)}`;
+  assert.deepEqual(parseSitemap(`<sitemapindex><loc>${long}</loc></sitemapindex>`).index, [long]);
   assert.ok(score('https://x.com/support/audio-video/sitemap.xml') > 0);           // Sony: κατηγορία, όχι βίντεο
   assert.ok(score('https://x.com/gr/sitemap-videos.xml') < score('https://x.com/gr/sitemap.xml'));
 });
@@ -76,6 +79,13 @@ test('readPage: σύνδεσμος, JSON, κουμπί, χωρίς .pdf — κα
   assert.deepEqual(d.manuals.map((m) => m.url), ['https://gscs.x.com/open/downloadFile?fileId=A1']);
   // Dyson, Anker: το μόνο PDF της σελίδας είναι άσχετο
   assert.equal(best('<a href="/n.pdf">Data notice</a><a href="/battery.pdf">Battery document</a>').manuals.length, 0);
+  // Miele: ετικέτα πριν από ένα γενικό «Λήψεις», με λατινικό O — όχι το φυλλάδιο που προηγείται
+  const row = (label: string, f: string) => `<div><h4>${label}</h4><a href="https://m.x.com/${f}.pdf">Λήψεις</a></div>`;
+  const g = best(row('Δήλωση συμμόρφωσης ΕΕ', '00') + row('Φυλλάδιο προϊόντος', 'FS_1') + row('Oδηγίες χρήσης', '01') + row('Ενεργειακή ετικέτα', '04') + row('Κάτι άλλο', '05'));
+  assert.deepEqual(g.manuals.map((m) => m.url), ['https://m.x.com/01.pdf']);
+  // De'Longhi, LG: κουμπί κατεβάσματος χωρίς .pdf και με γενικό κείμενο
+  const h = best('<p>Εγχειρίδιο χρήσης</p><a href="https://lib.x.com/directLinkImage?assetId=303203&amp;download=true">Κατεβάστε</a><p>Software</p><a href="https://lib.x.com/directLinkImage?assetId=9&amp;download=true">Κατεβάστε</a>');
+  assert.deepEqual(h.manuals.map((m) => m.url), ['https://lib.x.com/directLinkImage?assetId=303203&download=true']);
   // Electrolux: η νομική εγγύηση δεν είναι εγχειρίδιο
   assert.equal(best('<a href="/legal-guarantee_notice-den.pdf">Deine gesetzlichen Gewährleistungsrechte</a>').manuals.length, 0);
   // πλήρες εγχειρίδιο πριν από τον γρήγορο οδηγό

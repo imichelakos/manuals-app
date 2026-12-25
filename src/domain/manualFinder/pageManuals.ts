@@ -2,9 +2,9 @@
  * Το εγχειρίδιο μέσα στο HTML μιας σελίδας προϊόντος ή υποστήριξης, ΧΩΡΙΣ εκτέλεση JavaScript. Στη μέτρηση 27 προϊόντων
  * (25/11/2026) το PDF βρισκόταν: σε κανονικό σύνδεσμο (Miele, Samsung), μόνο σε ενσωματωμένο JSON (Bosch, Siemens), σε
  * data-attribute κουμπιού (Canon), ή σε σύνδεσμο που δεν τελειώνει σε .pdf (LG, De'Longhi).
- * Κάθε σύνδεσμος κρίνεται από τις λέξεις του: τίτλος, όνομα αρχείου και το πλησιέστερο κείμενο γύρω του.
+ * Κάθε σύνδεσμος κρίνεται από τις λέξεις του: τίτλος, όνομα αρχείου και, αν αυτά δεν λένε τίποτα, η ετικέτα πριν από αυτόν.
  */
-import { attr, cleanText } from '../linkPreview';
+import { attr, cleanText, decodeEntities } from '../linkPreview';
 import { fileNameOf } from '../pdfLinks';
 import { localeScore, type Locale } from './locale';
 import type { ModelMatch } from './modelMatch';
@@ -16,14 +16,14 @@ const MANUAL = new RegExp([
   'bedienungsanleitung', 'gebrauchsanweisung', 'betriebsanleitung', 'gebrauchsanleitung', 'referenzanleitung', 'handbuch',
   'mode[\\s_-]*d.?emploi', 'notice[\\s_-]*(?:d|technique)', 'manuel', 'manuale', 'istruzioni', 'manual de', 'instrucciones', 'instru[cç][oõ]es',
   'handleiding', 'gebruiksaanwijzing', 'instrukcja', 'n[aá]vod', 'bruksanvisning', 'brugsanvisning', 'k[aä]ytt[oö]ohje', 'kullan[iı]m',
-  'utilizare', '[uú]tmutat[oó]', 'εγχειρ[ιί]δι', 'οδηγι', 'οδηγ[ιί]ες',
+  'utilizare', '[uú]tmutat[oó]', 'εγχειρ[ιί]δι', 'οδηγ[ιί]',
 ].join('|'), 'giu');
 /** Πιο σύντομο έντυπο: δεκτό, αλλά μετά από το πλήρες εγχειρίδιο. */
 const SHORT = /quick|(?<![a-z])qsg(?![a-z])|kurzanleitung|rapide|r[aá]pida|rapida|snelstart|install|montage|einbau|setup|set-up|εγκατάστασ|γρήγορ/iu;
 /** Άλλα έγγραφα που συνοδεύουν το προϊόν. */
 const OTHER = new RegExp([
   'energy', 'energie', 'fiche', 'label', 'declaration', 'conformity', 'konformit', 'conformit', '(?<![a-z])(?:doc|dop|gpl|msds|sds)(?![a-z])', 'data[\\s_-]*(?:sheet|notice)',
-  'datenblatt', 'datasheet', 'product[\\s_-]*information', 'spec(?:ification)?s?(?![a-z])', 'privacy', 'datenschutz', 'licen[cs]e', 'lizenz', 'warranty', 'garantie', 'guarantee', 'gew[aä]hrleistung', 'εγγ[υύ]ηση', 'brochure', 'prospekt',
+  'datenblatt', 'datasheet', 'product[\\s_-]*information', 'spec(?:ification)?s?(?![a-z])', 'privacy', 'datenschutz', 'licen[cs]e', 'lizenz', 'warranty', 'garantie', 'guarantee', 'gew[aä]hrleistung', 'εγγ[υύ]ηση', 'φυλλ[αά]διο', 'δ[ηή]λωση', 'συμμ[οό]ρφωσ', 'ετικ[εέ]τα', 'software', 'firmware', 'driver', 'acrobat', '[oö]kodesign', 'ecodesign', 'brochure', 'prospekt',
   'leaflet', 'catalog', 'katalog', 'battery', 'batterie', 'spare[\\s_-]*parts?', 'ersatzteil', 'terms', 'agb', 'safety[\\s_-]*(?:sheet|information)', 'recycl', 'sustainab', 'ενεργειακ',
 ].join('|'), 'giu');
 
@@ -32,33 +32,29 @@ export interface PageLinks { manuals: ManualCandidate[]; /** έγγραφα πο
 
 /** από εδώ και πάνω ο σύνδεσμος θεωρείται εγχειρίδιο */
 export const MANUAL_SCORE = 5;
-const CONTEXT_BEFORE = 400;
-const CONTEXT_AFTER = 150;
+const CONTEXT = 400;
 
 /** διεύθυνση γραμμένη μέσα σε JSON ή attribute → κανονική */
 const unescape = (s: string) => s.replace(/\\u002[fF]/g, '/').replace(/\\u0026/g, '&').replace(/\\\//g, '/').replace(/&quot;/g, '"').replace(/&#x2[fF];/g, '/');
 const words = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
-const spaced = (s: string) => s.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_+]/g, ' ');
+/** ελληνικές λέξεις γραμμένες με λατινικό πρώτο γράμμα («Oδηγίες» στο miele.gr) */
+const LOOKALIKE: Record<string, string> = { A: 'Α', B: 'Β', E: 'Ε', Z: 'Ζ', H: 'Η', I: 'Ι', K: 'Κ', M: 'Μ', N: 'Ν', O: 'Ο', P: 'Ρ', T: 'Τ', Y: 'Υ', X: 'Χ', o: 'ο', v: 'ν' };
+const spaced = (s: string) => s.replace(/[A-Za-z](?=[\u0370-\u03ff])/g, (c) => LOOKALIKE[c] ?? c).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_+]/g, ' ');
 
-/** απόσταση του πλησιέστερου ταιριάσματος από τη θέση του συνδέσμου· Infinity αν δεν υπάρχει */
-function nearest(re: RegExp, before: string, after: string): number {
-  let d = Infinity;
-  for (const m of before.matchAll(re)) d = Math.min(d, before.length - (m.index + m[0].length));
-  for (const m of after.matchAll(re)) { d = Math.min(d, m.index + 60); break; } // ό,τι ακολουθεί ανήκει συχνότερα στον επόμενο
-  return d;
-}
+/** θέση του τελευταίου ταιριάσματος· -1 αν δεν υπάρχει */
+const last = (re: RegExp, s: string) => { let at = -1; for (const m of s.matchAll(re)) at = m.index; return at; };
+/** τι λέει ένα κείμενο που προηγείται του συνδέσμου: 1 εγχειρίδιο, -1 άλλο έγγραφο, 0 τίποτα· κερδίζει η τελευταία λέξη */
+const says = (s: string) => Math.sign(last(MANUAL, s) - last(OTHER, s));
 
-function score(own: string, before: string, after: string, url: string, match: (s: string) => ModelMatch, locale: Locale): number {
+/** label: από τον προηγούμενο σύνδεσμο ως αυτόν (η ετικέτα του)· earlier: ό,τι προηγείται, πολύ πιο αδύναμη ένδειξη */
+function score(own: string, label: string, earlier: string, url: string, match: (s: string) => ModelMatch, locale: Locale): number {
   const text = spaced(own);
   let n = 0;
   const manual = text.search(MANUAL) >= 0, other = text.search(OTHER) >= 0;
   if (manual) n += 8;
   if (other) n -= manual ? 4 : 10;
-  if (!manual && !other) {
-    // ο ίδιος ο σύνδεσμος δεν λέει τίποτα: το πλησιέστερο κείμενο («user-manuals» στο JSON της Bosch)
-    const m = nearest(MANUAL, before, after), o = nearest(OTHER, before, after);
-    if (m < o) n += 6; else if (o < m) n -= 6;
-  }
+  // ο ίδιος ο σύνδεσμος δεν λέει τίποτα («Λήψη», «9001899509_C.pdf»): η ετικέτα πριν από αυτόν
+  if (!manual && !other) n += says(label) * 6 || says(earlier) * 2;
   if (SHORT.test(text)) n -= 2;
   if (match(own) !== 'none' || match(url) !== 'none') n += 2;
   return n + Math.max(-1, Math.min(2, localeScore(url, locale) / 2));
@@ -73,9 +69,14 @@ export function readPage(html: string, pageUrl: string, match: (s: string) => Mo
     if (!old || n > old.score) found.set(url, { url, title: title || old?.title || fileNameOf(url), score: n });
   };
   const resolve = (href: string): URL | null => {
-    try { const u = new URL(cleanText(href), pageUrl); u.hash = ''; return u.protocol === 'https:' ? u : null; } catch { return null; }
+    try { const u = new URL(decodeEntities(href).trim(), pageUrl); u.hash = ''; return u.protocol === 'https:' ? u : null; } catch { return null; }
   };
-  const around = (at: number, end: number) => [plain(page.slice(Math.max(0, at - CONTEXT_BEFORE), at)), plain(page.slice(end, end + CONTEXT_AFTER))] as const;
+  /** το κείμενο πριν από τη θέση, χωρισμένο στον προηγούμενο σύνδεσμο ή αρχείο */
+  const context = (at: number) => {
+    const before = page.slice(Math.max(0, at - CONTEXT), at);
+    const cut = Math.max(before.lastIndexOf('</a>'), before.lastIndexOf('</button>'), before.toLowerCase().lastIndexOf('.pdf'));
+    return [plain(before.slice(cut + 1)), plain(before.slice(0, cut + 1))] as const;
+  };
 
   // 1. σύνδεσμοι και κουμπιά, με τον τίτλο τους
   for (const m of page.matchAll(/<(a|button)\b([^>]*)>([\s\S]{0,3000}?)<\/\1>/gi)) {
@@ -85,12 +86,11 @@ export function readPage(html: string, pageUrl: string, match: (s: string) => Mo
     if (!u) continue;
     const title = cleanText(m[3]!.replace(/<[^>]*>/g, ' ')) || cleanText(attr(tag, 'title') ?? attr(tag, 'aria-label') ?? '');
     const isPdf = /\.pdf$/i.test(u.pathname);
-    // χωρίς .pdf: μόνο αν μοιάζει με κατέβασμα και ο τίτλος του λέει καθαρά «εγχειρίδιο»
+    // χωρίς .pdf: μόνο αν μοιάζει με κατέβασμα (αν είναι πράγματι PDF ελέγχεται πριν προταθεί)
     const isDownload = !isPdf && (/download|asset|contentsfile|fileid|document/i.test(u.href) || attr(tag, 'data-download-url') !== undefined || /\bdownload\b/i.test(m[2]!));
     if (isPdf || isDownload) {
-      const [before, after] = around(m.index, m.index + m[0].length);
-      const named = isPdf || spaced(title).search(MANUAL) >= 0;
-      add(u.href, title, named ? score(`${title} ${words(fileNameOf(u.href))}`, before, after, u.href, match, locale) : 0);
+      const [label, earlier] = context(m.index);
+      add(u.href, title, score(`${title} ${words(fileNameOf(u.href))}`, label, earlier, u.href, match, locale));
       continue;
     }
     if (u.href === pageUrl) continue;
@@ -102,8 +102,8 @@ export function readPage(html: string, pageUrl: string, match: (s: string) => Mo
   for (const m of page.matchAll(/https:\/\/[^\s"'<>\\()]+?\.pdf(?:\?[^\s"'<>\\()]*)?(?=["'<>\s\\)]|$)/gi)) {
     const u = resolve(m[0]);
     if (!u || found.has(u.href)) continue;
-    const [before, after] = around(m.index, m.index + m[0].length);
-    add(u.href, '', score(words(fileNameOf(u.href)), before, after, u.href, match, locale));
+    const [label, earlier] = context(m.index);
+    add(u.href, '', score(words(fileNameOf(u.href)), label, earlier, u.href, match, locale));
   }
   const docs = [...found.values()].sort((a, b) => b.score - a.score);
   return {
