@@ -11,6 +11,7 @@ import type { CodePayload } from '@/domain/codes';
 import { QrButton, noLinkMessage } from '@/components/QrButton';
 import { suggestCategory } from '@/domain/categorySuggest';
 import { saveItem, useItems } from '@/data/library';
+import { clearHandoff, doneShared, peekHandoff } from '@/data/sharedInbox';
 import { blobStore } from '@/data/blobs';
 import { scanCover, scanPdf, warmScan, type ScanResult, type ScanStep } from '@/services/scan';
 import { isPdf, storeFile } from '@/services/files';
@@ -34,7 +35,9 @@ type Phase = { name: 'start' } | { name: 'working'; source: Source; preview: str
 export default function ScanPage() {
   const nav = useNavigate();
   const [params] = useSearchParams();
-  const [phase, setPhase] = useState<Phase>({ name: 'start' });
+  // PDF από την Κοινοποίηση («Νέο προϊόν από αυτό το PDF»): η ανάλυση ξεκινά κατευθείαν
+  const [incoming] = useState(() => peekHandoff('scan'));
+  const [phase, setPhase] = useState<Phase>(incoming ? { name: 'working', source: 'pdf', preview: null, step: 'image', progress: 0 } : { name: 'start' });
   const preview = phase.name === 'start' ? null : phase.preview;
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
 
@@ -51,6 +54,9 @@ export default function ScanPage() {
     const source: Source = file.type === 'application/pdf' || (await isPdf(file)) ? 'pdf' : 'photo';
     const url = source === 'photo' ? URL.createObjectURL(file) : null;
     setPhase({ name: 'working', source, preview: url, step: 'image', progress: 0 });
+    await analyze(file, source, url);
+  }
+  async function analyze(file: File, source: Source, url: string | null) {
     try {
       const onStep = (step: ScanStep, progress = 0) => setPhase({ name: 'working', source, preview: url, step, progress });
       const result = source === 'pdf' ? await scanPdf(file, onStep) : await scanCover(file, onStep);
@@ -61,6 +67,19 @@ export default function ScanPage() {
     }
   }
 
+  const analyzing = useRef(false);
+  useEffect(() => {
+    if (!incoming || analyzing.current) return;
+    analyzing.current = true;
+    clearHandoff();
+    void analyze(incoming.file, 'pdf', null);
+  });
+  /** η εγγραφή της Κοινοποίησης φεύγει από την αναμονή μόνο όταν αποθηκευτεί το προϊόν */
+  const saved = (id: string, pdf: boolean) => {
+    if (incoming && pdf) void doneShared(incoming.entryId);
+    nav(pdf ? `/item/${id}` : `/item/${id}?find=1`, { replace: true });
+  };
+
   // προθέρμανση μόλις ανοίξει η σάρωση: OCR και κωδικοί είναι έτοιμοι όταν έρθει η φωτογραφία
   useEffect(() => { if (!manual) warmScan(); }, [manual]);
 
@@ -68,12 +87,12 @@ export default function ScanPage() {
   return (
     <div className="mx-auto max-w-xl px-4 pb-10 pt-[calc(0.75rem+env(safe-area-inset-top))]">
       <div className="flex items-center gap-1 pb-2">
-        <button type="button" className="icon-btn -ml-2" onClick={() => (phase.name === 'review' ? setPhase({ name: 'start' }) : nav(-1))} aria-label={t('Πίσω')}><IconBack className="text-2xl" /></button>
+        <button type="button" className="icon-btn -ml-2" onClick={() => { if (phase.name === 'review' && !incoming) setPhase({ name: 'start' }); else nav(-1); }} aria-label={t('Πίσω')}><IconBack className="text-2xl" /></button>
         <h1 className="text-xl font-extrabold">{phase.name === 'review' ? t('Τι βρήκαμε') : t('Σάρωση εντύπου')}</h1>
       </div>
       {phase.name === 'start' && <Start onPhoto={start} />}
       {phase.name === 'working' && <Working source={phase.source} preview={phase.preview} step={phase.step} progress={phase.progress} />}
-      {phase.name === 'review' && <Review preview={phase.preview} result={phase.result} onRetake={(f) => void start(f)} onSaved={(id) => nav(phase.result.pdf ? `/item/${id}` : `/item/${id}?find=1`, { replace: true })} />}
+      {phase.name === 'review' && <Review preview={phase.preview} result={phase.result} onRetake={(f) => void start(f)} onSaved={(id) => saved(id, !!phase.result.pdf)} />}
     </div>
   );
 }

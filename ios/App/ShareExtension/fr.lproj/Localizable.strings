@@ -1,0 +1,8 @@
+/* Επέκταση κοινοποίησης (fr). Ίδια κλειδιά σε όλες τις γλώσσες· γλώσσες: src/i18n/languages.ts. */
+"saved" = "Enregistré";
+"next" = "Ouvrez Manualex pour l’ajouter à un produit.";
+"ok" = "OK";
+"notSaved" = "Non enregistré";
+"unsupported" = "Fichiers PDF, images et adresses sécurisées (https) acceptés.";
+"tooBig" = "Le fichier est trop volumineux (limite de 200 Mo).";
+"failed" = "Un problème est survenu. Réessayez.";

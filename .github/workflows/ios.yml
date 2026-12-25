@@ -5,9 +5,9 @@ name: ios
 on:
   push:
     branches: [main]
-    paths: ["ios/**", "package.json", "package-lock.json", "capacitor.config.ts", ".github/workflows/ios.yml"]
+    paths: ["ios/**", "scripts/check-share-rule.swift", "package.json", "package-lock.json", "capacitor.config.ts", ".github/workflows/ios.yml"]
   pull_request:
-    paths: ["ios/**", "package.json", "package-lock.json", "capacitor.config.ts", ".github/workflows/ios.yml"]
+    paths: ["ios/**", "scripts/check-share-rule.swift", "package.json", "package-lock.json", "capacitor.config.ts", ".github/workflows/ios.yml"]
   schedule:
     - cron: "0 5 * * 1"
 permissions:
@@ -35,6 +35,8 @@ jobs:
           npx cap sync ios
       - name: Xcode version
         run: xcodebuild -version
+      - name: Share extension activation rule
+        run: swift scripts/check-share-rule.swift
       - name: Compile for the iOS simulator (no signing)
         run: >
           xcodebuild build -quiet

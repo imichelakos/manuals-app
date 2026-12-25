@@ -14,6 +14,7 @@ import { isSealed, openItem, sealItem, type SealedItem } from './codec';
 import { destroyLocalData, vaultKey } from './vault';
 import { blobStore } from './blobs';
 import { serial } from './serial';
+import { clearShared } from '@/services/sharedInbox';
 
 let all: Item[] = [];
 let live: Item[] = [];
@@ -104,9 +105,9 @@ export async function pruneBlobs(): Promise<void> {
   await blobStore.remove((await blobStore.keys()).filter((k) => !used.has(k)));
 }
 
-/** Διαγραφή ΟΛΩΝ των δεδομένων της εφαρμογής από αυτή τη συσκευή. */
-/** Διαγραφή ΟΛΩΝ των δεδομένων αυτής της συσκευής, μαζί με το κλειδί κρυπτογράφησης. Μετά χρειάζεται επανεκκίνηση. */
+/** Διαγραφή ΟΛΩΝ των δεδομένων αυτής της συσκευής, μαζί με το κλειδί κρυπτογράφησης και όσα περιμένουν από την Κοινοποίηση. Μετά χρειάζεται επανεκκίνηση. */
 export const wipeAll = (): Promise<void> => inOrder(async () => {
   await destroyLocalData();
+  await clearShared().catch(() => {});
   set([]);
 });

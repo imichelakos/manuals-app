@@ -72,7 +72,8 @@ npx cap sync ios
 npx cap open ios
 ```
 
-Στο Xcode, στόχος **App** → *Signing & Capabilities*: *Automatically manage signing* και η ομάδα ανάπτυξης.
+Στο Xcode, στόχοι **App** και **ShareExtension** → *Signing & Capabilities*: *Automatically manage signing*, η ίδια ομάδα
+ανάπτυξης και App Group `group.gr.yiami.manuals` (κοινός χώρος με την επέκταση κοινοποίησης).
 
 - **Simulator:** διάλεξε έναν iPhone και έναν iPad simulator από τη λίστα συσκευών και ▶. Η εφαρμογή υποστηρίζει και τα
   δύο· έλεγξε και τις δύο διατάξεις (μία στήλη στο iPhone, δύο στο iPad οριζόντια). Στον simulator το Face ID
