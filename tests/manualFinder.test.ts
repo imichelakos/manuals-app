@@ -1,0 +1,151 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { gzipSync } from 'fflate';
+import { modelMatcher, modelVariants } from '@/domain/manualFinder/modelMatch';
+import { parseRobots } from '@/domain/manualFinder/robots';
+import { parseSitemap, sitemapScore } from '@/domain/manualFinder/sitemap';
+import { localeScore } from '@/domain/manualFinder/locale';
+import { readPage } from '@/domain/manualFinder/pageManuals';
+import { hostHasBrand } from '@/services/manualFinder/sites';
+import { findManual } from '@/services/manualFinder';
+import type { Fetcher } from '@/services/manualFinder/client';
+
+const EL = { countries: ['gr', 'gb', 'de'], languages: ['el', 'en'] };
+const enc = (s: string) => new TextEncoder().encode(s);
+
+test('modelMatcher: διαχωριστικά, καταλήξεις χώρας, όχι άλλα μοντέλα', () => {
+  assert.equal(modelMatcher('WWB360 WCS')('https://miele.de/product/1/w1-frontlader-wwb360-wcs-pwash'), 'exact');
+  assert.equal(modelMatcher('HD9285/90')('/c-p/HD9285_90/x'), 'exact');
+  assert.equal(modelMatcher('WW90DB7U94GB')('/ww7400d-ww90db7u94gbu1/'), 'prefix');
+  assert.equal(modelMatcher('Archer AX5')('/archer-ax55/'), 'none');
+  assert.equal(modelMatcher('AX55')('/archer-max55/'), 'none');
+  assert.equal(modelMatcher('V15 Detect')('/draadloos/v15-detect'), 'exact');
+  assert.equal(modelMatcher('S20')('/robot-s20plus'), 'none');                  // σύντομο: μόνο ολόκληρο
+  assert.deepEqual(modelVariants('HD9285/90'), ['HD9285/90', 'HD9285']);
+  assert.deepEqual(modelVariants('WAU28PH9BY'), ['WAU28PH9BY']);
+});
+
+test('parseRobots: ομάδα «*», μακρύτερος κανόνας, wildcards, sitemaps', () => {
+  const r = parseRobots('User-agent: Googlebot\nDisallow: /\n\nUser-agent: *\nDisallow: /content/ # σχόλιο\nAllow: /content/dam/\nDisallow: /*.pdf$\nSitemap: https://x.com/s.xml\n');
+  assert.deepEqual(r.sitemaps, ['https://x.com/s.xml']);
+  assert.equal(r.allowed('https://x.com/content/a'), false);
+  assert.equal(r.allowed('https://x.com/content/dam/a.html'), true);
+  assert.equal(r.allowed('https://x.com/m/a.pdf'), false);                      // Olight: απαγορεύει τα PDF
+  assert.equal(r.allowed('https://x.com/m/a.pdf?v=1'), true);
+  assert.equal(parseRobots('').allowed('https://x.com/'), true);
+});
+
+test('sitemaps: index, CDATA, όχι image:loc· σειρά ανάγνωσης', () => {
+  const s = parseSitemap('<urlset><url><loc><![CDATA[https://x.com/a?b=1&amp;c=2]]></loc><image:image><image:loc>https://x.com/i.jpg</image:loc></image:image></url></urlset>');
+  assert.deepEqual(s, { index: [], urls: ['https://x.com/a?b=1&c=2'] });
+  assert.deepEqual(parseSitemap('<sitemapindex><sitemap><loc> https://x.com/p.xml </loc></sitemap></sitemapindex>').index, ['https://x.com/p.xml']);
+  const score = (u: string) => sitemapScore(u, EL);
+  assert.ok(score('https://x.com/gr/sitemap-products.xml') > score('https://x.com/fr/sitemap-products.xml'));
+  assert.ok(score('https://x.com/sitemap-products.xml') > score('https://x.com/sitemap-news.xml'));
+});
+
+test('localeScore: χώρα και γλώσσα στη διεύθυνση', () => {
+  assert.ok(localeScore('https://www.lg.com/uk/x', EL) > 0);
+  assert.ok(localeScore('https://www.x.com/el-gr/p', EL) > localeScore('https://www.x.com/de-de/p', EL));
+  assert.ok(localeScore('https://www.x.fr/p', EL) < 0);
+  assert.equal(localeScore('https://www.x.com/products/a', EL), 0);
+});
+
+const best = (html: string, model = 'WGG244F40') => readPage(html, 'https://www.brand.com/de/p/x', modelMatcher(model), EL);
+
+test('readPage: σύνδεσμος, JSON, κουμπί, χωρίς .pdf — και όχι τα άλλα έγγραφα', () => {
+  // κανονικοί σύνδεσμοι: το εγχειρίδιο, όχι η ενεργειακή ετικέτα ή η δήλωση συμμόρφωσης
+  const a = best('<a href="/d/energy-label.pdf">Energielabel</a><a href="https://m.x.com/01_C7F1.pdf"><span>Gebrauchsanweisung</span></a><a href="/d/2.pdf">Declaration of conformity</a>');
+  assert.deepEqual(a.manuals.map((m) => m.url), ['https://m.x.com/01_C7F1.pdf']);
+  assert.equal(a.manuals[0]!.title, 'Gebrauchsanweisung');
+  // Bosch: μόνο σε JSON, με κενό όνομα αρχείου· το πλησιέστερο κλειδί κρίνει
+  const b = best('<script>{"docs":[{"titleKey":"energy-label","items":[{"url":"https:\\/\\/media3.x.com\\/Documents\\/111_A.pdf"}]},{"titleKey":"user-manuals","items":[{"url":"https:\\/\\/media3.x.com\\/Documents\\/9001899509_C.pdf"}]}]}</script>');
+  assert.deepEqual(b.manuals.map((m) => m.url), ['https://media3.x.com/Documents/9001899509_C.pdf']);
+  // Canon: διεύθυνση σε κουμπί, χωρίς .pdf
+  const c = best('<button data-download-url="https://pdisp01.x.com/gdl/WWUFORedirectTarget.do?id=MDMw">Advanced User Guide (DE)</button>');
+  assert.equal(c.manuals.length, 1);
+  // LG: «download» χωρίς .pdf, με τίτλο εγχειριδίου· το ίδιο χωρίς τίτλο εγχειριδίου δεν αρκεί
+  const d = best('<a href="https://gscs.x.com/open/downloadFile?fileId=A1">Owner’s Manual</a><a href="https://gscs.x.com/open/downloadFile?fileId=B2">Software</a>');
+  assert.deepEqual(d.manuals.map((m) => m.url), ['https://gscs.x.com/open/downloadFile?fileId=A1']);
+  // Dyson, Anker: το μόνο PDF της σελίδας είναι άσχετο
+  assert.equal(best('<a href="/n.pdf">Data notice</a><a href="/battery.pdf">Battery document</a>').manuals.length, 0);
+  // πλήρες εγχειρίδιο πριν από τον γρήγορο οδηγό
+  const e = best('<a href="/q.pdf">Quick start guide</a><a href="/f.pdf">User manual</a>');
+  assert.equal(e.manuals[0]!.url, 'https://www.brand.com/f.pdf');
+  // μόνο https
+  assert.equal(best('<a href="http://x.com/m.pdf">User manual</a>').manuals.length, 0);
+});
+
+test('readPage: σελίδα υποστήριξης του μοντέλου', () => {
+  const r = best('<a href="/uk/support/product-support/cs-WGG244F40/">Manuals & software</a><a href="/careers">Careers</a>');
+  assert.deepEqual(r.support, ['https://www.brand.com/uk/support/product-support/cs-WGG244F40/']);
+});
+
+test('hostHasBrand: στην αρχή ενός κομματιού του ιστότοπου', () => {
+  assert.ok(hostHasBrand('www.bosch-home.com', 'Bosch'));
+  assert.ok(hostHasBrand('www.siemens-home.bsh-group.com', 'Siemens'));
+  assert.ok(hostHasBrand('www.delonghi.com', "De'Longhi"));
+  assert.ok(!hostHasBrand('www.manualslib.com', 'Bosch'));
+  assert.ok(!hostHasBrand('notbosch.com', 'Bosch'));
+});
+
+/** Ψεύτικο διαδίκτυο: διεύθυνση → περιεχόμενο· ό,τι λείπει είναι 404. */
+function web(pages: Record<string, string | Uint8Array>): { fetcher: Fetcher; asked: string[] } {
+  const asked: string[] = [];
+  return { asked, fetcher: (url) => {
+    asked.push(url);
+    const key = Object.keys(pages).find((k) => (k.endsWith('*') ? url.startsWith(k.slice(0, -1)) : k === url));
+    const body = key === undefined ? undefined : pages[key]!;
+    return Promise.resolve({ status: body === undefined ? 404 : 200, url, type: url.endsWith('robots.txt') ? 'text/plain' : 'text/html', body: typeof body === 'string' ? enc(body) : body ?? new Uint8Array() });
+  } };
+}
+const WIKI = {
+  'https://www.wikidata.org/robots.txt': 'User-agent: *\nDisallow: /w/',
+  'https://www.wikidata.org/w/api.php?format=json&origin=*&action=wbsearchentities*': JSON.stringify({ search: [{ id: 'Q1', label: 'Acme', description: 'family name' }, { id: 'Q2', label: 'Acme', description: 'German company' }] }),
+  'https://www.wikidata.org/w/api.php?format=json&origin=*&action=wbgetentities*': JSON.stringify({ entities: { Q2: { claims: { P856: [{ mainsnak: { datavalue: { value: 'https://www.acme.com/' } } }] } } } }),
+};
+
+test('findManual: εταιρικός ιστότοπος → ιστότοπος προϊόντων → sitemap (gzip) → υποστήριξη → PDF', async () => {
+  const { fetcher, asked } = web({
+    ...WIKI,
+    'https://www.acme.com/': '<a href="https://www.acme-careers.com/">Jobs</a><a href="https://www.acme-home.com/gr/">Household</a>',
+    'https://www.acme-home.com/robots.txt': 'User-agent: *\nDisallow: /private/\nSitemap: https://www.acme-home.com/index.xml',
+    'https://www.acme-home.com/index.xml': '<sitemapindex><sitemap><loc>https://www.acme-home.com/news.xml</loc></sitemap><sitemap><loc>https://www.acme-home.com/products.xml.gz</loc></sitemap></sitemapindex>',
+    'https://www.acme-home.com/products.xml.gz': gzipSync(enc('<urlset><url><loc>https://www.acme-home.com/gr/p/washer-wm1234x</loc></url><url><loc>https://www.acme-home.com/gr/p/washer-wm1235x</loc></url></urlset>')),
+    'https://www.acme-home.com/gr/p/washer-wm1234x': '<a href="/d/energy.pdf">Energy label</a><a href="/gr/support/wm1234x">Manuals</a>',
+    'https://www.acme-home.com/gr/support/wm1234x': '<h1>WM1234X</h1><a href="/open/downloadFile?fileId=1">User manual</a>',
+    'https://www.acme-home.com/open/downloadFile?fileId=1': '%PDF-1.7 …',
+  });
+  const r = await findManual({ brand: 'Acme', model: 'WM1234X', locale: EL }, fetcher);
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.equal(r.manuals[0]!.url, 'https://www.acme-home.com/open/downloadFile?fileId=1');
+  assert.equal(r.site.source, 'linked');
+  assert.ok(!asked.includes('https://www.acme-home.com/news.xml'), 'δεν χρειάστηκε το sitemap των νέων');
+  assert.ok(!asked.some((u) => u.includes('wm1235x')), 'όχι άλλο μοντέλο');
+});
+
+test('findManual: το QR του εντύπου προηγείται, τηρείται το robots.txt, «.pdf» που δεν είναι PDF απορρίπτεται', async () => {
+  const pages = {
+    'https://support.acme.eu/robots.txt': 'User-agent: *\nDisallow: /*.pdf$',
+    'https://support.acme.eu/wm1234x': '<a href="/files/wm1234x-user-manual.pdf">User manual</a>',
+    'https://support.acme.eu/files/wm1234x-user-manual.pdf': '%PDF-1.4',
+  };
+  const input = { brand: 'Acme', model: 'WM1234X', printed: ['https://support.acme.eu/wm1234x', 'https://bit.ly/x'], locale: EL };
+  const blocked = web(pages);
+  const r1 = await findManual(input, blocked.fetcher);
+  assert.ok(!r1.ok && r1.stop === 'not-pdf');
+  assert.ok(!blocked.asked.some((u) => u.endsWith('.pdf')), 'το PDF που απαγορεύεται δεν ζητείται');
+  const allowed = await findManual(input, web({ ...pages, 'https://support.acme.eu/robots.txt': '' }).fetcher);
+  assert.ok(allowed.ok && allowed.site.source === 'print');
+  const fake = await findManual(input, web({ ...pages, 'https://support.acme.eu/robots.txt': '', 'https://support.acme.eu/files/wm1234x-user-manual.pdf': '<html>404</html>' }).fetcher);
+  assert.ok(!fake.ok && fake.stop === 'not-pdf');
+});
+
+test('findManual: όρια αιτημάτων και άγνωστη μάρκα', async () => {
+  const many = await findManual({ brand: 'Acme', model: 'WM1234X', locale: EL }, web(WIKI).fetcher, { limits: { requests: 3, ms: 5000 } });
+  assert.ok(!many.ok && many.stop === 'limit' && many.requests === 3);
+  const none = await findManual({ brand: 'Nobody', model: 'WM1234X', locale: EL }, web({}).fetcher);
+  assert.ok(!none.ok && none.stop === 'no-site');
+  const noModel = await findManual({ brand: 'Acme', model: ' ', locale: EL }, web(WIKI).fetcher);
+  assert.ok(!noModel.ok && noModel.requests === 0);
+});

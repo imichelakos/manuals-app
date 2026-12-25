@@ -1,0 +1,32 @@
+# Μέτρηση της αυτόματης εύρεσης εγχειριδίου στα sites των κατασκευαστών (scripts/measure-manuals.mjs). Δεν είναι έλεγχος
+# του CI: τα αποτελέσματα εξαρτώνται από ξένους ιστοτόπους. Τρέχει μόνο όταν αλλάζει η λογική στο find-engine, ή χειροκίνητα.
+name: Measure manual finder
+on:
+  workflow_dispatch:
+  push:
+    branches: [find-engine]
+    paths: ["src/domain/manualFinder/**", "src/services/manualFinder/**", "scripts/measure-manuals.mjs", ".github/workflows/measure-manuals.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: measure-manuals
+  cancel-in-progress: true
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install (no third-party install scripts)
+        run: npm ci --ignore-scripts
+      - name: Measure
+        run: node scripts/measure-manuals.mjs
+      - name: Request log per product
+        if: always()
+        run: node -e 'for (const r of require("./.measure/results.json")) console.log("##", r.brand, r.model, r.ok ? "ok" : r.stop, "\n" + (r.manuals ?? []).map((m) => "   = " + m.score + " " + m.title + " " + m.url).join("\n") + "\n" + r.log.map((l) => "   " + l).join("\n"))'

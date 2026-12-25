@@ -13,3 +13,6 @@ ios/DerivedData
 .env.*
 .test-build
 .e2e
+
+# μέτρηση εύρεσης εγχειριδίων (scripts/measure-manuals.mjs)
+.measure/
