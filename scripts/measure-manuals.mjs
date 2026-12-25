@@ -73,8 +73,8 @@ await Promise.all(Array.from({ length: PARALLEL }, async () => {
 
 results.sort((a, b) => PRODUCTS.findIndex(([x]) => x === a.brand) - PRODUCTS.findIndex(([x]) => x === b.brand));
 console.log('\n| Μάρκα | Μοντέλο | Αποτέλεσμα | Από | Αιτήματα | Δευτ. |\n|---|---|---|---|---|---|');
-for (const r of results) console.log(`| ${r.brand} | ${r.model} | ${r.ok ? `✓ ${r.manuals[0].url}` : `${r.page ? `σελίδα: ${r.page}` : r.stop}${r.cut ? ' (όριο)' : ''}`} | ${r.site?.source ?? ''} | ${r.requests} | ${r.seconds} |`);
-console.log(`\nPDF: ${results.filter((r) => r.ok).length}, μόνο επίσημη σελίδα του μοντέλου: ${results.filter((r) => !r.ok && r.page).length}, από ${results.length}. Χρειάζεται έλεγχος με το μάτι ότι κάθε PDF είναι το σωστό εγχειρίδιο.`);
+for (const r of results) console.log(`| ${r.brand} | ${r.model} | ${r.ok ? `✓ ${r.manuals[0].url}` : `${r.stop === 'by-hand' ? `με το χέρι: ${r.manuals[0].url}` : r.page ? `σελίδα: ${r.page}` : r.stop}${r.cut ? ' (όριο)' : ''}`} | ${r.site?.source ?? ''} | ${r.requests} | ${r.seconds} |`);
+console.log(`\nPDF: ${results.filter((r) => r.ok).length}, PDF που ανοίγει ο χρήστης (robots.txt): ${results.filter((r) => r.stop === 'by-hand').length}, μόνο επίσημη σελίδα του μοντέλου: ${results.filter((r) => !r.ok && r.stop !== 'by-hand' && r.page).length}, από ${results.length}. Χρειάζεται έλεγχος με το μάτι ότι κάθε PDF είναι το σωστό εγχειρίδιο.`);
 writeFileSync(path.join(out, 'results.json'), JSON.stringify(results, null, 1));
 if (args.includes('--log')) {
   for (const r of results) {

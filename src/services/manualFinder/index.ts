@@ -11,11 +11,12 @@ import { Client, type Fetcher, type Limits } from './client';
 import { linkedSites, startingSites, type Site } from './sites';
 
 /** πού σταμάτησε η αναζήτηση, για τη μέτρηση και για το μήνυμα στον χρήστη */
-export type FinderStop = 'no-site' | 'no-page' | 'no-manual' | 'not-pdf';
+export type FinderStop = 'no-site' | 'no-page' | 'no-manual' | 'not-pdf' | 'by-hand';
 export type FinderResult = { requests: number; /** τελείωσαν τα όρια πριν ελεγχθούν όλα */ cut: boolean; log: string[] } & (
   | { ok: true; manuals: ManualCandidate[]; page: string; site: Site }
   /** page: η επίσημη σελίδα του μοντέλου· συχνά έχει το εγχειρίδιο, αλλά το εμφανίζει μόνο με JavaScript */
-  | { ok: false; stop: FinderStop; page?: string; site?: Site });
+  /** manuals (μόνο με «by-hand»): βρέθηκαν, αλλά ο ιστότοπος δεν επιτρέπει αυτόματη πρόσβαση — τα ανοίγει ο χρήστης, χωρίς έλεγχο */
+  | { ok: false; stop: FinderStop; manuals?: ManualCandidate[]; page?: string; site?: Site });
 
 export interface FinderInput { brand: string; model: string; /** διευθύνσεις από το ίδιο το έντυπο (QR) */ printed?: readonly string[]; locale: Locale }
 
@@ -28,7 +29,7 @@ const SITEMAP_BYTES = 30_000_000;
 const MAX_PAGES = 3;
 const MAX_SUPPORT = 2;
 const MAX_RESULTS = 3;
-const STOPS: FinderStop[] = ['no-site', 'no-page', 'no-manual', 'not-pdf'];
+const STOPS: FinderStop[] = ['no-site', 'no-page', 'no-manual', 'not-pdf', 'by-hand'];
 
 type Match = (s: string) => ModelMatch;
 interface Page { url: string; score: number }
@@ -46,6 +47,7 @@ export async function findManual(input: FinderInput, fetcher: Fetcher, o: { limi
   const queue = await startingSites(client, { brand: input.brand, printed: input.printed ?? [], locale });
   let stop: FinderStop = 'no-site';
   let best: (Page & { site: Site }) | null = null;
+  let byHand: { manuals: ManualCandidate[]; page: string; site: Site } | null = null;
   const reach = (s: FinderStop) => { if (STOPS.indexOf(s) > STOPS.indexOf(stop)) stop = s; };
 
   for (let n = 0; n < MAX_SITES && !client.spent;) {
@@ -53,23 +55,28 @@ export async function findManual(input: FinderInput, fetcher: Fetcher, o: { limi
     if (!site) break;
     if (!(await client.reachable(site.url))) continue;
     n++;
-    const pages = await productPages(client, site, match, locale, () => reach('no-page'));
+    const pages = await productPages(client, site, { match, whole: matchers[0]! }, locale, () => reach('no-page'));
     for (const page of pages) {
       if (client.spent) break;
       const r = await manualsOf(client, page.url, match, locale);
       if (!r) continue;
       reach('no-manual');
       if (page.score >= GOOD_PAGE && (!best || page.score > best.score)) best = { ...page, site };
+      const closed: ManualCandidate[] = [];
       const checked: ManualCandidate[] = [];
       for (const c of r.slice(0, MAX_RESULTS + 1)) {
-        if (await isPdfUrl(client, c.url)) checked.push(c);
+        if (!(await client.allowed(c.url))) closed.push(c);
+        else if (await isPdfUrl(client, c.url)) checked.push(c);
         if (checked.length >= MAX_RESULTS) break;
       }
       if (checked.length) return { ok: true, manuals: checked, page: page.url, site, ...done() };
+      if (closed.length) { reach('by-hand'); byHand = { manuals: closed.slice(0, MAX_RESULTS), page: page.url, site }; break; }
       if (r.length) reach('not-pdf');
     }
+    if (byHand) break;   // το εγχειρίδιο βρέθηκε· άλλος ιστότοπος δεν θα έδινε κάτι καλύτερο
     if (!pages.length && !client.spent) await linkedSites(client, site, input.brand, queue);
   }
+  if (byHand) return { ok: false, stop, ...byHand, ...done() };
   return { ok: false, stop, ...(best ? { page: best.url, site: best.site } : {}), ...done() };
 }
 
@@ -77,7 +84,7 @@ export async function findManual(input: FinderInput, fetcher: Fetcher, o: { limi
 const GOOD_PAGE = 3;
 
 /** Οι σελίδες του ιστότοπου με τον κωδικό μοντέλου στη διεύθυνσή τους, καλύτερες πρώτα. */
-async function productPages(client: Client, site: Site, match: Match, locale: Locale, onSite: () => void): Promise<Page[]> {
+async function productPages(client: Client, site: Site, { match, whole }: { match: Match; whole: Match }, locale: Locale, onSite: () => void): Promise<Page[]> {
   const { origin } = new URL(site.url);
   const pages = new Map<string, number>();
   const add = (raw: string) => {
@@ -87,7 +94,8 @@ async function productPages(client: Client, site: Site, match: Match, locale: Lo
     const about = /support|manual|[-/_]cs[-/]/i.test(url) ? 1 : 0;
     const other = /accessor|zubeh|spare|review|\/parts?\/|blog|news|article|refurbish|second|\/apps?(?:\/|$)|compare/i.test(url) ? -4 : 0;
     // λιγότερα κομμάτια μετά τον κωδικό = πιο κοντά στη σελίδα του ίδιου του προϊόντος
-    pages.set(url, (m === 'exact' ? 4 : 2) + about + other + Math.max(-1, Math.min(2, localeScore(url, locale) / 2)) - Math.min(1, url.length / 400));
+    // ο κωδικός ακριβώς όπως γράφτηκε («HD9285/90») πριν από τις αδελφές εκδόσεις («HD9285/93»)
+    pages.set(url, (m === 'exact' ? 4 : 2) + (whole(url) !== 'none' ? 1 : 0) + about + other + Math.max(-1, Math.min(2, localeScore(url, locale) / 2)) - Math.min(1, url.length / 400));
   };
   add(site.url); // ο σύνδεσμος του εντύπου μπορεί να είναι ήδη η σελίδα του προϊόντος
   const robots = await client.robotsOf(origin);

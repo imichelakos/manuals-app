@@ -159,7 +159,8 @@ test('findManual: το QR του εντύπου προηγείται, τηρεί
   const input = { brand: 'Acme', model: 'WM1234X', printed: ['https://support.acme.eu/wm1234x', 'https://bit.ly/x'], locale: EL };
   const blocked = web(pages);
   const r1 = await findManual(input, blocked.fetcher);
-  assert.ok(!r1.ok && r1.stop === 'not-pdf');
+  assert.ok(!r1.ok && r1.stop === 'by-hand');                                                    // το ανοίγει ο χρήστης
+  assert.deepEqual(r1.manuals?.map((m) => m.url), ['https://support.acme.eu/files/wm1234x-user-manual.pdf']);
   assert.ok(!blocked.asked.some((u) => u.endsWith('.pdf')), 'το PDF που απαγορεύεται δεν ζητείται');
   const allowed = await findManual(input, web({ ...pages, 'https://support.acme.eu/robots.txt': '' }).fetcher);
   assert.ok(allowed.ok && allowed.site.source === 'print');

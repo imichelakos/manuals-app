@@ -38,9 +38,11 @@ export class Client {
     await this.robotsOf(url);
     return !this.dead.has(new URL(url).origin);
   }
+  /** ο ιστότοπος επιτρέπει αυτόματη πρόσβαση στη διεύθυνση (robots.txt) */
+  async allowed(url: string): Promise<boolean> { return (await this.robotsOf(url)).allowed(url); }
   /** null: απαγορεύεται, απέτυχε ή τελείωσαν τα όρια */
   async get(url: string, maxBytes: number): Promise<Fetched | null> {
-    if (!url.startsWith('https://') || !(await this.robotsOf(url)).allowed(url)) { this.log.push(`robots ${url}`); return null; }
+    if (!url.startsWith('https://') || !(await this.allowed(url))) { this.log.push(`robots ${url}`); return null; }
     const r = await this.raw(url, maxBytes);
     return r && r.status === 200 ? r : null;
   }
