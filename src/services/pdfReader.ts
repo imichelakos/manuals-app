@@ -1,7 +1,7 @@
 /**
  * Ανάγνωση PDF για την «Εισαγωγή PDF» της σάρωσης: στην εφαρμογή iOS με το PDFKit (ios/App/App/PdfReaderPlugin.swift)
  * — κείμενο των πρώτων σελίδων, πλήθος σελίδων, πρώτη σελίδα ως εικόνα. Στο web δεν υπάρχει (null): ο καλών συνεχίζει
- * χωρίς προσυμπλήρωση (αξιολόγηση pdf.js στη Φάση 1). Το αρχείο δεν φεύγει από τη συσκευή.
+ * χωρίς προσυμπλήρωση (pdf.js: απορρίφθηκε 25/12/2026, docs/ROADMAP.md). Το αρχείο δεν φεύγει από τη συσκευή.
  */
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { fromBase64, toBase64 } from './base64';
