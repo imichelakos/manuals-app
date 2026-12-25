@@ -17,7 +17,7 @@ const PRODUCTS = [
 ];
 // ένας χρήστης στην Ελλάδα
 const LOCALE = { countries: ['gr', 'gb', 'de'], languages: ['el', 'en'] };
-const PARALLEL = 5; // διαφορετικές μάρκες μαζί· σε κάθε ιστότοπο ένα αίτημα τη φορά
+const PARALLEL = 5; // διαφορετικές μάρκες μαζί· σε κάθε ιστότοπο έως 3 αιτήματα μαζί. Χρόνος: 120" αντί 60", λόγω της αναμονής στο Wikidata
 
 const out = path.resolve('.measure');
 mkdirSync(out, { recursive: true });
@@ -25,8 +25,23 @@ const lib = path.join(out, 'finder.mjs');
 await build({ entryPoints: ['src/services/manualFinder/index.ts'], outfile: lib, bundle: true, platform: 'node', format: 'esm', alias: { '@': './src' }, logLevel: 'warning' });
 const { findManual } = await import(pathToFileURL(lib).href);
 
+// Wikidata: ένα αίτημα τη φορά και αργά (API:Etiquette)· στην εφαρμογή ψάχνει ένας χρήστης ένα προϊόν
+let wiki = Promise.resolve();
+function fetcher(url, o) {
+  if (!url.startsWith('https://www.wikidata.org/')) return load(url, o);
+  const r = wiki.then(async () => {
+    for (let i = 0; ; i++) {
+      await new Promise((f) => setTimeout(f, 700 + i * 3000));
+      const x = await load(url, o);
+      if (x.status !== 429 || i >= 3) return x;
+    }
+  });
+  wiki = r.catch(() => {});
+  return r;
+}
+
 /** διαβάζει έως maxBytes και διακόπτει το υπόλοιπο */
-async function fetcher(url, { maxBytes, signal }) {
+async function load(url, { maxBytes, signal }) {
   const r = await fetch(url, { redirect: 'follow', signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]), headers: { 'user-agent': 'Manualex/1.0', accept: '*/*', 'accept-language': 'el,en;q=0.8' } });
   const chunks = [];
   let size = 0;
@@ -50,7 +65,7 @@ await Promise.all(Array.from({ length: PARALLEL }, async () => {
   for (let p = queue.shift(); p; p = queue.shift()) {
     const [brand, model] = p;
     const t = Date.now();
-    const r = await findManual({ brand, model, locale: LOCALE }, fetcher).catch((e) => ({ ok: false, stop: `error: ${e.message}`, requests: 0, log: [] }));
+    const r = await findManual({ brand, model, locale: LOCALE }, fetcher, { limits: { requests: 60, ms: 120_000 } }).catch((e) => ({ ok: false, stop: `error: ${e.message}`, requests: 0, log: [] }));
     results.push({ brand, model, seconds: Math.round((Date.now() - t) / 1000), ...r });
     console.log(`${r.ok ? '✓' : '·'} ${brand} ${model}: ${r.ok ? `${r.manuals[0].title} — ${r.manuals[0].url}` : r.stop}`);
   }
@@ -58,8 +73,8 @@ await Promise.all(Array.from({ length: PARALLEL }, async () => {
 
 results.sort((a, b) => PRODUCTS.findIndex(([x]) => x === a.brand) - PRODUCTS.findIndex(([x]) => x === b.brand));
 console.log('\n| Μάρκα | Μοντέλο | Αποτέλεσμα | Από | Αιτήματα | Δευτ. |\n|---|---|---|---|---|---|');
-for (const r of results) console.log(`| ${r.brand} | ${r.model} | ${r.ok ? `✓ ${r.manuals[0].url}` : `${r.stop}${r.page ? ` (${r.page})` : ''}`} | ${r.site?.source ?? ''} | ${r.requests} | ${r.seconds} |`);
-console.log(`\nΒρέθηκαν ${results.filter((r) => r.ok).length} από ${results.length}. Χρειάζεται έλεγχος με το μάτι ότι κάθε PDF είναι το σωστό εγχειρίδιο.`);
+for (const r of results) console.log(`| ${r.brand} | ${r.model} | ${r.ok ? `✓ ${r.manuals[0].url}` : `${r.page ? `σελίδα: ${r.page}` : r.stop}${r.cut ? ' (όριο)' : ''}`} | ${r.site?.source ?? ''} | ${r.requests} | ${r.seconds} |`);
+console.log(`\nPDF: ${results.filter((r) => r.ok).length}, μόνο επίσημη σελίδα του μοντέλου: ${results.filter((r) => !r.ok && r.page).length}, από ${results.length}. Χρειάζεται έλεγχος με το μάτι ότι κάθε PDF είναι το σωστό εγχειρίδιο.`);
 writeFileSync(path.join(out, 'results.json'), JSON.stringify(results, null, 1));
 if (args.includes('--log')) {
   for (const r of results) {

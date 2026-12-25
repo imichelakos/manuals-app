@@ -13,6 +13,7 @@ export interface Limits { requests: number; ms: number }
 export class Client {
   readonly log: string[] = [];
   private used = 0;
+  private readonly dead = new Set<string>();
   private readonly robots = new Map<string, Promise<Robots>>();
   private readonly signal: AbortSignal;
   constructor(private readonly fetcher: Fetcher, private readonly limits: Limits, signal?: AbortSignal) {
@@ -26,12 +27,17 @@ export class Client {
     const { origin } = new URL(url);
     let r = this.robots.get(origin);
     if (!r) {
-      r = this.raw(`${origin}/robots.txt`, 1_000_000).then((x) => parseRobots(x?.status === 200 && !/html/i.test(x.type) ? new TextDecoder().decode(x.body) : ''));
+      r = this.raw(`${origin}/robots.txt`, 1_000_000).then((x) => { if (!x) this.dead.add(origin); return parseRobots(x?.status === 200 && !/html/i.test(x.type) ? new TextDecoder().decode(x.body) : ''); });
       this.robots.set(origin, r);
     }
     return r;
   }
 
+  /** false: ο ιστότοπος δεν υπάρχει ή δεν απαντά — δεν αξίζουν άλλα αιτήματα */
+  async reachable(url: string): Promise<boolean> {
+    await this.robotsOf(url);
+    return !this.dead.has(new URL(url).origin);
+  }
   /** null: απαγορεύεται, απέτυχε ή τελείωσαν τα όρια */
   async get(url: string, maxBytes: number): Promise<Fetched | null> {
     if (!url.startsWith('https://') || !(await this.robotsOf(url)).allowed(url)) { this.log.push(`robots ${url}`); return null; }

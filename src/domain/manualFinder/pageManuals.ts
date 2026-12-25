@@ -14,21 +14,21 @@ const MANUAL = new RegExp([
   'user[\\s_-]*manuals?', 'owner.?s?[\\s_-]*manual', 'operat(?:ing|ion|or.?s)[\\s_-]*(?:manual|instructions?)', 'instruction[\\s_-]*(?:manual|book|for use)',
   'instructions?', 'user[\\s_-]*guide', '(?:advanced|reference|help)[\\s_-]*(?:user[\\s_-]*)?guide', '(?:care|setup|installation|start(?:ing)?)[\\s_-]*guide', 'manuals?(?![a-z])', '(?<![a-z])(?:ifu|dfu|om|ug)(?![a-z])',
   'bedienungsanleitung', 'gebrauchsanweisung', 'betriebsanleitung', 'gebrauchsanleitung', 'referenzanleitung', 'handbuch',
-  'mode[\\s_-]*d.?emploi', '(?<!(?:data|legal|privacy|safety)[\\s_-]*)notice', 'manuel', 'manuale', 'istruzioni', 'manual de', 'instrucciones', 'instru[cç][oõ]es',
+  'mode[\\s_-]*d.?emploi', 'notice[\\s_-]*(?:d|technique)', 'manuel', 'manuale', 'istruzioni', 'manual de', 'instrucciones', 'instru[cç][oõ]es',
   'handleiding', 'gebruiksaanwijzing', 'instrukcja', 'n[aá]vod', 'bruksanvisning', 'brugsanvisning', 'k[aä]ytt[oö]ohje', 'kullan[iı]m',
-  'utilizare', '[uú]tmutat[oó]', 'εγχειρ[ιί]δι', 'οδηγ[ιί]ες',
+  'utilizare', '[uú]tmutat[oó]', 'εγχειρ[ιί]δι', 'οδηγι', 'οδηγ[ιί]ες',
 ].join('|'), 'giu');
 /** Πιο σύντομο έντυπο: δεκτό, αλλά μετά από το πλήρες εγχειρίδιο. */
 const SHORT = /quick|(?<![a-z])qsg(?![a-z])|kurzanleitung|rapide|r[aá]pida|rapida|snelstart|install|montage|einbau|setup|set-up|εγκατάστασ|γρήγορ/iu;
 /** Άλλα έγγραφα που συνοδεύουν το προϊόν. */
 const OTHER = new RegExp([
   'energy', 'energie', 'fiche', 'label', 'declaration', 'conformity', 'konformit', 'conformit', '(?<![a-z])(?:doc|dop|gpl|msds|sds)(?![a-z])', 'data[\\s_-]*(?:sheet|notice)',
-  'datenblatt', 'datasheet', 'product[\\s_-]*information', 'spec(?:ification)?s?(?![a-z])', 'privacy', 'datenschutz', 'licen[cs]e', 'lizenz', 'warranty', 'garantie', 'brochure', 'prospekt',
+  'datenblatt', 'datasheet', 'product[\\s_-]*information', 'spec(?:ification)?s?(?![a-z])', 'privacy', 'datenschutz', 'licen[cs]e', 'lizenz', 'warranty', 'garantie', 'guarantee', 'gew[aä]hrleistung', 'εγγ[υύ]ηση', 'brochure', 'prospekt',
   'leaflet', 'catalog', 'katalog', 'battery', 'batterie', 'spare[\\s_-]*parts?', 'ersatzteil', 'terms', 'agb', 'safety[\\s_-]*(?:sheet|information)', 'recycl', 'sustainab', 'ενεργειακ',
 ].join('|'), 'giu');
 
 export interface ManualCandidate { url: string; title: string; score: number }
-export interface PageLinks { manuals: ManualCandidate[]; /** σελίδες υποστήριξης για να συνεχιστεί η αναζήτηση */ support: string[] }
+export interface PageLinks { manuals: ManualCandidate[]; /** έγγραφα που δεν κρίθηκαν εγχειρίδια (για διάγνωση) */ rejected: ManualCandidate[]; /** σελίδες υποστήριξης για να συνεχιστεί η αναζήτηση */ support: string[] }
 
 /** από εδώ και πάνω ο σύνδεσμος θεωρείται εγχειρίδιο */
 export const MANUAL_SCORE = 5;
@@ -87,12 +87,13 @@ export function readPage(html: string, pageUrl: string, match: (s: string) => Mo
     const isPdf = /\.pdf$/i.test(u.pathname);
     // χωρίς .pdf: μόνο αν μοιάζει με κατέβασμα και ο τίτλος του λέει καθαρά «εγχειρίδιο»
     const isDownload = !isPdf && (/download|asset|contentsfile|fileid|document/i.test(u.href) || attr(tag, 'data-download-url') !== undefined || /\bdownload\b/i.test(m[2]!));
-    if (isPdf || (isDownload && spaced(title).search(MANUAL) >= 0)) {
+    if (isPdf || isDownload) {
       const [before, after] = around(m.index, m.index + m[0].length);
-      add(u.href, title, score(`${title} ${words(fileNameOf(u.href))}`, before, after, u.href, match, locale));
+      const named = isPdf || spaced(title).search(MANUAL) >= 0;
+      add(u.href, title, named ? score(`${title} ${words(fileNameOf(u.href))}`, before, after, u.href, match, locale) : 0);
       continue;
     }
-    if (isDownload || u.href.split('#')[0] === pageUrl) continue;
+    if (u.href === pageUrl) continue;
     const inUrl = match(u.href) !== 'none';
     const about = /support|manual|service|download|(?<![a-z])cs[-/]|\/s\//i.test(u.pathname) || title.search(MANUAL) >= 0;
     if (about && (inUrl || match(title) !== 'none' || title.search(MANUAL) >= 0)) support.set(u.href, Math.max(support.get(u.href) ?? 0, (inUrl ? 3 : 0) + (title.search(MANUAL) >= 0 ? 2 : 0) + 1));
@@ -104,8 +105,10 @@ export function readPage(html: string, pageUrl: string, match: (s: string) => Mo
     const [before, after] = around(m.index, m.index + m[0].length);
     add(u.href, '', score(words(fileNameOf(u.href)), before, after, u.href, match, locale));
   }
+  const docs = [...found.values()].sort((a, b) => b.score - a.score);
   return {
-    manuals: [...found.values()].filter((c) => c.score >= MANUAL_SCORE).sort((a, b) => b.score - a.score),
+    manuals: docs.filter((c) => c.score >= MANUAL_SCORE),
+    rejected: docs.filter((c) => c.score < MANUAL_SCORE),
     support: [...support].sort((a, b) => b[1] - a[1]).map(([u]) => u),
   };
 }

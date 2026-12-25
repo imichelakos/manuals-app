@@ -6,7 +6,7 @@ import { parseRobots } from '@/domain/manualFinder/robots';
 import { parseSitemap, sitemapScore } from '@/domain/manualFinder/sitemap';
 import { localeScore } from '@/domain/manualFinder/locale';
 import { readPage } from '@/domain/manualFinder/pageManuals';
-import { hostHasBrand } from '@/services/manualFinder/sites';
+import { SiteQueue, hostHasBrand, mainDomain } from '@/services/manualFinder/sites';
 import { findManual } from '@/services/manualFinder';
 import type { Fetcher } from '@/services/manualFinder/client';
 
@@ -20,6 +20,9 @@ test('modelMatcher: διαχωριστικά, καταλήξεις χώρας, �
   assert.equal(modelMatcher('Archer AX5')('/archer-ax55/'), 'none');
   assert.equal(modelMatcher('AX55')('/archer-max55/'), 'none');
   assert.equal(modelMatcher('V15 Detect')('/draadloos/v15-detect'), 'exact');
+  assert.equal(modelMatcher('Vertuo Pop+')('/vertuo/pop-yellow vertuo-pop/'), 'none');       // άλλο προϊόν
+  assert.equal(modelMatcher('Vertuo Pop+')('/vertuo/vertuo-pop-plus'), 'exact');
+  assert.equal(modelMatcher('Vertuo Pop+')('Nespresso-Vertuo-Pop%2B_User'), 'exact');
   assert.equal(modelMatcher('S20')('/robot-s20plus'), 'none');                  // σύντομο: μόνο ολόκληρο
   assert.deepEqual(modelVariants('HD9285/90'), ['HD9285/90', 'HD9285']);
   assert.deepEqual(modelVariants('WAU28PH9BY'), ['WAU28PH9BY']);
@@ -42,6 +45,8 @@ test('sitemaps: index, CDATA, όχι image:loc· σειρά ανάγνωσης',
   const score = (u: string) => sitemapScore(u, EL);
   assert.ok(score('https://x.com/gr/sitemap-products.xml') > score('https://x.com/fr/sitemap-products.xml'));
   assert.ok(score('https://x.com/sitemap-products.xml') > score('https://x.com/sitemap-news.xml'));
+  assert.ok(score('https://x.com/support/audio-video/sitemap.xml') > 0);           // Sony: κατηγορία, όχι βίντεο
+  assert.ok(score('https://x.com/gr/sitemap-videos.xml') < score('https://x.com/gr/sitemap.xml'));
 });
 
 test('localeScore: χώρα και γλώσσα στη διεύθυνση', () => {
@@ -49,6 +54,8 @@ test('localeScore: χώρα και γλώσσα στη διεύθυνση', () =
   assert.ok(localeScore('https://www.x.com/el-gr/p', EL) > localeScore('https://www.x.com/de-de/p', EL));
   assert.ok(localeScore('https://www.x.fr/p', EL) < 0);
   assert.equal(localeScore('https://www.x.com/products/a', EL), 0);
+  for (const other of ['uk-UA', 'ua-uk', 'de-at', 'cs-cz', 'fr-fr']) assert.ok(localeScore(`https://x.com/${other}/p`, EL) < 0, other);
+  for (const mine of ['gr-el', 'el-gr', 'en-gb', 'uk', 'de-de', 'de']) assert.ok(localeScore(`https://x.com/${mine}/p`, EL) > 0, mine);
 });
 
 const best = (html: string, model = 'WGG244F40') => readPage(html, 'https://www.brand.com/de/p/x', modelMatcher(model), EL);
@@ -69,6 +76,8 @@ test('readPage: σύνδεσμος, JSON, κουμπί, χωρίς .pdf — κα
   assert.deepEqual(d.manuals.map((m) => m.url), ['https://gscs.x.com/open/downloadFile?fileId=A1']);
   // Dyson, Anker: το μόνο PDF της σελίδας είναι άσχετο
   assert.equal(best('<a href="/n.pdf">Data notice</a><a href="/battery.pdf">Battery document</a>').manuals.length, 0);
+  // Electrolux: η νομική εγγύηση δεν είναι εγχειρίδιο
+  assert.equal(best('<a href="/legal-guarantee_notice-den.pdf">Deine gesetzlichen Gewährleistungsrechte</a>').manuals.length, 0);
   // πλήρες εγχειρίδιο πριν από τον γρήγορο οδηγό
   const e = best('<a href="/q.pdf">Quick start guide</a><a href="/f.pdf">User manual</a>');
   assert.equal(e.manuals[0]!.url, 'https://www.brand.com/f.pdf');
@@ -79,6 +88,13 @@ test('readPage: σύνδεσμος, JSON, κουμπί, χωρίς .pdf — κα
 test('readPage: σελίδα υποστήριξης του μοντέλου', () => {
   const r = best('<a href="/uk/support/product-support/cs-WGG244F40/">Manuals & software</a><a href="/careers">Careers</a>');
   assert.deepEqual(r.support, ['https://www.brand.com/uk/support/product-support/cs-WGG244F40/']);
+});
+
+test('SiteQueue: ο ιστότοπος της μάρκας στη χώρα του χρήστη πριν από υποτομείς και συγγενικές εταιρείες', () => {
+  const q = new SiteQueue('Samsung', EL);
+  for (const u of ['https://www.samsungshi.com/', 'https://csr.samsung.com/', 'https://shop.samsung.com/', 'https://www.samsung.com/', 'https://www.samsung.gr/']) q.add(u, 'wikidata');
+  assert.deepEqual([q.next()?.url, q.next()?.url], ['https://www.samsung.gr/', 'https://www.samsung.com/']);
+  assert.equal(mainDomain('www.bosch-home.co.uk'), 'bosch-home.co.uk');
 });
 
 test('hostHasBrand: στην αρχή ενός κομματιού του ιστότοπου', () => {
@@ -117,7 +133,7 @@ test('findManual: εταιρικός ιστότοπος → ιστότοπος �
     'https://www.acme-home.com/open/downloadFile?fileId=1': '%PDF-1.7 …',
   });
   const r = await findManual({ brand: 'Acme', model: 'WM1234X', locale: EL }, fetcher);
-  assert.ok(r.ok, JSON.stringify(r));
+  assert.ok(r.ok, r.log.join('\n'));
   assert.equal(r.manuals[0]!.url, 'https://www.acme-home.com/open/downloadFile?fileId=1');
   assert.equal(r.site.source, 'linked');
   assert.ok(!asked.includes('https://www.acme-home.com/news.xml'), 'δεν χρειάστηκε το sitemap των νέων');
@@ -143,7 +159,7 @@ test('findManual: το QR του εντύπου προηγείται, τηρεί
 
 test('findManual: όρια αιτημάτων και άγνωστη μάρκα', async () => {
   const many = await findManual({ brand: 'Acme', model: 'WM1234X', locale: EL }, web(WIKI).fetcher, { limits: { requests: 3, ms: 5000 } });
-  assert.ok(!many.ok && many.stop === 'limit' && many.requests === 3);
+  assert.ok(!many.ok && many.cut && many.requests === 3);
   const none = await findManual({ brand: 'Nobody', model: 'WM1234X', locale: EL }, web({}).fetcher);
   assert.ok(!none.ok && none.stop === 'no-site');
   const noModel = await findManual({ brand: 'Acme', model: ' ', locale: EL }, web(WIKI).fetcher);

@@ -12,7 +12,8 @@ const decode = (s: string) => { try { return decodeURIComponent(s); } catch { re
  * ψηφίο αμέσως μετά από ψηφίο είναι άλλο μοντέλο («AX5» ≠ «AX55») και δεν ταιριάζει.
  */
 export function modelMatcher(model: string): (text: string) => ModelMatch {
-  const parts = model.normalize('NFKD').toLowerCase().match(/[a-z0-9]+/g) ?? [];
+  // «Pop+» είναι άλλο προϊόν από το «Pop»: το + ζητείται, γραμμένο ως «plus» ή «+»
+  const parts = model.normalize('NFKD').toLowerCase().replace(/\+/g, ' plus ').match(/[a-z0-9]+/g) ?? [];
   const chars = parts.join('');
   // πολύ σύντομο ή χωρίς ψηφίο: μόνο ολόκληρο, ποτέ ως αρχή άλλης λέξης
   if (chars.length < 2) return () => 'none';
@@ -20,7 +21,7 @@ export function modelMatcher(model: string): (text: string) => ModelMatch {
   const re = new RegExp(`(?<![a-z0-9])${body}(?![a-z0-9]*[a-z0-9])`, 'i');
   const loose = chars.length >= 5 && /\d/.test(chars) ? new RegExp(`(?<![a-z0-9])${body}(?=[a-z])`, 'i') : null;
   return (text) => {
-    const s = decode(text);
+    const s = decode(text).replace(/\+(?![a-z0-9])/gi, ' plus');
     return re.test(s) ? 'exact' : loose?.test(s) ? 'prefix' : 'none';
   };
 }

@@ -1,29 +1,43 @@
-/** Χώρα και γλώσσα μέσα σε διεύθυνση («/de-de/», «/uk/en/», «el_GR»), για να προτιμώνται οι σελίδες του χρήστη. */
+/** Χώρα και γλώσσα μέσα σε διεύθυνση («/de-de/», «/uk/en/», «/gr-el/»), για να προτιμώνται οι σελίδες του χρήστη. */
 export interface Locale { countries: readonly string[]; languages: readonly string[] }
 
-/** κωδικοί χωρών/γλωσσών που γράφονται αλλιώς στις διευθύνσεις */
-const ALIAS: Record<string, string> = { uk: 'gb' };
-const norm = (c: string) => ALIAS[c] ?? c;
+/** Γλώσσες που γράφονται στις διευθύνσεις, για να ξεχωρίσει το «γλώσσα-χώρα» (el-gr) από το «χώρα-γλώσσα» (gr-el). */
+const LANGUAGES = new Set('ar bg cs da de el en es et fi fr he hr hu id it ja ko lt lv nl no pl pt ro ru sk sl sr sv th tr uk vi zh'.split(' '));
+const country = (c: string) => (c === 'uk' ? 'gb' : c);
+const GENERIC_TLD = new Set(['eu', 'io', 'co', 'me', 'tv', 'ai', 'id']);
 
-/** Τα κομμάτια «xx» ή «xx-yy» στα πρώτα επίπεδα της διαδρομής και στο όνομα αρχείου· η κατάληξη .xx του ιστότοπου. */
-function codes(url: string): string[] {
+interface Found { countries: string[]; languages: string[] }
+function read(url: string): Found {
+  const out: Found = { countries: [], languages: [] };
   let u: URL;
-  try { u = new URL(url); } catch { return []; }
-  const out: string[] = [];
-  const tld = u.hostname.split('.').pop()!;
-  if (tld.length === 2 && !['eu', 'io', 'co'].includes(tld)) out.push(tld);
-  for (const seg of u.pathname.toLowerCase().split('/').slice(0, 5)) {
-    const m = seg.match(/^([a-z]{2})(?:[-_]([a-z]{2}))?$/) ?? seg.match(/(?:^|[-_.])([a-z]{2})[-_]([a-z]{2})(?:[-_.]|$)/);
-    if (m) out.push(m[1]!, ...(m[2] ? [m[2]] : []));
+  try { u = new URL(url); } catch { return out; }
+  const pair = (a: string, b: string) => {
+    // «gr-el», «ua-uk»: πρώτα η χώρα· αλλιώς πρώτα η γλώσσα («de-at», «uk-ua», «en-uk»)
+    const [lang, land] = LANGUAGES.has(b) && !LANGUAGES.has(a) ? [b, a] : [a, b];
+    out.languages.push(lang); out.countries.push(country(land));
+  };
+  for (const seg of u.pathname.toLowerCase().split('/').slice(0, 6)) {
+    const whole = seg.match(/^([a-z]{2})(?:[-_]([a-z]{2}))?$/);
+    const inside = seg.match(/(?:^|[-_.])([a-z]{2})[-_]([a-z]{2})(?=[-_.]|$)/);
+    if (whole?.[2]) pair(whole[1]!, whole[2]);
+    else if (whole) { out.countries.push(country(whole[1]!)); if (LANGUAGES.has(whole[1]!) && whole[1] !== 'uk') out.languages.push(whole[1]!); }
+    else if (inside && LANGUAGES.has(inside[1]!) !== LANGUAGES.has(inside[2]!) ) pair(inside[1]!, inside[2]!);
+    else if (inside && inside[1] === inside[2]) pair(inside[1]!, inside[2]!);
   }
-  return out.map(norm);
+  const tld = u.hostname.split('.').pop()!;
+  if (!out.countries.length && tld.length === 2 && !GENERIC_TLD.has(tld)) out.countries.push(country(tld));
+  return out;
 }
 
-/** 0: ουδέτερη διεύθυνση· θετικό: χώρα ή γλώσσα του χρήστη (όσο πιο πάνω στη σειρά, τόσο περισσότερο)· αρνητικό: άλλη. */
+/**
+ * 0: ουδέτερη διεύθυνση· θετικό: χώρα του χρήστη (όσο πιο πάνω στη σειρά, τόσο περισσότερο), συν γλώσσα· αρνητικό: άλλη
+ * χώρα (λιγότερο αν τουλάχιστον η γλώσσα είναι του χρήστη).
+ */
 export function localeScore(url: string, p: Locale): number {
-  const found = codes(url);
-  if (!found.length) return 0;
-  const rank = (list: readonly string[]) => Math.max(0, ...found.map((c) => { const i = list.findIndex((x) => norm(x.toLowerCase()) === c); return i < 0 ? 0 : list.length - i; }));
-  const best = rank(p.countries) + rank(p.languages);
-  return best || -2;
+  const f = read(url);
+  if (!f.countries.length && !f.languages.length) return 0;
+  const rank = (list: readonly string[], found: string[]) => Math.max(0, ...found.map((c) => { const i = list.findIndex((x) => country(x.toLowerCase()) === c); return i < 0 ? 0 : list.length - i; }));
+  const lang = Math.max(0, ...f.languages.map((l) => { const i = p.languages.indexOf(l); return i < 0 ? 0 : p.languages.length - i; }));
+  const land = rank(p.countries, f.countries);
+  return land ? land + lang : lang ? -1 : -2;
 }

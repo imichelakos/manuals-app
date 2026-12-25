@@ -17,7 +17,8 @@ export function sitemapScore(url: string, locale: Locale): number {
   const s = url.toLowerCase();
   let n = localeScore(url, locale) * 2;
   if (/product|prod(?=[-_.])|pdp|pam|catalog|sherpa/.test(s)) n += 5;
-  if (/support|manual|service|(?<![a-z])cs(?![a-z])/.test(s)) n += 4;
-  if (/image|video|news|blog|press|career|store-?locator|dealer|article|recipe|rezept|categor|review/.test(s)) n -= 6;
+  if (/support|manual|service|[-_/]cs\.xml/.test(s)) n += 4;
+  if (/image|news|blog|press|career|jobs|store-?locator|locations|dealer|article|recipe|rezept|categor|review|author|business|b2b|help_content|-tag|stor(?:y|ies)|event|lifestyle/.test(s)) n -= 8;
+  if (/video/.test(s.split('/').pop()!)) n -= 8;                 // «…/audio-video/sitemap.xml» είναι κατηγορία προϊόντων
   return n;
 }
