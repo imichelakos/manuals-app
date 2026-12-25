@@ -2,6 +2,7 @@
  * Ημερομηνίες που εμφανίζονται στο κείμενο ενός παραστατικού (OCR) — προτείνονται ως «ημερομηνία αγοράς».
  * Μόνο πρόταση: ο χρήστης διαλέγει. Δεκτές μορφές: ΗΗ/ΜΜ/ΕΕΕΕ, ΗΗ-ΜΜ-ΕΕ, ΗΗ.ΜΜ.ΕΕΕΕ, ΕΕΕΕ-ΜΜ-ΗΗ.
  */
+import { receiptWords } from './lexicon';
 import { isValid, toIso, type IsoDate } from './dates';
 
 export function extractDates(text: string, todayIso: IsoDate): IsoDate[] {
@@ -19,18 +20,10 @@ export function extractDates(text: string, todayIso: IsoDate): IsoDate[] {
 
 /**
  * «Μοιάζει με παραστατικό αγοράς;» — εκτίμηση από το κείμενο (OCR ή PDF), ΟΧΙ βεβαιότητα: χρειάζεται ημερομηνία ΚΑΙ
- * τουλάχιστον ένα ακόμη σημάδι — ποσό με νόμισμα ή λέξη παραστατικού/φόρου (6 γλώσσες). Όταν δεν μοιάζει, η εφαρμογή
+ * τουλάχιστον ένα ακόμη σημάδι — ποσό με νόμισμα ή λέξη παραστατικού/φόρου (lexicon/). Όταν δεν μοιάζει, η εφαρμογή
  * ρωτά τον χρήστη πριν αποθηκεύσει (απόφαση 23/11/2026).
  */
-// λέξεις σε κεφαλαία χωρίς τόνους· ταιριάζουν ως ολόκληρες λέξεις
-const RECEIPT_WORDS = [
-  'ΑΠΟΔΕΙΞΗ', 'ΤΙΜΟΛΟΓΙΟ', 'ΠΑΡΑΣΤΑΤΙΚΟ', 'ΑΦΜ', 'ΦΠΑ', 'ΣΥΝΟΛΟ', 'ΜΕΤΡΗΤΑ', 'ΚΑΡΤΑ',
-  'RECEIPT', 'INVOICE', 'TOTAL', 'VAT', 'TAX', 'SUBTOTAL', 'CASH',
-  'RECU', 'FACTURE', 'TVA', 'TICKET', 'MONTANT',
-  'RECIBO', 'FACTURA', 'IVA', 'IMPORTE', 'NIF', 'CIF',
-  'SCONTRINO', 'RICEVUTA', 'FATTURA', 'TOTALE', 'IMPORTO',
-  'QUITTUNG', 'RECHNUNG', 'KASSENBON', 'BELEG', 'MWST', 'UST', 'SUMME', 'GESAMT', 'BETRAG',
-];
+const RECEIPT_WORDS = receiptWords('document'); // ολόκληρες λέξεις, κεφαλαία χωρίς τόνους
 // ποσό με νόμισμα: «12,50 €», «€12.50», «12.50 EUR», «EUR 12,50»
 const AMOUNT = /(?:€|EUR)\s?\d+(?:[.,]\d{2})|\d+[.,]\d{2}\s?(?:€|EUR)/;
 
