@@ -42,20 +42,27 @@ export function FoundPdfs({ links, busy, onPick }: { links: PdfLink[]; busy: boo
   return (
     <div className="mt-2.5 rounded-2xl bg-surface-2 p-3">
       <p className="text-[14px] leading-snug">{t('Η διεύθυνση είναι ιστοσελίδα. Βρήκα σε αυτήν αυτά τα PDF — διάλεξε το εγχειρίδιο:')}</p>
-      <ul className="mt-2 space-y-1.5">
-        {links.map((l) => (
-          <li key={l.url}>
-            <button type="button" disabled={busy} onClick={() => onPick(l.url)}
-              className="flex w-full items-center gap-2.5 rounded-xl bg-surface p-2.5 text-left disabled:opacity-50">
-              <IconDownload className="shrink-0 text-lg text-accent" />
-              <span className="min-w-0">
-                <span className="line-clamp-2 break-words text-[14px] font-semibold leading-snug">{l.title}</span>
-                <span className="block truncate text-[12px] text-ink-2">{l.url.replace(/^https:\/\//, '')}</span>
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
+      <div className="mt-2"><PdfList links={links.map((l) => ({ ...l, detail: l.url.replace(/^https:\/\//, '') }))} busy={busy} onPick={onPick} /></div>
     </div>
+  );
+}
+
+/** Λίστα PDF για κατέβασμα· detail: η δεύτερη γραμμή. */
+export function PdfList({ links, busy, onPick }: { links: (PdfLink & { detail: string })[]; busy: boolean; onPick: (url: string) => void }) {
+  return (
+    <ul className="space-y-1.5">
+      {links.map((l) => (
+        <li key={l.url}>
+          <button type="button" disabled={busy} onClick={() => onPick(l.url)}
+            className="flex w-full items-center gap-2.5 rounded-xl border border-line bg-surface p-2.5 text-left disabled:opacity-50">
+            <IconDownload className="shrink-0 text-lg text-accent" />
+            <span className="min-w-0">
+              <span className="line-clamp-2 break-words text-[14px] font-semibold leading-snug">{l.title}</span>
+              <span className="block truncate text-[12px] text-ink-2">{l.detail}</span>
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }

@@ -27,7 +27,7 @@ const OTHER = new RegExp([
   'leaflet', 'catalog', 'katalog', 'battery', 'batterie', 'spare[\\s_-]*parts?', 'ersatzteil', 'terms', 'agb', 'safety[\\s_-]*(?:sheet|information)', 'recycl', 'sustainab', 'ενεργειακ',
 ].join('|'), 'giu');
 
-export interface ManualCandidate { url: string; title: string; score: number }
+export interface ManualCandidate { url: string; title: string; score: number; /** σύντομος οδηγός, όχι το πλήρες εγχειρίδιο */ short: boolean }
 export interface PageLinks { manuals: ManualCandidate[]; /** έγγραφα που δεν κρίθηκαν εγχειρίδια (για διάγνωση) */ rejected: ManualCandidate[]; /** σελίδες υποστήριξης για να συνεχιστεί η αναζήτηση */ support: string[] }
 
 /** από εδώ και πάνω ο σύνδεσμος θεωρείται εγχειρίδιο */
@@ -60,13 +60,27 @@ function score(own: string, label: string, earlier: string, url: string, match: 
   return n + Math.max(-1, Math.min(2, localeScore(url, locale) / 2));
 }
 
+const GENERIC = /download|herunterladen|t[eé]l[eé]charger|scarica|descarg|λ[ηή]ψ|κατ[εέ]β|^pdf$/iu;
+/**
+ * Τίτλος για τον χρήστη. Όταν ο σύνδεσμος λέει μόνο «Λήψεις» ή «English», η ετικέτα πριν από αυτόν («Οδηγίες χρήσης»),
+ * με τη γλώσσα αν υπάρχει. raw: το HTML ανάμεσα στον προηγούμενο σύνδεσμο και σε αυτόν.
+ */
+function titleOf(own: string, raw: string): string {
+  if (spaced(own).search(MANUAL) >= 0) return own;
+  const label = raw.split(/<[^>]*>/).map(cleanText).reverse().find((s) => s.length <= 80 && !/[{}"]/.test(s) && says(spaced(s)) > 0);
+  if (!label) return own;
+  return own && !GENERIC.test(own) ? `${label} · ${own}` : label;
+}
+
 export function readPage(html: string, pageUrl: string, match: (s: string) => ModelMatch, locale: Locale): PageLinks {
   const page = unescape(html.slice(0, 8_000_000));
   const found = new Map<string, ManualCandidate>();
   const support = new Map<string, number>();
-  const add = (url: string, title: string, n: number) => {
+  const add = (url: string, own: string, n: number, raw: string) => {
     const old = found.get(url);
-    if (!old || n > old.score) found.set(url, { url, title: title || old?.title || fileNameOf(url), score: n });
+    if (old && n <= old.score) return;
+    const title = titleOf(own, raw) || old?.title || fileNameOf(url);
+    found.set(url, { url, title, score: n, short: SHORT.test(spaced(`${title} ${words(fileNameOf(url))}`)) });
   };
   const resolve = (href: string): URL | null => {
     try { const u = new URL(decodeEntities(href).trim(), pageUrl); u.hash = ''; return u.protocol === 'https:' ? u : null; } catch { return null; }
@@ -75,7 +89,7 @@ export function readPage(html: string, pageUrl: string, match: (s: string) => Mo
   const context = (at: number) => {
     const before = page.slice(Math.max(0, at - CONTEXT), at);
     const cut = Math.max(before.lastIndexOf('</a>'), before.lastIndexOf('</button>'), before.toLowerCase().lastIndexOf('.pdf'));
-    return [plain(before.slice(cut + 1)), plain(before.slice(0, cut + 1))] as const;
+    return [plain(before.slice(cut + 1)), plain(before.slice(0, cut + 1)), before.slice(cut + 1)] as const;
   };
 
   // 1. σύνδεσμοι και κουμπιά, με τον τίτλο τους
@@ -89,8 +103,8 @@ export function readPage(html: string, pageUrl: string, match: (s: string) => Mo
     // χωρίς .pdf: μόνο αν μοιάζει με κατέβασμα (αν είναι πράγματι PDF ελέγχεται πριν προταθεί)
     const isDownload = !isPdf && (/download|asset|contentsfile|fileid|document/i.test(u.href) || attr(tag, 'data-download-url') !== undefined || /\bdownload\b/i.test(m[2]!));
     if (isPdf || isDownload) {
-      const [label, earlier] = context(m.index);
-      add(u.href, title, score(`${title} ${words(fileNameOf(u.href))}`, label, earlier, u.href, match, locale));
+      const [label, earlier, raw] = context(m.index);
+      add(u.href, title, score(`${title} ${words(fileNameOf(u.href))}`, label, earlier, u.href, match, locale), raw);
       continue;
     }
     if (u.href === pageUrl) continue;
@@ -102,8 +116,8 @@ export function readPage(html: string, pageUrl: string, match: (s: string) => Mo
   for (const m of page.matchAll(/https:\/\/[^\s"'<>\\()]+?\.pdf(?:\?[^\s"'<>\\()]*)?(?=["'<>\s\\)]|$)/gi)) {
     const u = resolve(m[0]);
     if (!u || found.has(u.href)) continue;
-    const [label, earlier] = context(m.index);
-    add(u.href, '', score(words(fileNameOf(u.href)), label, earlier, u.href, match, locale));
+    const [label, earlier, raw] = context(m.index);
+    add(u.href, '', score(words(fileNameOf(u.href)), label, earlier, u.href, match, locale), raw);
   }
   const docs = [...found.values()].sort((a, b) => b.score - a.score);
   return {

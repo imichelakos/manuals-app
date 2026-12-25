@@ -5,8 +5,7 @@ import Foundation
 /// CORS του WebView, με πρόοδο, πραγματική ακύρωση και όριο μεγέθους. Χωρίς cookies και χωρίς cache: κάθε κατέβασμα
 /// είναι ανεξάρτητο και δεν αφήνει ίχνη. Το αρχείο γράφεται στον φάκελο Caches· η σελίδα το διαβάζει τοπικά
 /// (Capacitor.convertFileSrc) και ζητά να σβηστεί με `discard`.
-/// APIs: URLSessionConfiguration.ephemeral, httpShouldSetCookies, httpCookieStorage = nil, urlCache = nil,
-/// URLSessionDownloadDelegate (didWriteData, didFinishDownloadingTo), URLSessionTaskDelegate.didCompleteWithError,
+/// APIs: URLSessionConfiguration (PrivateWeb.swift), URLSessionDownloadDelegate (didWriteData, didFinishDownloadingTo), URLSessionTaskDelegate.didCompleteWithError,
 /// URLSessionTask.cancel() (iOS 7+).
 @objc(PdfDownloadPlugin)
 public class PdfDownloadPlugin: CAPPlugin, CAPBridgedPlugin {
@@ -18,16 +17,8 @@ public class PdfDownloadPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "discard", returnType: CAPPluginReturnPromise),
     ]
 
-    private lazy var folder: URL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("pdf-download", isDirectory: true)
-    private lazy var session: URLSession = {
-        let config = URLSessionConfiguration.ephemeral
-        config.httpShouldSetCookies = false
-        config.httpCookieStorage = nil
-        config.urlCache = nil
-        config.timeoutIntervalForRequest = 60
-        return URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
-    }()
+    fileprivate let folder = HandoffFolder(name: "pdf-download")
+    private lazy var session = URLSession(configuration: PrivateWeb.configuration(timeout: 60), delegate: delegate, delegateQueue: nil)
     private lazy var delegate = DownloadDelegate(owner: self)
     /// ενεργά κατεβάσματα: αναγνωριστικό της εφαρμογής → εργασία και κλήση
     fileprivate var active: [String: (task: URLSessionDownloadTask, call: CAPPluginCall, maxBytes: Int64)] = [:]
@@ -44,9 +35,7 @@ public class PdfDownloadPlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
         let maxBytes = Int64(call.getInt("maxBytes") ?? 200 * 1024 * 1024)
-        var request = URLRequest(url: url)
-        request.httpShouldHandleCookies = false
-        let task = session.downloadTask(with: request)
+        let task = session.downloadTask(with: PrivateWeb.request(url))
         task.taskDescription = id
         lock.lock()
         active[id] = (task, call, maxBytes)
@@ -64,10 +53,7 @@ public class PdfDownloadPlugin: CAPPlugin, CAPBridgedPlugin {
 
     /// Σβήνει ένα αρχείο που επέστρεψε το `download` (μόνο μέσα στον φάκελο των κατεβασμάτων).
     @objc func discard(_ call: CAPPluginCall) {
-        if let raw = call.getString("path"), let url = URL(string: raw), url.isFileURL,
-           url.standardizedFileURL.path.hasPrefix(folder.standardizedFileURL.path + "/") {
-            try? FileManager.default.removeItem(at: url)
-        }
+        folder.discard(call.getString("path"))
         call.resolve()
     }
 
@@ -83,14 +69,6 @@ public class PdfDownloadPlugin: CAPPlugin, CAPBridgedPlugin {
         lock.lock()
         defer { lock.unlock() }
         return active[id]
-    }
-
-    /// Το προσωρινό αρχείο του URLSession σβήνεται μόλις επιστρέψει ο delegate: μεταφέρεται εδώ αμέσως.
-    fileprivate func keep(_ location: URL) throws -> URL {
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let target = folder.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.moveItem(at: location, to: target)
-        return target
     }
 }
 
@@ -117,7 +95,8 @@ private final class DownloadDelegate: NSObject, URLSessionDownloadDelegate {
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
         guard let owner, let id = downloadTask.taskDescription else { return }
-        if let kept = try? owner.keep(location) {
+        // το προσωρινό αρχείο του URLSession σβήνεται μόλις επιστρέψει ο delegate: μεταφέρεται εδώ αμέσως
+        if let kept = try? owner.folder.keep(moving: location) {
             lock.lock(); finished[id] = kept; lock.unlock()
         }
     }

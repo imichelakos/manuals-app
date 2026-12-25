@@ -471,6 +471,7 @@ async function iosFlow(files) {
         { name: 'Filesystem', methods: ['writeFile', 'rmdir'].map((name) => ({ name, rtype: 'promise' })) },
         { name: 'FilePreview', methods: [{ name: 'preview', rtype: 'promise' }] },
         { name: 'ManualBrowser', methods: [{ name: 'open', rtype: 'promise' }] },
+        { name: 'WebFetch', methods: ['get', 'cancel', 'discard'].map((name) => ({ name, rtype: 'promise' })) },
         { name: 'SharedInbox', methods: ['list', 'remove', 'clear'].map((name) => ({ name, rtype: 'promise' })) },
         { name: 'PdfDownload', methods: [...['download', 'cancel', 'discard'].map((name) => ({ name, rtype: 'promise' })), { name: 'addListener' }, { name: 'removeListener' }] },
         // Face ID: μόνο στο σενάριο του κλειδώματος (αλλιώς η εφαρμογή θα ξεκινούσε κλειδωμένη σε όλα τα σενάρια iOS)
@@ -515,6 +516,14 @@ async function iosFlow(files) {
           if (m.hang) await new Promise((_, no) => { window.__cancelDownload = () => no(Object.assign(new Error('cancelled'), { code: 'cancelled' })); });
           return { path: m.path, finalUrl: o.url, mime: m.mime, size: 1 };
         }
+        // αυτόματη εύρεση: window.__mockWeb = { αρχή διεύθυνσης: κείμενο }· άγνωστη διεύθυνση → 404· __webHold: περιμένει
+        if (plugin === 'WebFetch' && method === 'get') {
+          (window.__web ??= []).push(o.url);
+          if (window.__webHold) await window.__webHold;
+          const body = Object.entries(window.__mockWeb ?? {}).find(([k]) => o.url.startsWith(k))?.[1];
+          return { status: body === undefined ? 404 : 200, url: o.url, type: 'text/html', path: `data:text/plain;base64,${btoa(body ?? '')}` };
+        }
+        if (plugin === 'WebFetch') return {};
         // Safari της εφαρμογής: ο χρήστης «αποθηκεύει» τη διεύθυνση window.__mockSaved
         if (plugin === 'ManualBrowser' && method === 'open') { (window.__browserOpened ??= []).push(o); return { url: window.__mockSaved ?? null }; }
         if (plugin === 'PdfDownload' && method === 'cancel') { window.__cancelDownload?.(); return {}; }
@@ -882,6 +891,78 @@ async function iosFlow(files) {
   await lp.waitForFunction(() => window.__browserOpened.length === 3);
   assert.deepEqual(await lp.evaluate(() => window.__downloads), []);
   await lp.getByRole('button', { name: 'Κλείσιμο' }).click();
+
+  step('iOS: αυτόματη εύρεση στον κατασκευαστή — ξεκινά μόνη της, «Άκυρο», τίποτα, PDF με πάτημα, μόνο σελίδα, διακόπτης');
+  await lp.goto(BASE);
+  await lp.locator('ul > li a[href^="#/item/"]').filter({ hasText: 'Χωρίς όνομα' }).first().click();
+  const find = lp.getByRole('dialog', { name: 'Βρες το ψηφιακό' });
+  const openFind = () => lp.getByRole('button', { name: 'Βρες το ψηφιακό εγχειρίδιο' }).click();
+  const setModel = async (model) => {
+    // χωρίς στοιχεία, η φόρμα είναι ήδη ανοιχτή
+    if (!(await lp.locator('#d-brand').count())) await lp.locator('section:has-text("Στοιχεία")').getByRole('button', { name: 'Επεξεργασία' }).click();
+    await lp.locator('#d-brand').fill('Acme');
+    await lp.locator('#d-model').fill(model);
+    await lp.locator('#d-model').blur();
+    await lp.locator('section:has-text("Στοιχεία")').getByRole('button', { name: 'Τέλος' }).click();
+    await lp.locator('section:has-text("Στοιχεία") dd', { hasText: model }).waitFor();
+  };
+  await openFind();
+  await find.getByText('Συμπλήρωσε μάρκα και μοντέλο στην καρτέλα').waitFor();                 // χωρίς στοιχεία δεν ψάχνει
+  await find.getByRole('button', { name: 'Κλείσιμο' }).click();
+  await setModel('WM1234X');
+  await lp.evaluate(() => { window.__web = []; window.__downloads = []; window.__webHold = new Promise((go) => { window.__webGo = go; }); });
+  await openFind();
+  await find.getByText('Ψάχνω τον ιστότοπο της μάρκας…').waitFor();                             // ξεκίνησε μόνη της
+  await lp.waitForTimeout(400);                                                                // τέλος της κίνησης του φύλλου
+  await shot('28-maker-searching', lp);
+  await find.getByRole('button', { name: 'Άκυρο' }).click();
+  await find.getByRole('button', { name: 'Αναζήτηση στον κατασκευαστή' }).waitFor();
+  await lp.evaluate(() => { window.__webGo(); window.__webHold = null; });
+  await find.getByRole('button', { name: 'Αναζήτηση στον κατασκευαστή' }).click();
+  await find.getByText('Δεν βρήκα το εγχειρίδιο στον ιστότοπο της Acme').waitFor();
+  await shot('29-maker-nothing', lp);
+  await lp.evaluate(() => {
+    const p = 'https://www.acme.com';
+    window.__mockWeb = {
+      [`${p}/sitemap.xml`]: `<urlset><url><loc>${p}/gr/p/washer-wm1234x</loc></url><url><loc>${p}/gr/p/washer-wm5678x</loc></url></urlset>`,
+      [`${p}/gr/p/washer-wm1234x`]: '<h4>Energy label</h4><a href="/d/01.pdf">Download</a><h4>User manual</h4><a href="/d/02.pdf">Download</a><h4>Quick start guide</h4><a href="/d/03.pdf">Download</a>',
+      [`${p}/gr/p/washer-wm5678x`]: '<h1>WM5678X</h1>',
+      [`${p}/d/`]: '%PDF-1.7',
+    };
+    window.__mockDownloads = { 'https://www.acme.com/d/02.pdf': { path: 'https://mock.local/x7.pdf', mime: 'application/pdf' } };
+  });
+  await find.getByRole('button', { name: 'Δοκίμασε ξανά' }).click();
+  await find.getByText('Από το acme.com').waitFor();
+  assert.deepEqual(await find.locator('ul button').evaluateAll((b) => b.map((x) => x.innerText.split('\n').filter(Boolean))), [['User manual', 'PDF'], ['Quick start guide', 'PDF · σύντομος οδηγός']]);
+  assert.deepEqual(await lp.evaluate(() => window.__downloads), []);                            // τίποτα χωρίς πάτημα
+  await shot('30-maker-found', lp);
+  await find.getByRole('button', { name: 'Κλείσιμο' }).click();
+  await setModel('WM5678X');
+  await openFind();
+  await find.getByText('Βρήκα τη σελίδα του μοντέλου').waitFor();
+  await lp.waitForTimeout(400);                                                                // τέλος της κίνησης του φύλλου
+  await shot('31-maker-page', lp);
+  await find.getByRole('button', { name: 'Άνοιγμα στο acme.com' }).click();
+  await lp.waitForFunction(() => window.__browserOpened.at(-1).url === 'https://www.acme.com/gr/p/washer-wm5678x');
+  await find.getByRole('button', { name: 'Κλείσιμο' }).click();
+  const here = lp.url();
+  await lp.goto(`${BASE}#/settings`);
+  await lp.getByRole('switch', { name: 'Αυτόματη εύρεση εγχειριδίου' }).click();
+  await lp.goto(here);
+  await openFind();
+  await find.getByText('Αναζήτηση στο διαδίκτυο').waitFor();
+  assert.equal(await find.getByText('Στον κατασκευαστή').count(), 0);
+  await lp.goto(`${BASE}#/settings`);
+  await lp.getByRole('switch', { name: 'Αυτόματη εύρεση εγχειριδίου' }).click();
+  await lp.goto(here);
+  await setModel('WM1234X');
+  const asked = await lp.evaluate(() => window.__web.length);
+  await openFind();
+  await find.getByRole('button', { name: /^User manual/ }).click();                             // θυμάται ό,τι βρήκε
+  await lp.getByText('Το ψηφιακό αποθηκεύτηκε').waitFor();
+  assert.equal(await lp.evaluate(() => window.__web.length), asked, 'δεν ξαναζητήθηκαν οι σελίδες');
+  assert.deepEqual(await lp.evaluate(() => window.__downloads), ['https://www.acme.com/d/02.pdf']);
+  await lp.getByRole('button', { name: 'Όχι ακόμη' }).click();
   await lp.unroute('https://mock.local/**');
 
   step('εισαγωγή PDF στη σάρωση — web (χωρίς PDFKit): από το όνομα του αρχείου');

@@ -14,7 +14,7 @@ import { linkedSites, startingSites, type Site } from './sites';
 export type FinderStop = 'no-site' | 'no-page' | 'no-manual' | 'not-pdf' | 'by-hand';
 export type FinderResult = { requests: number; /** τελείωσαν τα όρια πριν ελεγχθούν όλα */ cut: boolean; log: string[] } & (
   | { ok: true; manuals: ManualCandidate[]; page: string; site: Site }
-  /** page: η επίσημη σελίδα του μοντέλου· συχνά έχει το εγχειρίδιο, αλλά το εμφανίζει μόνο με JavaScript */
+  /** page: η σελίδα του μοντέλου· συχνά έχει το εγχειρίδιο, αλλά το εμφανίζει μόνο με JavaScript */
   /** manuals (μόνο με «by-hand»): βρέθηκαν, αλλά ο ιστότοπος δεν επιτρέπει αυτόματη πρόσβαση — τα ανοίγει ο χρήστης, χωρίς έλεγχο */
   | { ok: false; stop: FinderStop; manuals?: ManualCandidate[]; page?: string; site?: Site });
 
@@ -34,8 +34,14 @@ const STOPS: FinderStop[] = ['no-site', 'no-page', 'no-manual', 'not-pdf', 'by-h
 type Match = (s: string) => ModelMatch;
 interface Page { url: string; score: number }
 
-export async function findManual(input: FinderInput, fetcher: Fetcher, o: { limits?: Limits; signal?: AbortSignal } = {}): Promise<FinderResult> {
+interface FinderOptions { limits?: Limits; signal?: AbortSignal; /** ο ιστότοπος που ψάχνεται τώρα */ onSite?: (site: Site) => void }
+
+export async function findManual(input: FinderInput, fetcher: Fetcher, o: FinderOptions = {}): Promise<FinderResult> {
   const client = new Client(fetcher, o.limits ?? DEFAULT_LIMITS, o.signal);
+  try { return await search(client, input, o.onSite); } finally { client.close(); }
+}
+
+async function search(client: Client, input: FinderInput, onSite?: (site: Site) => void): Promise<FinderResult> {
   const done = () => ({ requests: client.requests, cut: client.spent, log: client.log });
   const matchers = modelVariants(input.model).map(modelMatcher);
   if (!matchers.length) return { ok: false, stop: 'no-page', ...done() };
@@ -55,6 +61,7 @@ export async function findManual(input: FinderInput, fetcher: Fetcher, o: { limi
     if (!site) break;
     if (!(await client.reachable(site.url))) continue;
     n++;
+    onSite?.(site);
     const pages = await productPages(client, site, { match, whole: matchers[0]! }, locale, () => reach('no-page'));
     for (const page of pages) {
       if (client.spent) break;

@@ -4,7 +4,7 @@ import { gzipSync } from 'fflate';
 import { modelMatcher, modelVariants } from '@/domain/manualFinder/modelMatch';
 import { parseRobots } from '@/domain/manualFinder/robots';
 import { parseSitemap, sitemapScore } from '@/domain/manualFinder/sitemap';
-import { localeScore } from '@/domain/manualFinder/locale';
+import { localeOf, localeScore } from '@/domain/manualFinder/locale';
 import { readPage } from '@/domain/manualFinder/pageManuals';
 import { SiteQueue, hostHasBrand, mainDomain } from '@/services/manualFinder/sites';
 import { findManual } from '@/services/manualFinder';
@@ -175,4 +175,29 @@ test('findManual: όρια αιτημάτων και άγνωστη μάρκα',
   assert.ok(!none.ok && none.stop === 'no-site');
   const noModel = await findManual({ brand: 'Acme', model: ' ', locale: EL }, web(WIKI).fetcher);
   assert.ok(!noModel.ok && noModel.requests === 0);
+});
+
+test('findManual: λέει ποιον ιστότοπο ψάχνει και σταματά όταν ακυρωθεί', async () => {
+  const sites: string[] = [];
+  const ctl = new AbortController();
+  const { fetcher, asked } = web(WIKI);
+  const r = await findManual({ brand: 'Acme', model: 'WM1234X', locale: EL }, fetcher, { signal: ctl.signal, onSite: (s) => { sites.push(s.url); ctl.abort(); } });
+  assert.equal(sites.length, 1, sites.join(' '));
+  assert.ok(!r.ok && r.cut);
+  const n = asked.length;
+  await new Promise((f) => setTimeout(f, 20));
+  assert.equal(asked.length, n);
+});
+
+test('localeOf: γλώσσες της συσκευής → χώρες και γλώσσες', () => {
+  assert.deepEqual(localeOf(['el-GR', 'en-US', 'el']), { countries: ['gr', 'us', 'gb', 'de'], languages: ['el', 'en'] });
+  assert.deepEqual(localeOf(['el', '??']), { countries: ['gr', 'gb', 'de'], languages: ['el', 'en'] });
+  assert.deepEqual(localeOf(['de-AT']), { countries: ['at', 'gb', 'de'], languages: ['de', 'en'] });
+});
+
+test('readPage: τίτλος για τον χρήστη και σύντομος οδηγός', () => {
+  const page = (html: string) => readPage(html, 'https://x.com/p', () => 'none', EL).manuals.map((m) => [m.title, m.short]);
+  assert.deepEqual(page('<h4>Oδηγίες χρήσης</h4><a href="/1.pdf">Λήψεις</a>'), [['Oδηγίες χρήσης', false]]);
+  assert.deepEqual(page("<b>Owner's Manual</b><a href=/2.pdf>English</a>"), [["Owner's Manual · English", false]]);
+  assert.deepEqual(page('<a href="/3.pdf">Quick installation guide</a>'), [['Quick installation guide', true]]);
 });

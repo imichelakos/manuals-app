@@ -15,13 +15,19 @@ export class Client {
   private used = 0;
   private readonly dead = new Set<string>();
   private readonly robots = new Map<string, Promise<Robots>>();
-  private readonly signal: AbortSignal;
+  private readonly ctl = new AbortController();
+  /** σταματά τον χρονομετρητή (και ό,τι τρέχει ακόμη) */
+  readonly close: () => void;
   constructor(private readonly fetcher: Fetcher, private readonly limits: Limits, signal?: AbortSignal) {
-    const timeout = AbortSignal.timeout(limits.ms);
-    this.signal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    // όχι AbortSignal.any: λείπει από τα παλιότερα iOS
+    const stop = () => this.ctl.abort();
+    const timer = setTimeout(stop, limits.ms);
+    this.close = () => { clearTimeout(timer); signal?.removeEventListener('abort', stop); stop(); };
+    if (signal?.aborted) stop();
+    else signal?.addEventListener('abort', stop, { once: true });
   }
   get requests(): number { return this.used; }
-  get spent(): boolean { return this.used >= this.limits.requests || this.signal.aborted; }
+  get spent(): boolean { return this.used >= this.limits.requests || this.ctl.signal.aborted; }
 
   robotsOf(url: string): Promise<Robots> {
     const { origin } = new URL(url);
@@ -63,7 +69,7 @@ export class Client {
     if (this.spent) return null;
     this.used++;
     try {
-      const r = await this.fetcher(url, { maxBytes, signal: this.signal });
+      const r = await this.fetcher(url, { maxBytes, signal: this.ctl.signal });
       this.log.push(`${r.status} ${url}`);
       return r.url.startsWith('https://') ? r : null;
     } catch (e) {

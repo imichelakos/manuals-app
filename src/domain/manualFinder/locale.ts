@@ -41,3 +41,19 @@ export function localeScore(url: string, p: Locale): number {
   const land = rank(p.countries, f.countries);
   return land ? land + lang : lang ? -1 : -2;
 }
+
+/**
+ * Οι γλώσσες της συσκευής → χώρες και γλώσσες με σειρά προτίμησης. «el» χωρίς χώρα → GR. Μετά τις χώρες του χρήστη, δύο
+ * μεγάλοι ευρωπαϊκοί ιστότοποι (co.uk, de), όπου συχνά υπάρχει σελίδα που λείπει από μια μικρότερη χώρα.
+ */
+export function localeOf(tags: readonly string[]): Locale {
+  const countries: string[] = [], languages: string[] = [];
+  for (const tag of tags) {
+    try {
+      const l = new Intl.Locale(tag).maximize();
+      languages.push(l.language);
+      if (l.region) countries.push(l.region.toLowerCase());
+    } catch { /* άκυρη ετικέτα γλώσσας */ }
+  }
+  return { countries: [...new Set([...countries.slice(0, 2), 'gb', 'de'])], languages: [...new Set([...languages, 'en'])] };
+}

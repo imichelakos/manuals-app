@@ -15,7 +15,7 @@ export interface Site { url: string; source: SiteSource }
 
 const API = 'https://www.wikidata.org/w/api.php?format=json&origin=*&';
 const plain = (s: string) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]/g, '');
-const hostOf = (url: string) => { try { return new URL(url).hostname.toLowerCase(); } catch { return ''; } };
+export const hostOf = (url: string) => { try { return new URL(url).hostname.toLowerCase(); } catch { return ''; } };
 /** «www.bosch-home.co.uk» → «bosch-home.co.uk» */
 export function mainDomain(host: string): string {
   const p = host.split('.');
