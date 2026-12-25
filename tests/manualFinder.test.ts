@@ -5,6 +5,7 @@ import { modelMatcher, modelVariants } from '@/domain/manualFinder/modelMatch';
 import { parseRobots } from '@/domain/manualFinder/robots';
 import { parseSitemap, sitemapScore } from '@/domain/manualFinder/sitemap';
 import { domainEnding, localeOf, localeScore } from '@/domain/manualFinder/locale';
+import { siblingUrl } from '@/domain/manualFinder/siblingUrl';
 import { readPage } from '@/domain/manualFinder/pageManuals';
 import { SiteQueue, hostHasBrand, mainDomain } from '@/services/manualFinder/sites';
 import { findManual } from '@/services/manualFinder';
@@ -231,6 +232,33 @@ test('findManual: μάρκα με δύο γράμματα, όταν το Wikidat
   const { fetcher, asked } = web({});
   await findManual({ brand: 'LG', model: 'F4Y510GBLN1', locale: EL }, fetcher);
   assert.ok(asked.includes('https://www.lg.com/robots.txt'), asked.join('\n'));
+});
+
+test('readPage: το όνομα του αρχείου ανάμεσα στην ετικέτα και στη διεύθυνση (BSH)', () => {
+  const doc = (key: string, f: string) => `{\\"titleKey\\":\\"${key}\\",\\"filename\\":\\"${f}\\",\\"url\\":\\"https://m.x.com/Documents/${f}\\"}`;
+  const html = `<script>"[${doc('user-manuals', '900_C.pdf')},${doc('repair-hints', '800_H.pdf')}]"</script>`;
+  assert.deepEqual(readPage(html, 'https://www.x.com/p', () => 'none', EL).manuals.map((m) => m.url), ['https://m.x.com/Documents/900_C.pdf']);
+});
+
+test('siblingUrl: διεύθυνση από συγγενικό μοντέλο', () => {
+  assert.deepEqual(siblingUrl('https://x.com/de/p/WGG244120', 'WGG244F40'), { url: 'https://x.com/de/p/WGG244F40', shared: 6 });
+  assert.equal(siblingUrl('https://x.com/p/wgg244120', 'WGG244F40')?.url, 'https://x.com/p/wgg244f40');
+  assert.equal(siblingUrl('https://x.com/p/KGN39', 'WGG244F40'), null);
+  assert.equal(siblingUrl('https://x.com/p/washing-machines', 'WGG244F40'), null);
+  assert.equal(siblingUrl('https://x.com/p/HD9285_93', 'HD9285/90'), null);
+});
+
+test('findManual: μοντέλο που έφυγε από το sitemap αλλά έχει ακόμη σελίδα', async () => {
+  const site = (title: string) => web({
+    ...WIKI,
+    'https://www.acme.com/sitemap.xml': '<urlset><url><loc>https://www.acme.com/de/p/WM1234A</loc></url><url><loc>https://www.acme.com/de/p/WM1239Z</loc></url></urlset>',
+    'https://www.acme.com/de/p/WM1234X': `<title>${title}</title><a href="/m.pdf">User manual</a>`,
+    'https://www.acme.com/m.pdf': '%PDF-1.7',
+  }).fetcher;
+  const r = await findManual({ brand: 'Acme', model: 'WM1234X', locale: EL }, site('WM1234X Waschmaschine'));
+  assert.ok(r.ok, r.log.join('\n'));
+  const soft404 = await findManual({ brand: 'Acme', model: 'WM1234X', locale: EL }, site('Seite nicht gefunden'));
+  assert.equal(soft404.ok, false);
 });
 
 test('χώρες εκτός Ευρώπης: καταλήξεις, κοντινές αγορές, .co.id', () => {

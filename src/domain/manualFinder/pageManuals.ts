@@ -27,7 +27,7 @@ const SHORT = /quick|(?<![a-z])qsg(?![a-z])|kurzanleitung|rapide|r[aá]pida|rapi
 const OTHER = new RegExp([
   'energy', 'energie', 'fiche', 'label', 'declaration', 'conformity', 'konformit', 'conformit', '(?<![a-z])(?:doc|dop|gpl|msds|sds)(?![a-z])', 'data[\\s_-]*(?:sheet|notice)',
   'datenblatt', 'datasheet', 'product[\\s_-]*information', 'spec(?:ification)?s?(?![a-z])', 'privacy', 'datenschutz', 'licen[cs]e', 'lizenz', 'warranty', 'garantie', 'guarantee', 'gew[aä]hrleistung', 'εγγ[υύ]ηση', 'φυλλ[αά]διο', 'δ[ηή]λωση', 'συμμ[οό]ρφωσ', 'ετικ[εέ]τα', 'software', 'firmware', 'driver', 'acrobat', '[oö]kodesign', 'ecodesign', 'brochure', 'prospekt',
-  'leaflet', 'catalog', 'katalog', 'battery', 'batterie', 'spare[\\s_-]*parts?', 'ersatzteil', 'terms', 'agb', 'safety[\\s_-]*(?:sheet|information)', 'recycl', 'sustainab', 'ενεργειακ',
+  'leaflet', 'catalog', 'katalog', 'battery', 'batterie', 'spare[\\s_-]*parts?', 'ersatzteil', 'terms', 'agb', 'safety[\\s_-]*(?:sheet|information|instruction)', '(?:de|di) s[eé]curit[eéà]', 'di sicurezza', 'sicherheitshinweis', 'important[\\s_-]*info', 'ασφαλε[ιί]ας', 'recycl', 'sustainab', 'ενεργειακ',
   'гаранти', 'гарантій', 'декларац', 'каталог', '保証', '保修', '保固', 'カタログ', '仕様', '规格', '規格', '보증', '카탈로그', 'ضمان', 'אחריות', 'รับประกัน',
 ].join('|'), 'giu');
 
@@ -90,8 +90,10 @@ export function readPage(html: string, pageUrl: string, match: (s: string) => Mo
     try { const u = new URL(decodeEntities(href).trim(), pageUrl); u.hash = ''; return u.protocol === 'https:' ? u : null; } catch { return null; }
   };
   /** το κείμενο πριν από τη θέση, χωρισμένο στον προηγούμενο σύνδεσμο ή αρχείο */
-  const context = (at: number) => {
-    const before = page.slice(Math.max(0, at - CONTEXT), at);
+  const context = (at: number, url: string) => {
+    // το ίδιο το όνομα του αρχείου δίπλα στη διεύθυνση («filename»:«900.pdf»,«url»:…) δεν είναι προηγούμενο αρχείο
+    const own = url.split('?')[0]!.split('/').pop()!;
+    const before = page.slice(Math.max(0, at - CONTEXT), at).replaceAll(own || '\0', ' '.repeat(own.length));
     const cut = Math.max(before.lastIndexOf('</a>'), before.lastIndexOf('</button>'), before.toLowerCase().lastIndexOf('.pdf'));
     return [plain(before.slice(cut + 1)), plain(before.slice(0, cut + 1)), before.slice(cut + 1)] as const;
   };
@@ -107,7 +109,7 @@ export function readPage(html: string, pageUrl: string, match: (s: string) => Mo
     // χωρίς .pdf: μόνο αν μοιάζει με κατέβασμα (αν είναι πράγματι PDF ελέγχεται πριν προταθεί)
     const isDownload = !isPdf && (/download|asset|contentsfile|fileid|document/i.test(u.href) || attr(tag, 'data-download-url') !== undefined || /\bdownload\b/i.test(m[2]!));
     if (isPdf || isDownload) {
-      const [label, earlier, raw] = context(m.index);
+      const [label, earlier, raw] = context(m.index, u.href);
       add(u.href, title, score(`${title} ${words(fileNameOf(u.href))}`, label, earlier, u.href, match, locale), raw);
       continue;
     }
@@ -120,7 +122,7 @@ export function readPage(html: string, pageUrl: string, match: (s: string) => Mo
   for (const m of page.matchAll(/https:\/\/[^\s"'<>\\()]+?\.pdf(?:\?[^\s"'<>\\()]*)?(?=["'<>\s\\)]|$)/gi)) {
     const u = resolve(m[0]);
     if (!u || found.has(u.href)) continue;
-    const [label, earlier, raw] = context(m.index);
+    const [label, earlier, raw] = context(m.index, u.href);
     add(u.href, '', score(words(fileNameOf(u.href)), label, earlier, u.href, match, locale), raw);
   }
   const docs = [...found.values()].sort((a, b) => b.score - a.score);

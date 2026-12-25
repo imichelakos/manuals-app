@@ -6,6 +6,7 @@
 import { modelMatcher, modelVariants, type ModelMatch } from '@/domain/manualFinder/modelMatch';
 import { parseSitemap, sitemapScore } from '@/domain/manualFinder/sitemap';
 import { localeScore, type Locale } from '@/domain/manualFinder/locale';
+import { siblingUrl, type Sibling } from '@/domain/manualFinder/siblingUrl';
 import { readPage, type ManualCandidate } from '@/domain/manualFinder/pageManuals';
 import { Client, type Fetcher, type Limits } from './client';
 import { applianceMakers, linkedSites, startingSites, type Site } from './sites';
@@ -25,10 +26,14 @@ const MAX_SITES = 7;
 /** τόσοι ιστότοποι της μάρκας χωρίς το μοντέλο, πριν αναζητηθεί άλλος κατασκευαστής των συσκευών της */
 const BEFORE_MAKERS = 2;
 const MAX_SITEMAPS_PER_SITE = 15;
+/** από αυτά, σε χώρες που δεν είναι του χρήστη: μεγάλοι ιστότοποι έχουν ένα sitemap ανά χώρα και θα εξαντλούσαν τα αιτήματα */
+const MAX_FOREIGN_SITEMAPS = 4;
 /** sitemaps του ίδιου ιστότοπου που διαβάζονται μαζί */
 const BATCH = 3;
 const SITEMAP_BYTES = 30_000_000;
 const MAX_PAGES = 3;
+/** διευθύνσεις από συγγενικά μοντέλα που δοκιμάζονται σε κάθε ιστότοπο */
+const MAX_GUESSES = 2;
 const MAX_SUPPORT = 2;
 const MAX_RESULTS = 3;
 const STOPS: FinderStop[] = ['no-site', 'no-page', 'no-manual', 'not-pdf', 'by-hand'];
@@ -64,7 +69,7 @@ async function search(client: Client, input: FinderInput, onSite?: (site: Site) 
     if (!(await client.reachable(site.url))) continue;
     n++;
     onSite?.(site);
-    const pages = await productPages(client, site, { match, whole: matchers[0]! }, locale, () => reach('no-page'));
+    const pages = await productPages(client, site, { model: input.model.trim(), match, whole: matchers[0]! }, locale, () => reach('no-page'));
     for (const page of pages) {
       if (client.spent) break;
       const r = await manualsOf(client, page.url, match, locale);
@@ -94,9 +99,10 @@ async function search(client: Client, input: FinderInput, onSite?: (site: Site) 
 const GOOD_PAGE = 3;
 
 /** Οι σελίδες του ιστότοπου με τον κωδικό μοντέλου στη διεύθυνσή τους, καλύτερες πρώτα. */
-async function productPages(client: Client, site: Site, { match, whole }: { match: Match; whole: Match }, locale: Locale, onSite: () => void): Promise<Page[]> {
+async function productPages(client: Client, site: Site, { model, match, whole }: { model: string; match: Match; whole: Match }, locale: Locale, onSite: () => void): Promise<Page[]> {
   const { origin } = new URL(site.url);
   const pages = new Map<string, number>();
+  const siblings: Sibling[] = [];
   const add = (raw: string) => {
     const url = raw.replace(/^http:/, 'https:');
     const m = match(url);
@@ -113,10 +119,12 @@ async function productPages(client: Client, site: Site, { match, whole }: { matc
   const push = (url: string) => { try { const u = new URL(url, origin).href.replace(/^http:/, 'https:'); if (!queue.has(u)) queue.set(u, sitemapScore(u, locale)); } catch { /* άκυρη */ } };
   (robots.sitemaps.length ? robots.sitemaps : [`${origin}/sitemap.xml`, `${origin}/sitemap_index.xml`]).forEach(push);
   const read = new Set<string>();
+  const foreign = (u: string) => localeScore(u, locale) < 0;
   const found = () => [...pages.values()].some((n) => n >= GOOD_PAGE);
   while (read.size < MAX_SITEMAPS_PER_SITE && !client.spent) {
     // νέα, εικόνες και άλλες χώρες: μόνο αν δεν υπάρχει τίποτα καλύτερο, και λίγα
-    const next = [...queue].filter(([u, n]) => !read.has(u) && (n >= 0 || (!found() && n > -8 && read.size < 4))).sort((a, b) => b[1] - a[1]).slice(0, BATCH);
+    const next = [...queue].filter(([u, n]) => !read.has(u) && (n >= 0 || (!found() && n > -8 && read.size < 4)))
+      .sort((a, b) => b[1] - a[1]).filter(([u], i, all) => !foreign(u) || [...read].filter(foreign).length + all.slice(0, i).filter(([x]) => foreign(x)).length < MAX_FOREIGN_SITEMAPS).slice(0, BATCH);
     if (!next.length) break;
     next.forEach(([u]) => read.add(u));
     for (const xml of await Promise.all(next.map(([u]) => client.text(u, SITEMAP_BYTES)))) {
@@ -125,10 +133,21 @@ async function productPages(client: Client, site: Site, { match, whole }: { matc
       if (map.index.length || map.urls.length) onSite();
       map.index.forEach(push);
       map.urls.forEach(add);
+      for (const u of map.urls) { const s = siblingUrl(u, model); if (s) siblings.push(s); }
     }
     if ([...pages.values()].filter((n) => n >= GOOD_PAGE).length >= 2) break;
   }
+  if (!pages.size) {
+    const guesses = siblings.sort((a, b) => localeScore(b.url, locale) - localeScore(a.url, locale) || b.shared - a.shared).map((s) => s.url);
+    for (const url of [...new Set(guesses)].slice(0, MAX_GUESSES)) if (await isPageOf(client, url, whole)) { add(url); break; }
+  }
   return [...pages].map(([url, score]) => ({ url, score })).sort((a, b) => b.score - a.score).slice(0, MAX_PAGES);
+}
+
+/** Η σελίδα υπάρχει και είναι του μοντέλου: το γράφει ο τίτλος της (πολλοί ιστότοποι απαντούν «δεν βρέθηκε» με κανονική σελίδα). */
+async function isPageOf(client: Client, url: string, whole: Match): Promise<boolean> {
+  const page = await client.text(url);
+  return !!page && whole(page.url) !== 'none' && whole(page.text.match(/<title[^>]*>([^<]*)/i)?.[1] ?? '') !== 'none';
 }
 
 /** Τα εγχειρίδια της σελίδας· αν δεν έχει, των σελίδων υποστήριξης στις οποίες παραπέμπει. null: δεν άνοιξε. */
