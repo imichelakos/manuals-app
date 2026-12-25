@@ -64,11 +64,11 @@ async function makeImages(page) {
   }, { qrPdf, qrVideo });
   const receipt = await draw(() => {
     const c = document.createElement('canvas');
-    c.width = 800; c.height = 1000;
+    c.width = 1100; c.height = 1200;
     const x = c.getContext('2d');
-    x.fillStyle = '#fff'; x.fillRect(0, 0, 800, 1000);
+    x.fillStyle = '#fff'; x.fillRect(0, 0, 1100, 1200);
     x.fillStyle = '#111'; x.font = '48px Arial';
-    ['ΑΠΟΔΕΙΞΗ ΛΙΑΝΙΚΗΣ', '14/03/2025  12:41', 'WAU28PH9BY   499,00', 'ΣΥΝΟΛΟ   499,00'].forEach((s, i) => x.fillText(s, 60, 150 + i * 110));
+    ['ΗΛΕΚΤΡΙΚΑ ΠΑΠΑΔΟΠΟΥΛΟΣ Α.Ε.', 'ΑΠΟΔΕΙΞΗ ΛΙΑΝΙΚΗΣ', '14/03/2025  12:41', 'BOSCH WAU28PH9BY   499,00', 'ΜΕΤΑΦΟΡΑ   25,00', 'ΣΥΝΟΛΟ   524,00', 'ΕΓΓΥΗΣΗ ΔΥΟ ΕΤΗ'].forEach((s, i) => x.fillText(s, 60, 150 + i * 110));
     return c.toDataURL('image/png');
   });
   writeFileSync(path.join(OUT, 'test-cover.png'), cover);
@@ -147,12 +147,36 @@ async function webFlow(page, files) {
   await page.locator('#w-price').fill('499');
   await page.locator('#w-price').blur();
 
-  step('παραστατικό με εισαγωγή αρχείου → πρόταση ημερομηνίας');
+  step('παραστατικό: προτάσεις κάτω από τα πεδία, τίποτα χωρίς πάτημα, «Βάλε σε…» για τις υπόλοιπες γραμμές');
   await page.locator('#w-date').fill('');
+  await page.locator('#w-store').fill('');
+  await page.locator('#w-price').fill('');
+  await page.locator('#w-price').blur();
   await page.locator('section:has-text("Παραστατικό αγοράς") label:has-text("Αρχείο") input[type=file]').setInputFiles(files.receipt);
-  await page.getByText('Ημερομηνία αγοράς από την απόδειξη;').waitFor({ timeout: 120_000 });
-  await page.getByRole('button', { name: '14 Μαρ 2025' }).click();
+  const fromReceipt = (field) => page.getByRole('group', { name: `Από το παραστατικό: ${field}` });
+  await fromReceipt('Ημερομηνία αγοράς').waitFor({ timeout: 120_000 });
+  assert.deepEqual(await page.evaluate(() => ['#w-date', '#w-store', '#w-price'].map((q) => document.querySelector(q).value)), ['', '', '']); // μόνο προτάσεις
+  await fromReceipt('Κατάστημα').scrollIntoViewIfNeeded();
+  await shot('06d-receipt-suggestions', page);
+  await page.getByText('Διαβάστηκε από το παραστατικό').scrollIntoViewIfNeeded();
+  await shot('06f-receipt-lines', page);
+  await fromReceipt('Ημερομηνία αγοράς').getByRole('button', { name: '14 Μαρ 2025' }).click();
   await page.waitForFunction(() => document.querySelector('#w-date').value === '2025-03-14'); // η αποθήκευση είναι ασύγχρονη
+  await fromReceipt('Κατάστημα').getByRole('button', { name: 'ΗΛΕΚΤΡΙΚΑ ΠΑΠΑΔΟΠΟΥΛΟΣ' }).click();   // ελληνικά και λατινικά στην ίδια ανάγνωση (ell+eng)
+  await page.waitForFunction(() => document.querySelector('#w-store').value.startsWith('ΗΛΕΚΤΡΙΚΑ ΠΑΠΑΔΟΠΟΥΛΟΣ'));
+  await fromReceipt('Τιμή').getByRole('button', { name: '499,00' }).click();                      // η τιμή του προϊόντος· το σύνολο (524,00) είναι η δεύτερη
+  await page.waitForFunction(() => document.querySelector('#w-price').value === '499');
+  await fromReceipt('Τιμή').getByRole('button', { name: '524,00' }).waitFor();
+  await page.getByRole('button', { name: /^ΕΓΓΥΗΣΗ/ }).click();
+  const putIn = page.getByRole('dialog', { name: 'Βάλε σε…' });
+  await page.waitForTimeout(400);                                                                   // μόνο για το στιγμιότυπο: τέλος της κίνησης του φύλλου
+  await shot('06e-receipt-put-in', page);
+  assert.equal(await putIn.getByRole('button', { name: /^Τιμή/ }).count(), 0);                     // γραμμή χωρίς ποσό: δεν προσφέρεται η τιμή
+  await putIn.getByLabel('Κείμενο (διόρθωσέ το αν χρειάζεται)').fill('ΕΓΓΥΗΣΗ ΔΥΟ ΕΤΗ');                  // το OCR διαβάζει «ΑΥΟ»: διορθώνεται πριν μπει
+  await putIn.getByRole('button', { name: /^Σημείωση εγγύησης/ }).click();
+  await page.waitForFunction(() => document.querySelector('#w-note').value === 'ΕΓΓΥΗΣΗ ΔΥΟ ΕΤΗ');
+  await page.getByRole('button', { name: 'Απόκρυψη' }).click();
+  await fromReceipt('Τιμή').waitFor({ state: 'detached' });
 
   step('παραστατικό που δεν μοιάζει με παραστατικό → ερώτηση πριν από την αποθήκευση');
   const receiptInput = page.locator('section:has-text("Παραστατικό αγοράς") label:has-text("Αρχείο") input[type=file]');
@@ -587,7 +611,7 @@ async function iosFlow(files) {
   await lp.evaluate(([img, pdf]) => { window.__mockScanPage = img; window.__mockScanPdf = pdf; }, [readFileSync(files.receipt).toString('base64'), PDF_BYTES.toString('base64')]);
   await lp.locator('section:has-text("Παραστατικό αγοράς")').getByRole('button', { name: 'Σάρωση' }).click(); // κουμπί, όχι επιλογέας αρχείων
   await lp.getByText(/^scan-\d{8}-\d{6}\.pdf$/).waitFor();                                      // ένα PDF με τις σελίδες
-  await lp.getByText('Ημερομηνία αγοράς από την απόδειξη;').waitFor({ timeout: 120_000 });          // OCR στην εικόνα της 1ης σελίδας
+  await lp.getByRole('group', { name: 'Από το παραστατικό: Ημερομηνία αγοράς' }).waitFor({ timeout: 120_000 });          // OCR στην εικόνα της 1ης σελίδας
 
   step('iOS: μάρκα χωρίς λίστα — OCR της Apple + Wikidata (παραλλαγή «OBLIGHT» → «Olight»), μοντέλο ως πρόταση');
   const wikidataAsked = [];
