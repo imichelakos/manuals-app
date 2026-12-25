@@ -62,6 +62,8 @@ export function t(el: string, vars?: Record<string, string | number>): string {
 }
 
 export const locale = () => LANG_INFO[lang].locale;
+/** Αλφαβητική σειρά στη γλώσσα της εφαρμογής (π.χ. στα πολωνικά το «Ł» μετά το «L»). */
+export const compareText = new Intl.Collator(LANG_INFO[lang].locale).compare;
 const plural = new Intl.PluralRules(LANG_INFO[lang].locale);
 /** Ενικός/πληθυντικός με τους κανόνες της γλώσσας (στα γαλλικά και το 0 παίρνει ενικό): tn(n, '{n} προϊόν', '{n} προϊόντα'). */
 export const tn = (n: number, one: string, many: string) => t(plural.select(n) === 'one' ? one : many, { n });

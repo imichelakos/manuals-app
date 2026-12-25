@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildIndex, facets, search, NO_FILTERS, activeFilterCount, type Filters } from '@/domain/search';
+import { buildIndex, facets, search, NO_FILTERS, activeFilterCount, type Filters, type SearchLanguage } from '@/domain/search';
 import { emptyItem, newId, type Item } from '@/domain/model';
 
 const file = (kind: 'manual' | 'receipt') => ({ id: newId(), kind, name: `${kind}.pdf`, mime: 'application/pdf', size: 10, blobId: newId(), addedAt: 1, origin: 'import' as const });
@@ -9,7 +9,8 @@ const fridge = mk({ name: 'Ψυγειοκαταψύκτης', brand: 'Samsung', 
 const washer = mk({ name: 'Πλυντήριο ρούχων', brand: 'Bosch', model: 'WAU-28 PH9', category: 'laundry', room: 'Μπάνιο', purchase: { date: '2024-12-01' }, warranty: { months: 24 }, notes: 'Φίλτρο αντλίας κάθε 3 μήνες' }, 2000);
 const drill = mk({ name: '', brand: 'Makita', model: 'DHP485', category: 'tools', room: 'Αποθήκη', purchase: { date: '2020-05-05' }, warranty: { months: 36 }, attachments: [file('manual')], ocrText: 'Cordless Hammer Driver Drill instruction manual' }, 1000);
 const lamp = mk({ name: 'Φωτιστικό γραφείου', category: 'furniture', deleted: true }, 4000);
-const idx = buildIndex([fridge, washer, drill, lamp]);
+const greek: SearchLanguage = { compare: new Intl.Collator('el-GR').compare, label: (x) => x };
+const idx = buildIndex([fridge, washer, drill, lamp], greek);
 const TODAY = '2026-11-22';
 const run = (query: string, filters: Filters = NO_FILTERS, sort: 'relevance' | 'recent' | 'name' | 'warranty' = 'relevance') =>
   search(idx, { query, filters, sort, today: TODAY }).map((i) => i.brand || i.name);
@@ -72,10 +73,37 @@ test('facets: πλήθη ανά επιλογή, αγνοώντας τη δική
 test('search: φίλτρο μάρκας χωρίς διάκριση κεφαλαίων, με την πιο συχνή γραφή', () => {
   const extra = mk({ name: 'Πλυντήριο πιάτων', brand: 'BOSCH ', model: 'SMS4', category: 'kitchen' }, 500);
   const extra2 = mk({ name: 'Φούρνος', brand: 'Bosch', model: 'HBA5', category: 'kitchen' }, 400);
-  const i2 = buildIndex([fridge, washer, drill, extra, extra2]);
+  const i2 = buildIndex([fridge, washer, drill, extra, extra2], greek);
   const f = facets(i2, { query: '', filters: NO_FILTERS, today: TODAY });
   assert.deepEqual(f.brands.get('bosch'), { label: 'Bosch', n: 3 });
   const r = search(i2, { query: '', filters: { ...NO_FILTERS, brands: ['bosch', 'makita'] }, sort: 'name', today: TODAY }).map((i) => i.model);
   assert.deepEqual(r.sort(), ['DHP485', 'HBA5', 'SMS4', 'WAU-28 PH9']);
   assert.equal(activeFilterCount({ ...NO_FILTERS, brands: ['bosch'] }), 1);
+});
+
+const names = (list: string[], locale: string, query = '') => search(
+  buildIndex(list.map((name, i) => mk({ name }, i)), { compare: new Intl.Collator(locale).compare, label: (x) => x }),
+  { query, filters: NO_FILTERS, sort: 'name', today: TODAY },
+).map((i) => i.name);
+
+test('ταξινόμηση κατά όνομα: με τη σειρά της γλώσσας του χρήστη', () => {
+  assert.deepEqual(names(['Żelazko', 'Łopata', 'Zegar', 'Lustro', 'Lampa'], 'pl-PL'), ['Lampa', 'Lustro', 'Łopata', 'Zegar', 'Żelazko']);
+  assert.deepEqual(names(['Drill', 'Ψυγείο', 'Άμαξα', 'Βραστήρας'], 'el-GR'), ['Άμαξα', 'Βραστήρας', 'Ψυγείο', 'Drill']);
+  assert.deepEqual(names(['Ψυγείο', 'Drill'], 'en-GB'), ['Drill', 'Ψυγείο']);
+});
+
+test('search: γράμματα χωρίς απλή μορφή (ł, ß, ø, œ) βρίσκονται και με απλά λατινικά, και αντίστροφα', () => {
+  const list = ['Suszarka do włosów', 'Gießkanne', 'Køleskab', 'Machine à œufs', 'Микроволновка'];
+  assert.deepEqual(names(list, 'pl-PL', 'wlosow'), ['Suszarka do włosów']);
+  assert.deepEqual(names(list, 'pl-PL', 'WŁOSÓW'), ['Suszarka do włosów']);
+  assert.deepEqual(names(list, 'de-DE', 'giesskanne'), ['Gießkanne']);
+  assert.deepEqual(names(list, 'de-DE', 'gieß'), ['Gießkanne']);
+  assert.deepEqual(names(list, 'en-GB', 'koleskab'), ['Køleskab']);
+  assert.deepEqual(names(list, 'fr-FR', 'oeufs'), ['Machine à œufs']);
+  assert.deepEqual(names(list, 'ru-RU', 'МИКРО'), ['Микроволновка']);
+});
+
+test('search: η κατηγορία βρίσκεται με τη λέξη που βλέπει ο χρήστης', () => {
+  const english = buildIndex([fridge, washer], { compare: new Intl.Collator('en-GB').compare, label: (x) => (x === 'Κουζίνα' ? 'Kitchen' : x) });
+  assert.deepEqual(search(english, { query: 'kitchen', filters: NO_FILTERS, sort: 'relevance', today: TODAY }).map((i) => i.brand), ['Samsung']);
 });
