@@ -2,6 +2,7 @@
 // σάρωση εξωφύλλου (OCR + QR) → αποθήκευση → κατέβασμα PDF → ανακύκλωση → εγγύηση → παραστατικό → αναζήτηση/φίλτρα →
 // αντίγραφο ασφαλείας (εξαγωγή, εισαγωγή σε «άλλη συσκευή»). Αποτυγχάνει και σε οποιοδήποτε σφάλμα κονσόλας (π.χ. CSP).
 // Χρήση: npm run build && npm run e2e   (χρειάζεται εγκατεστημένο το playwright με Chromium)
+import { PDFDocument } from '@cantoo/pdf-lib';
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -234,6 +235,36 @@ async function webFlow(page, files) {
   await docSheet.getByRole('button', { name: 'Τέλος' }).click();
   await otherDocs.getByRole('button', { name: 'Άνοιγμα Φύλλο σέρβις Νοεμβρίου 2026 από το εξουσιοδοτημένο κατάστημα' }).waitFor();
   assert.equal(await page.getByText('Φύλλο σέρβις Νοεμβρίου 2026 από το εξουσιοδοτημένο κατάστημα.jpg').count(), 0); // η κατάληξη δεν φαίνεται
+
+  step('«Κάτι χάλασε;»: τι λείπει, σειριακός επί τόπου, φωτογραφία → PDF με το παραστατικό μέσα');
+  await page.getByRole('button', { name: 'Κάτι χάλασε;' }).click();
+  const claim = page.getByRole('dialog', { name: 'Κάτι χάλασε;' });
+  await claim.getByText('έως 14 Μαρ 2027').waitFor();
+  await claim.getByLabel('Σειριακός αριθμός').fill('FD9912 00123');
+  await claim.getByLabel('Σειριακός αριθμός').blur();
+  await claim.getByText('Λείπει').waitFor({ state: 'detached' });
+  await claim.getByLabel('Τι συνέβη;').fill('Δεν αδειάζει το νερό και δείχνει E18.\n排水できません');           // και γλώσσα εκτός γραμματοσειράς
+  await claim.locator('label:has-text("Φωτογραφίες") input[type=file]').setInputFiles(files.cover);
+  await claim.getByRole('img', { name: 'Φωτογραφία βλάβης 1' }).waitFor();
+  await page.waitForTimeout(300);                                                                   // μόνο για το στιγμιότυπο
+  await shot('25-claim', page);
+  // το PDF όπως θα το πάρει ο χρήστης: πιάνεται τη στιγμή που ανοίγει
+  await page.evaluate(() => { window.__realOpen = window.open; window.open = (u) => { window.__opened = u; return window; }; });
+  await claim.getByRole('button', { name: 'Δημιουργία PDF' }).click();
+  const ready = page.getByRole('dialog', { name: 'Το PDF είναι έτοιμο' });
+  await ready.getByRole('button', { name: 'Άνοιγμα και αποστολή' }).click();
+  const claimPdf = Buffer.from(await page.evaluate(async () => [...new Uint8Array(await (await fetch(window.__opened)).arrayBuffer())]));
+  await page.evaluate(() => { window.open = window.__realOpen; });
+  writeFileSync(path.join(OUT, 'claim.pdf'), claimPdf);
+  const claimDoc = await PDFDocument.load(claimPdf);
+  assert.equal(claimDoc.getPageCount(), 3);                                                         // στοιχεία, φωτογραφία, παραστατικό
+  assert.match(claimDoc.getTitle(), /^Αίτημα εγγύησης: /);
+  assert.equal(await ready.getByRole('alert').count(), 0);
+  await shot('26-claim-ready', page);
+  await ready.getByRole('button', { name: 'Αποθήκευση στα έγγραφα του προϊόντος' }).click();
+  await ready.getByRole('button', { name: 'Αποθηκεύτηκε' }).waitFor();
+  await ready.getByRole('button', { name: 'Κλείσιμο' }).click();
+  await otherDocs.getByRole('button', { name: /^Άνοιγμα Αίτημα εγγύησης/ }).waitFor();
 
   step('σάρωση QR αργότερα (web: φωτογραφία) → οι σύνδεσμοι υπάρχουν ήδη');
   await page.locator('section:has-text("Σύνδεσμοι και QR") label:has-text("Σάρωση QR") input[type=file]').setInputFiles(files.cover);

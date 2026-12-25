@@ -6,8 +6,7 @@
 import { useCallback, useState, type ReactNode } from 'react';
 import type { Attachment } from '@/domain/model';
 import { blobStore } from '@/data/blobs';
-import { previewAvailable, previewFile } from '@/services/filePreview';
-import { openFile } from '@/services/platform';
+import { previewAvailable, showFile } from '@/services/filePreview';
 import { useBlobUrl } from '@/hooks/useBlobUrl';
 import { Sheet } from '@/components/Sheet';
 import { toast } from '@/components/Toast';
@@ -22,8 +21,7 @@ export function useFileViewer(): { open: (a: Attachment, o: ViewOptions) => Prom
     const b = await blobStore.get(a.blobId);
     if (!b) { toast(t('Το αρχείο δεν βρέθηκε σε αυτή τη συσκευή.'), 'error'); return null; }
     try {
-      if (previewAvailable) return await previewFile(b, a.name, { title: o.title, editable: o.editable });
-      await openFile(b, a.name);
+      return await showFile(b, a.name, { title: o.title, editable: o.editable });
     } catch { toast(t('Το αρχείο δεν μπόρεσε να ανοίξει εδώ.'), 'error'); }
     return null;
   }, []);
