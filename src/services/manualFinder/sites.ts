@@ -2,11 +2,11 @@
  * Ποιοι είναι οι επίσημοι ιστότοποι μιας μάρκας, χωρίς λίστα μαρκών:
  * - print: ο ιστότοπος που γράφει το ίδιο το έντυπο (QR)
  * - wikidata: «επίσημος ιστότοπος» (P856) — συχνά ο εταιρικός (bosch.com), όχι των προϊόντων (bosch-home.com)
- * - linked: ιστότοποι με το όνομα της μάρκας, στους οποίους παραπέμπει η αρχική σελίδα των παραπάνω
+ * - linked: ιστότοποι με το όνομα της μάρκας, στους οποίους παραπέμπουν οι παραπάνω ή ο κατασκευαστής των συσκευών της
  * - guess: μάρκα + κατάληξη χώρας. Δεν αποδεικνύει ότι ανήκει στη μάρκα: ο χρήστης βλέπει πάντα τον ιστότοπο.
  */
 import { describesBrand } from '@/domain/brandLookup';
-import { attr } from '@/domain/linkPreview';
+import { attr, decodeEntities } from '@/domain/linkPreview';
 import { localeScore, type Locale } from '@/domain/manualFinder/locale';
 import type { Client } from './client';
 
@@ -31,6 +31,11 @@ async function wikidataSites(client: Client, brand: string): Promise<string[]> {
   // «Robert Bosch GmbH», «Whirlpool Corporation»: η μάρκα ως ολόκληρη λέξη οπουδήποτε στο όνομα
   const word = new RegExp(`(?<!\\p{L})${brand.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\p{L})`, 'iu');
   const ids = (found?.search ?? []).filter((h) => describesBrand(h.description ?? '') && word.test(h.label ?? '')).map((h) => h.id);
+  return officialSites(client, ids);
+}
+
+/** «Επίσημος ιστότοπος» (P856) για καταχωρίσεις του Wikidata. */
+async function officialSites(client: Client, ids: string[]): Promise<string[]> {
   if (!ids.length) return [];
   const entities = (await client.api(`${API}action=wbgetentities&props=claims&ids=${ids.join('|')}`) as Claims | null)?.entities ?? {};
   return ids.flatMap((id) => (entities[id]?.claims?.P856 ?? []).map((c) => c.mainsnak?.datavalue?.value).filter((v): v is string => typeof v === 'string'));
@@ -41,12 +46,15 @@ export class SiteQueue {
   private readonly all = new Map<string, Site & { score: number; done: boolean }>();
   constructor(private readonly brand: string, private readonly locale: Locale) {}
 
-  add(raw: string, source: SiteSource): void {
+  /** true: νέος ιστότοπος που αξίζει να ψαχτεί */
+  add(raw: string, source: SiteSource): boolean {
     let u: URL;
-    try { u = new URL(raw); } catch { return; }
+    try { u = new URL(raw); } catch { return false; }
     const key = u.hostname.toLowerCase().replace(/^www\./, '');
-    if (this.all.has(key)) return;
-    this.all.set(key, { url: `https://${u.hostname}${u.pathname}`, source, score: this.score(u, source), done: false });
+    if (this.all.has(key)) return false;
+    const score = this.score(u, source);
+    this.all.set(key, { url: `https://${u.hostname}${u.pathname}`, source, score, done: false });
+    return score >= 0;
   }
   next(): Site | null {
     const s = [...this.all.values()].filter((x) => !x.done && x.score > -3).sort((a, b) => b.score - a.score)[0];
@@ -57,13 +65,17 @@ export class SiteQueue {
     if (source === 'print') return 100;
     const host = u.hostname.toLowerCase();
     const main = mainDomain(host);
-    const s = `${host}${u.pathname}`.toLowerCase();
+    // «siemens-home.bsh-group.com»: η μάρκα σε υποτομέα άλλης εταιρείας — μετρά μόνο το δικό της κομμάτι
+    const hosted = !hostHasBrand(main, this.brand) && hostHasBrand(host, this.brand);
+    const own = hosted ? host.slice(0, -main.length - 1) : host;
+    const s = `${own}${u.pathname}`.toLowerCase();
     let n = localeScore(u.href, this.locale);
     if (plain(main.split('.')[0]!) === plain(this.brand)) n += 3;          // το ίδιο το όνομα: samsung.com, όχι samsungshi.com
     else if (hostHasBrand(host, this.brand)) n += 1;
-    if (host.replace(/^www\./, '') !== main) n -= 3;                        // υποτομέας: apps., ir., news.
+    if (source === 'linked') n += 2;                                       // απόδειξη: τον γράφει ο ιστότοπος της μάρκας ή του κατασκευαστή
+    if (!hosted && host.replace(/^www\./, '') !== main) n -= 3;                        // υποτομέας: apps., ir., news.
     if (/home|applian|haushalt|electronics|consumer|support|service|manual|shop|store/.test(s)) n += 2;
-    if (/corp|group|career|jobs|(?<![a-z])press|news|media|invest|foundation|stiftung|blog|communit|challenge|financ|(?<![a-z])(?:ir|csr)(?![a-z])/.test(host)) n -= 4;
+    if (/corp|group|career|jobs|(?<![a-z])press|news|media|invest|foundation|stiftung|blog|communit|challenge|financ|(?<![a-z])(?:ir|csr)(?![a-z])/.test(own)) n -= 4;
     return n;
   }
 }
@@ -80,14 +92,56 @@ export async function startingSites(client: Client, p: { brand: string; printed:
   return queue;
 }
 
-/** Από την αρχική σελίδα ενός ιστότοπου της μάρκας, οι άλλοι ιστότοποί της (bosch.gr → bosch-home.gr). */
+/** σελίδες ενός εταιρικού ιστότοπου που συνήθως παραπέμπουν στους ιστοτόπους των προϊόντων, καλύτερες πρώτα */
+const TOWARDS_PRODUCTS = [/at-?home|house-?hold|appliance|hausger|elektromenager|electrodom|zuhause/i, /brand|marke|marque|marca/i, /consumer|products?(?:-and|\/|$)|produkt|produit|prodott|product[eo]s|προ[ιϊ][οό]ντ/i];
+const MAX_DEEPER = 2;
+
+/** Οι διευθύνσεις της σελίδας όπου κι αν είναι γραμμένες: σύνδεσμοι, κουμπιά (data-url), ενσωματωμένο JSON. */
+const urlsIn = (html: string) => [...html.replace(/\\u002[fF]/g, '/').replace(/\\\//g, '/').matchAll(/https?:\/\/[a-z0-9.-]+\.[a-z]{2,}(?:\/[^\s"'<>\\()&]*)?/gi)].map((m) => m[0]);
+
+/**
+ * Από έναν ιστότοπο της μάρκας ή του κατασκευαστή, οι ιστότοποι των προϊόντων της: bosch.com → «At home» → bosch-home.gr,
+ * bsh-group.com → «Appliance brands» → siemens-home.bsh-group.com. Διαβάζει την αρχική και έως δύο σελίδες της.
+ */
 export async function linkedSites(client: Client, site: Site, brand: string, queue: SiteQueue): Promise<void> {
   const home = await client.text(`https://${hostOf(site.url)}/`, 3_000_000);
   if (!home) return;
-  const here = mainDomain(hostOf(site.url));
-  const hrefs = [home.url, ...[...home.text.matchAll(/<a\b[^>]*>/gi)].map((m) => attr(m[0], 'href') ?? '')];
-  for (const href of hrefs) {
-    const host = /^https?:\/\//.test(href) ? hostOf(href) : '';
-    if (host && mainDomain(host) !== here && hostHasBrand(host, brand)) queue.add(href, 'linked');
+  const here = hostOf(home.url);
+  const ownBrand = hostHasBrand(mainDomain(here), brand);
+  const collect = (page: { url: string; text: string }) => {
+    let found = false;
+    for (const url of [page.url, ...urlsIn(page.text)]) {
+      const host = hostOf(url);
+      // στον δικό της ιστότοπο οι υποτομείς είναι εταιρικοί (jobs.bosch.com)· στου κατασκευαστή, η ίδια η μάρκα
+      if (!host || host === here || !hostHasBrand(host, brand) || (ownBrand && mainDomain(host) === mainDomain(here))) continue;
+      found = queue.add(url, 'linked') || found;
+    }
+    return found;
+  };
+  if (collect(home)) return;
+  const deeper = new Map<string, number>();
+  for (const m of home.text.matchAll(/<a\b[^>]*>/gi)) {
+    let u: URL;
+    try { u = new URL(decodeEntities(attr(m[0], 'href') ?? ''), home.url); } catch { continue; }
+    const rank = TOWARDS_PRODUCTS.findIndex((re) => re.test(u.pathname));
+    if (u.protocol !== 'https:' || hostOf(u.href) !== here || rank < 0) continue;
+    u.hash = '';
+    // πιο σύντομη διεύθυνση = πιο γενική σελίδα
+    deeper.set(u.href, rank * 100 + u.pathname.length / 10);
   }
+  for (const [url] of [...deeper].sort((a, b) => a[1] - b[1]).slice(0, MAX_DEEPER)) {
+    const page = await client.text(url, 3_000_000);
+    if (page && collect(page)) return;
+  }
+}
+
+/**
+ * Ποιος κατασκευάζει οικιακές συσκευές με αυτή τη μάρκα, όταν δεν είναι η ίδια η εταιρεία (Siemens → BSH Hausgeräte).
+ * Ο ιστότοπός του χρησιμεύει μόνο για να βρεθούν οι σύνδεσμοι προς τη μάρκα.
+ */
+export async function applianceMakers(client: Client, brand: string): Promise<Site[]> {
+  const q = encodeURIComponent(`haswbstatement:P856 "${brand.replace(/"/g, '')}" home appliances`);
+  const found = await client.api(`${API}action=query&list=search&srlimit=3&srprop=&srsearch=${q}`) as { query?: { search?: { title: string }[] } } | null;
+  const ids = (found?.query?.search ?? []).map((h) => h.title).filter((t) => /^Q\d+$/.test(t));
+  return (await officialSites(client, ids)).slice(0, 2).map((url) => ({ url, source: 'wikidata' as const }));
 }

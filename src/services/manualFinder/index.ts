@@ -8,7 +8,7 @@ import { parseSitemap, sitemapScore } from '@/domain/manualFinder/sitemap';
 import { localeScore, type Locale } from '@/domain/manualFinder/locale';
 import { readPage, type ManualCandidate } from '@/domain/manualFinder/pageManuals';
 import { Client, type Fetcher, type Limits } from './client';
-import { linkedSites, startingSites, type Site } from './sites';
+import { applianceMakers, linkedSites, startingSites, type Site } from './sites';
 
 /** πού σταμάτησε η αναζήτηση, για τη μέτρηση και για το μήνυμα στον χρήστη */
 export type FinderStop = 'no-site' | 'no-page' | 'no-manual' | 'not-pdf' | 'by-hand';
@@ -22,6 +22,8 @@ export interface FinderInput { brand: string; model: string; /** διευθύν�
 
 const DEFAULT_LIMITS: Limits = { requests: 60, ms: 60_000 };
 const MAX_SITES = 7;
+/** τόσοι ιστότοποι της μάρκας χωρίς το μοντέλο, πριν αναζητηθεί άλλος κατασκευαστής των συσκευών της */
+const BEFORE_MAKERS = 2;
 const MAX_SITEMAPS_PER_SITE = 15;
 /** sitemaps του ίδιου ιστότοπου που διαβάζονται μαζί */
 const BATCH = 3;
@@ -82,6 +84,7 @@ async function search(client: Client, input: FinderInput, onSite?: (site: Site) 
     }
     if (byHand) break;   // το εγχειρίδιο βρέθηκε· άλλος ιστότοπος δεν θα έδινε κάτι καλύτερο
     if (!pages.length && !client.spent) await linkedSites(client, site, input.brand, queue);
+    if (n === BEFORE_MAKERS && !best && !client.spent) for (const maker of await applianceMakers(client, input.brand)) await linkedSites(client, maker, input.brand, queue);
   }
   if (byHand) return { ok: false, stop, ...byHand, ...done() };
   return { ok: false, stop, ...(best ? { page: best.url, site: best.site } : {}), ...done() };

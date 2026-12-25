@@ -150,6 +150,35 @@ test('findManual: εταιρικός ιστότοπος → ιστότοπος �
   assert.ok(!asked.some((u) => u.includes('wm1235x')), 'όχι άλλο μοντέλο');
 });
 
+test('findManual: ο ιστότοπος των συσκευών σε κουμπί της σελίδας «At home» (bosch.com → bosch-home)', async () => {
+  const { fetcher } = web({
+    ...WIKI,
+    'https://www.acme.com/': '<a href="/jobs/">Jobs</a><a href="/products/at-home/">At home</a><a href="https://jobs.acme.com/">Careers</a>',
+    'https://www.acme.com/products/at-home/': '<button data-url="https://www.acme-home.cz/">CZ</button><script>{"u":"https:\\/\\/www.acme-home.gr\\/"}</script>',
+    'https://www.acme-home.gr/sitemap.xml': '<urlset><url><loc>https://www.acme-home.gr/p/wm1234x</loc></url></urlset>',
+    'https://www.acme-home.gr/p/wm1234x': '<a href="/m.pdf">Οδηγίες χρήσης</a>',
+    'https://www.acme-home.gr/m.pdf': '%PDF-1.7',
+  });
+  const r = await findManual({ brand: 'Acme', model: 'WM1234X', locale: EL }, fetcher);
+  assert.ok(r.ok, r.log.join('\n'));
+  assert.equal(r.manuals[0]!.url, 'https://www.acme-home.gr/m.pdf');
+});
+
+test('findManual: άλλη εταιρεία κατασκευάζει τις συσκευές της μάρκας (Siemens → BSH)', async () => {
+  const { fetcher } = web({
+    'https://www.wikidata.org/w/api.php?format=json&origin=*&action=query*': JSON.stringify({ query: { search: [{ title: 'Q9' }] } }),
+    'https://www.wikidata.org/w/api.php?format=json&origin=*&action=wbgetentities*': JSON.stringify({ entities: { Q9: { claims: { P856: [{ mainsnak: { datavalue: { value: 'https://www.maker-group.com/' } } }] } } } }),
+    'https://www.maker-group.com/': '<a href="/career/">Career</a><a href="/products-brands/appliance-brands/#section_Acme">Acme</a>',
+    'https://www.maker-group.com/products-brands/appliance-brands/': '<button data-url="https://www.acme-home.maker-group.com/">Acme</button><button data-url="https://www.other.com/">Other</button>',
+    'https://www.acme-home.maker-group.com/sitemap.xml': '<urlset><url><loc>https://www.acme-home.maker-group.com/gr/p/wm1234x</loc></url></urlset>',
+    'https://www.acme-home.maker-group.com/gr/p/wm1234x': '<a href="/m.pdf">User manual</a>',
+    'https://www.acme-home.maker-group.com/m.pdf': '%PDF-1.7',
+  });
+  const r = await findManual({ brand: 'Acme', model: 'WM1234X', locale: EL }, fetcher);
+  assert.ok(r.ok, r.log.join('\n'));
+  assert.equal(r.site.source, 'linked');
+});
+
 test('findManual: το QR του εντύπου προηγείται, τηρείται το robots.txt, «.pdf» που δεν είναι PDF απορρίπτεται', async () => {
   const pages = {
     'https://support.acme.eu/robots.txt': 'User-agent: *\nDisallow: /*.pdf$',
