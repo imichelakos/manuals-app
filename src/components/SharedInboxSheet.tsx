@@ -16,7 +16,7 @@ import { readShared, type SharedEntry } from '@/services/sharedInbox';
 import { downloadPdf, type DownloadProgress } from '@/services/download';
 import { previewAvailable, previewFile } from '@/services/filePreview';
 import { isPdf, prettySize } from '@/services/files';
-import { t, tn } from '@/i18n';
+import { compareText, t, tn } from '@/i18n';
 import { Sheet } from './Sheet';
 import { Thumb } from './Thumb';
 import { ConfirmDelete } from './controls';
@@ -104,7 +104,7 @@ function EntrySheet({ entry, more }: { entry: SharedEntry; more: number }) {
   const [saving, setSaving] = useState(false);
 
   const q = useDeferredValue(query);
-  const index = useMemo(() => buildIndex(items), [items]);
+  const index = useMemo(() => buildIndex(items, { compare: compareText, label: t }), [items]);
   const shown = useMemo(() => {
     if (q.trim()) return search(index, { query: q, filters: NO_FILTERS, sort: 'relevance', today: today() });
     // πρώτα το προϊόν της τελευταίας αναζήτησης, μετά όσα άλλαξαν πρόσφατα

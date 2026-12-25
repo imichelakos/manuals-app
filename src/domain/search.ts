@@ -8,7 +8,7 @@
 import { groupOf, type GroupId } from './groups';
 import { categoryById, type CategoryId } from './categories';
 import { displayName, hasDigitalManual, hasReceipt, type Item } from './model';
-import { hasGreek, latin, norm, within1, words } from './text';
+import { fold, hasGreek, latin, within1, words } from './text';
 import { warrantyInfo, type WarrantyState } from './warranty';
 import type { IsoDate } from './dates';
 
@@ -37,29 +37,32 @@ export type Sort = 'relevance' | 'recent' | 'name' | 'warranty';
 
 interface Field { tokens: string[]; weight: number }
 interface Entry { item: Item; fields: Field[]; compact: string; name: string }
-export interface SearchIndex { entries: Entry[] }
+export interface SearchIndex { entries: Entry[]; compare: (a: string, b: string) => number }
+/** Η γλώσσα του χρήστη: σειρά των ονομάτων και ετικέτες κατηγοριών όπως τις βλέπει στην οθόνη. */
+export interface SearchLanguage { compare: (a: string, b: string) => number; label: (text: string) => string }
 
 const tokensOf = (text: string): string[] => {
-  const base = words(norm(text));
+  const base = words(fold(text));
   const out = new Set(base);
   for (const w of base) if (hasGreek(w)) out.add(latin(w));
   return [...out];
 };
-const compactOf = (s: string) => norm(s).replace(/[^\p{L}\p{N}]+/gu, '');
+const compactOf = (s: string) => fold(s).replace(/[^\p{L}\p{N}]+/gu, '');
 
 /** Ευρετήριο: φτιάχνεται μία φορά ανά αλλαγή της βιβλιοθήκης, όχι σε κάθε πλήκτρο. */
-export function buildIndex(items: Item[]): SearchIndex {
+export function buildIndex(items: Item[], language: SearchLanguage): SearchIndex {
   return {
+    compare: language.compare,
     entries: items.filter((i) => !i.deleted).map((item) => {
       const f = (text: string, weight: number): Field => ({ tokens: tokensOf(text), weight });
       return {
         item,
-        name: norm(displayName(item)),
+        name: displayName(item),
         compact: [item.model, item.serial, item.ean ?? ''].map(compactOf).filter(Boolean).join(' '),
         fields: [
           f(item.name, 5), f(item.model, 5), f(item.brand, 4),
           f(item.tags.join(' '), 3), f(item.serial, 3), f(item.ean ?? '', 3),
-          f(categoryById(item.category).label, 2), f(item.room, 2), f(item.purchase.store ?? '', 2),
+          f(language.label(categoryById(item.category).label), 2), f(item.room, 2), f(item.purchase.store ?? '', 2),
           f(item.notes, 1.5), f(item.warranty.note ?? '', 1),
           f(item.links.map((l) => l.title).join(' '), 1), f(item.attachments.map((a) => a.name).join(' '), 1),
           f(item.ocrText ?? '', 0.5),
@@ -112,7 +115,7 @@ function passes(i: Item, f: Filters, todayIso: IsoDate, skip?: keyof Filters): b
 }
 
 function matching(index: SearchIndex, query: string): { e: Entry; s: number }[] {
-  const qTokens = words(norm(query));
+  const qTokens = words(fold(query));
   if (!qTokens.length) return index.entries.map((e) => ({ e, s: 0 }));
   const qCompact = compactOf(query);
   const out: { e: Entry; s: number }[] = [];
@@ -128,7 +131,7 @@ export function search(index: SearchIndex, p: SearchParams): Item[] {
   const sort = p.sort === 'relevance' && !p.query.trim() ? 'recent' : p.sort;
   hits.sort((a, b) => {
     if (sort === 'relevance') return b.s - a.s || recent(a.e, b.e);
-    if (sort === 'name') return a.e.name.localeCompare(b.e.name, 'el') || recent(a.e, b.e);
+    if (sort === 'name') return index.compare(a.e.name, b.e.name) || recent(a.e, b.e);
     if (sort === 'warranty') {
       // πρώτα όσα λήγουν νωρίτερα (και δεν έχουν λήξει), μετά τα ληγμένα, τελευταία όσα δεν έχουν εγγύηση
       const key = (e: Entry) => { const w = warrantyInfo(e.item, p.today); return w.daysLeft === null ? Infinity : w.daysLeft < 0 ? 1e9 - w.daysLeft : w.daysLeft; };

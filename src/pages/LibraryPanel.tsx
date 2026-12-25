@@ -11,7 +11,7 @@ import { hasDigitalManual } from '@/domain/model';
 import { warrantyInfo } from '@/domain/warranty';
 import { today } from '@/domain/dates';
 import { recyclingStats } from '@/domain/recycling';
-import { t, tn } from '@/i18n';
+import { compareText, t, tn } from '@/i18n';
 import { ItemCard } from '@/components/ItemCard';
 import { SwipeRow } from '@/components/SwipeRow';
 import { toast } from '@/components/Toast';
@@ -31,7 +31,7 @@ export default function LibraryPanel() {
   const selected = useMatch('/item/:id')?.params.id;
   const now = today();
 
-  const index = useMemo(() => buildIndex(items), [items]);
+  const index = useMemo(() => buildIndex(items, { compare: compareText, label: t }), [items]);
   // η λίστα ακολουθεί την πληκτρολόγηση χωρίς να την καθυστερεί
   const q = useDeferredValue(query);
   const results = useMemo(() => search(index, { query: q, filters, sort, today: now }), [index, q, filters, sort, now]);

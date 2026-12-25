@@ -5,7 +5,7 @@ import { suggestCategory } from '@/domain/categorySuggest';
 import { GROUP_IDS, GROUP_LABELS, suggestGroup, type GroupId } from '@/domain/groups';
 import type { Item } from '@/domain/model';
 import { updateItem, useItems } from '@/data/library';
-import { t } from '@/i18n';
+import { compareText, t } from '@/i18n';
 import { AutoField } from '@/components/controls';
 import { FieldSuggestions } from './ReceiptReading';
 import { CategoryIcon } from '@/components/categoryIcons';
@@ -52,7 +52,7 @@ function DetailsSummary({ item, serials, onEdit }: { item: Item; serials?: strin
 
 function DetailsForm({ item, serials, onDone }: { item: Item; serials?: string[]; onDone: () => void }) {
   const items = useItems();
-  const rooms = [...new Set(items.map((i) => i.room).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'el'));
+  const rooms = [...new Set(items.map((i) => i.room).filter(Boolean))].sort(compareText);
   const listId = useId();
   // πρόταση μόνο όταν δεν έχει μπει κατηγορία («Άλλο»): δεν αλλάζει ποτέ μόνη της κάτι που διάλεξε ο χρήστης
   const suggested = item.category === 'other' ? suggestCategory(item, items) : null;
