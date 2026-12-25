@@ -2,6 +2,7 @@
  * Ημερομηνίες που εμφανίζονται στο κείμενο ενός παραστατικού (OCR) — προτείνονται ως «ημερομηνία αγοράς».
  * Μόνο πρόταση: ο χρήστης διαλέγει. Δεκτές μορφές: ΗΗ/ΜΜ/ΕΕΕΕ, ΗΗ-ΜΜ-ΕΕ, ΗΗ.ΜΜ.ΕΕΕΕ, ΕΕΕΕ-ΜΜ-ΗΗ.
  */
+import { hasMoney } from './currency';
 import { receiptWords } from './lexicon';
 import { isValid, toIso, type IsoDate } from './dates';
 
@@ -24,9 +25,6 @@ export function extractDates(text: string, todayIso: IsoDate): IsoDate[] {
  * ρωτά τον χρήστη πριν αποθηκεύσει (απόφαση 23/11/2026).
  */
 const RECEIPT_WORDS = receiptWords('document'); // ολόκληρες λέξεις, κεφαλαία χωρίς τόνους
-// ποσό με νόμισμα: «12,50 €», «€12.50», «12.50 EUR», «EUR 12,50»
-const AMOUNT = /(?:€|EUR)\s?\d+(?:[.,]\d{2})|\d+[.,]\d{2}\s?(?:€|EUR)/;
-
 const upperPlain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toUpperCase();
 
 export interface ReceiptCheck { likely: boolean; hasDate: boolean; hasAmount: boolean; words: string[] }
@@ -36,6 +34,6 @@ export function checkReceipt(text: string, todayIso: IsoDate): ReceiptCheck {
   const tokens = new Set(plain.split(/[^\p{L}]+/u).filter(Boolean));
   const words = RECEIPT_WORDS.filter((w) => tokens.has(w));
   const hasDate = extractDates(text, todayIso).length > 0;
-  const hasAmount = AMOUNT.test(plain);
+  const hasAmount = hasMoney(text) || hasMoney(plain); // plain: και «12,50 eur»
   return { likely: hasDate && (hasAmount || words.length > 0), hasDate, hasAmount, words };
 }

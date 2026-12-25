@@ -7,13 +7,13 @@ import type { Item } from '@/domain/model';
 import { warrantyInfo } from '@/domain/warranty';
 import { today } from '@/domain/dates';
 import { updateItem } from '@/data/library';
-import { setSettings, useSettings } from '@/data/settings';
+import { lastCurrency, setSettings, useSettings } from '@/data/settings';
 import { COMMON_CURRENCIES, purchaseCurrency } from '@/domain/currency';
 import { fmtDate, t, tn } from '@/i18n';
 import { AutoField, OtherNumber } from '@/components/controls';
 import { warrantyText } from '@/components/WarrantyBadge';
 import { PartWarranties } from './PartWarranties';
-import { amountText, FieldSuggestions } from './ReceiptReading';
+import { amountText, FieldSuggestions, pricesIn } from './ReceiptReading';
 import type { ReceiptFields } from '@/domain/receiptFields';
 import { IconClose, IconShield } from '@/components/icons';
 
@@ -21,12 +21,13 @@ const MONTHS = [12, 24, 36, 60];
 
 /** receipt: προτάσεις από το παραστατικό που μόλις διαβάστηκε (ReceiptReading) */
 export function WarrantySection({ item, receipt }: { item: Item; receipt?: ReceiptFields }) {
-  const { currency: lastCurrency } = useSettings();
+  const settings = useSettings();
   const w = warrantyInfo(item, today());
   const patch = (fn: (c: Item) => Item) => void updateItem(item.id, fn);
   const tone = w.state === 'active' ? 'bg-ok-soft text-ok' : w.state === 'expiring' ? 'bg-warn-soft text-warn' : w.state === 'expired' ? 'bg-bad-soft text-bad' : 'bg-surface-2 text-ink-2';
   const months = item.warranty.months;
-  const currency = purchaseCurrency(item.purchase, lastCurrency);
+  const currency = purchaseCurrency(item.purchase, lastCurrency(settings));
+  const prices = pricesIn(receipt?.prices ?? [], receipt?.currencies ?? [], currency);
   const currencies = [...new Set([currency, ...COMMON_CURRENCIES])];
   const label = (m: number) => (m % 12 === 0 ? (m === 12 ? t('1 χρόνος') : t('{n} χρόνια', { n: m / 12 })) : tn(m, '{n} μήνας', '{n} μήνες'));
   // chips: οι συνηθισμένες + η διάρκεια του προϊόντος (μια «Άλλη» γίνεται chip μόλις αποθηκευτεί)
@@ -113,8 +114,8 @@ export function WarrantySection({ item, receipt }: { item: Item; receipt?: Recei
               {currencies.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
           </div>
-          <FieldSuggestions field={t('Τιμή')} values={receipt?.prices} current={item.purchase.price} text={amountText}
-            onPick={(price) => patch((c) => ({ ...c, purchase: { ...c.purchase, price, currency } }))} />
+          <FieldSuggestions field={t('Τιμή')} values={prices.map((p) => p.text)} current={item.purchase.price === undefined ? undefined : amountText(item.purchase.price)}
+            onPick={(text) => { const p = prices.find((x) => x.text === text)!; patch((c) => ({ ...c, purchase: { ...c.purchase, price: p.price, currency: p.currency } })); }} />
         </div>
       </div>
       <div className="mt-3">

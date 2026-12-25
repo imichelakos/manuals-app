@@ -5,15 +5,17 @@
  * Choice (receiptParse). Χωρίς λίστα καταστημάτων: το όνομα βγαίνει από την κεφαλίδα ή από καταστήματα που έχει ήδη
  * γράψει ο χρήστης.
  */
+import { currenciesIn } from './currency';
 import type { IsoDate } from './dates';
 import { extractDates } from './receiptHints';
 import { receiptWords } from './lexicon';
 import { latin, norm, within1, words } from './text';
 
-export interface ReceiptFields { dates: IsoDate[]; stores: string[]; prices: number[]; serials: string[]; lines: string[] }
+/** currencies: το νόμισμα του παραστατικού· πολλά όταν το σύμβολο είναι διφορούμενο («$»)· κενό όταν δεν γράφεται */
+export interface ReceiptFields { dates: IsoDate[]; stores: string[]; prices: number[]; currencies: string[]; serials: string[]; lines: string[] }
 /** main: ελληνικά και αγγλικά μαζί (ή το κείμενο του PDF)· digits: το πέρασμα που διαβάζει καλύτερα ψηφία και κωδικούς */
 export interface ReceiptSource { main: string; digits: string }
-export interface ReceiptContext { today: IsoDate; name: string; brand: string; model: string; knownStores: readonly string[] }
+export interface ReceiptContext { today: IsoDate; name: string; brand: string; model: string; knownStores: readonly string[]; currency: string }
 
 const MAX_LINES = 40;
 const HEADER_LINES = 8;
@@ -106,6 +108,7 @@ export function receiptFields(src: ReceiptSource, c: ReceiptContext): ReceiptFie
     dates: extractDates(texts.join('\n'), c.today),
     stores: stores(src.main, c),
     prices: prices(texts, c),
+    currencies: currenciesIn(texts.join('\n'), c.currency),
     serials: serials(texts),
     lines: [...new Set(linesOf(src.main))].slice(0, MAX_LINES),
   };

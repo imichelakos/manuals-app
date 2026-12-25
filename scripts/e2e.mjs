@@ -466,6 +466,7 @@ async function iosFlow(files) {
       PluginHeaders: [
         { name: 'SecureKey', methods: [{ name: 'storageKey', rtype: 'promise' }, { name: 'deleteStorageKey', rtype: 'promise' }] },
         { name: 'PdfReader', methods: [{ name: 'read', rtype: 'promise' }] },
+        { name: 'Region', methods: [{ name: 'info', rtype: 'promise' }] },
         { name: 'DocumentScanner', methods: [{ name: 'isSupported', rtype: 'promise' }, { name: 'scan', rtype: 'promise' }] },
         { name: 'ProductReader', methods: [{ name: 'status', rtype: 'promise' }, { name: 'read', rtype: 'promise' }] },
         { name: 'CapacitorHttp', methods: ['request', 'get'].map((name) => ({ name, rtype: 'promise' })) },
@@ -536,6 +537,7 @@ async function iosFlow(files) {
           localStorage.setItem('mock-shared', JSON.stringify(method === 'clear' ? [] : all.filter((e) => e.id !== o.id)));
           return {};
         }
+        if (plugin === 'Region' && method === 'info') return { currency: 'PLN' };
         if (plugin === 'Biometric' && method === 'info') return { available: true, type: 'faceID' };
         if (plugin === 'Biometric' && method === 'authenticate') { window.__faceId = (window.__faceId ?? 0) + 1; return { ok: true }; }
         if (plugin === 'FilePreview' && method === 'preview') { (window.__previews ??= []).push(o); return { edited: window.__mockEdited ?? null }; }
@@ -566,6 +568,7 @@ async function iosFlow(files) {
   await lp.getByText('Παλιό τοστιέρα').click();
   await lp.getByText('old.pdf').waitFor();                    // ξανακρυπτογραφήθηκαν με το νέο κλειδί χωρίς απώλεια
   assert.equal(await webKeyCount(), 0);                         // το κλειδί web σβήστηκε
+  assert.equal(await lp.getByRole('combobox', { name: 'Νόμισμα' }).inputValue(), 'PLN'); // δεν έχει διαλέξει ποτέ νόμισμα: της περιοχής της συσκευής
   assert.ok(await lp.evaluate(() => !!localStorage.getItem('mock-keychain')));
   await lp.goto(`${BASE}#/settings`);
   await lp.getByText('Τεχνικά στοιχεία').click();

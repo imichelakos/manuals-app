@@ -22,6 +22,7 @@ import { toast } from '@/components/Toast';
 import { IconCamera, IconCheck, IconFile, IconPencil, IconRecycle, IconSearch, IconUpload } from '@/components/icons';
 import { CameraPick } from '@/components/CameraPick';
 import { ReceiptLines } from './ReceiptReading';
+import { getSettings, lastCurrency } from '@/data/settings';
 
 const fileErrorText = (e: unknown) =>
   e instanceof FileError && e.code === 'too-big' ? t('Το αρχείο είναι πολύ μεγάλο (όριο 200 MB).')
@@ -195,7 +196,7 @@ export function ReceiptSection({ item, reading, onReading, onSeeFields }: {
       const r = await readReceipt(files, firstPage);
       const found = r && receiptFields(r, {
         today: today(), name: item.name, brand: item.brand, model: item.model,
-        knownStores: items.flatMap((i) => i.purchase.store ?? []),
+        knownStores: items.flatMap((i) => i.purchase.store ?? []), currency: lastCurrency(getSettings()),
       });
       // δεν μοιάζει με παραστατικό → ερώτηση πριν από την αποθήκευση· χωρίς κείμενο (π.χ. PDF στο web) δεν ρωτάμε
       if (r && !checkReceipt(`${r.main}\n${r.digits}`, today()).likely) { setDoubt({ files, origin, found, sharedId }); return; }

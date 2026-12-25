@@ -6,11 +6,11 @@
 import { useId, useState } from 'react';
 import type { Item } from '@/domain/model';
 import { today } from '@/domain/dates';
-import { purchaseCurrency } from '@/domain/currency';
+import { currenciesIn, purchaseCurrency } from '@/domain/currency';
 import { extractDates } from '@/domain/receiptHints';
 import { amountsOf, type ReceiptFields } from '@/domain/receiptFields';
 import { updateItem } from '@/data/library';
-import { useSettings } from '@/data/settings';
+import { lastCurrency, useSettings } from '@/data/settings';
 import { fmtDate, t } from '@/i18n';
 import { Sheet } from '@/components/Sheet';
 import { toast } from '@/components/Toast';
@@ -21,6 +21,10 @@ export interface ReceiptReading { itemId: string; fields: ReceiptFields }
 
 /** Ποσό όπως γράφεται στο πεδίο της τιμής: «499,00». */
 export const amountText = (n: number) => n.toFixed(2).replace('.', ',');
+
+/** Τιμές προς επιλογή: στο νόμισμα του παραστατικού, αλλιώς του πεδίου. Το νόμισμα γράφεται όταν διαφέρει από του πεδίου. */
+export const pricesIn = (prices: readonly number[], found: readonly string[], field: string): { price: number; currency: string; text: string }[] =>
+  prices.flatMap((price) => (found.length ? found : [field]).map((currency) => ({ price, currency, text: currency === field ? amountText(price) : `${amountText(price)} ${currency}` })));
 
 export function FieldSuggestions<T extends string | number>({ field, values, current, text = String, onPick }: {
   field: string; values: readonly T[] | undefined; current: T | undefined; text?: (v: T) => string; onPick: (v: T) => void;
@@ -70,22 +74,24 @@ export function ReceiptLines({ item, fields, onSeeFields, onClose }: { item: Ite
           </ul>
         </>
       )}
-      {picked !== null && <PutInField item={item} line={picked} onClose={() => setPicked(null)} />}
+      {picked !== null && <PutInField item={item} line={picked} currencies={fields.currencies} onClose={() => setPicked(null)} />}
     </div>
   );
 }
 
 /** «Βάλε σε…»: το κείμενο διορθώνεται πρώτα, και κάθε πεδίο δείχνει τι έχει τώρα. Ημερομηνία και τιμή μόνο αν υπάρχουν στη γραμμή. */
-function PutInField({ item, line, onClose }: { item: Item; line: string; onClose: () => void }) {
+function PutInField({ item, line, currencies, onClose }: { item: Item; line: string; currencies: string[]; onClose: () => void }) {
   const id = useId();
-  const { currency: lastCurrency } = useSettings();
+  const settings = useSettings();
   const [draft, setDraft] = useState(line);
   const text = draft.trim().slice(0, 200);
   const date = extractDates(draft, today())[0];
-  const price = amountsOf(draft).at(-1);
+  const field = purchaseCurrency(item.purchase, lastCurrency(settings));
+  const inLine = currenciesIn(draft, field);
+  const prices = pricesIn(amountsOf(draft).slice(-1), inLine.length ? inLine : currencies, field);
   const targets: { label: string; now: string; next?: string; put: (c: Item) => Item }[] = [
     ...(date ? [{ label: t('Ημερομηνία αγοράς'), now: item.purchase.date ? fmtDate(item.purchase.date) : '', next: fmtDate(date), put: (c: Item) => ({ ...c, purchase: { ...c.purchase, date } }) }] : []),
-    ...(price !== undefined ? [{ label: t('Τιμή'), now: item.purchase.price !== undefined ? amountText(item.purchase.price) : '', next: amountText(price), put: (c: Item) => ({ ...c, purchase: { ...c.purchase, price, currency: purchaseCurrency(c.purchase, lastCurrency) } }) }] : []),
+    ...prices.map(({ price, currency, text: next }) => ({ label: t('Τιμή'), now: item.purchase.price !== undefined ? amountText(item.purchase.price) : '', next, put: (c: Item) => ({ ...c, purchase: { ...c.purchase, price, currency } }) })),
     { label: t('Κατάστημα'), now: item.purchase.store ?? '', put: (c) => ({ ...c, purchase: { ...c.purchase, store: text } }) },
     { label: t('Μοντέλο'), now: item.model, put: (c) => ({ ...c, model: text }) },
     { label: t('Σειριακός αριθμός'), now: item.serial, put: (c) => ({ ...c, serial: text }) },
@@ -98,7 +104,7 @@ function PutInField({ item, line, onClose }: { item: Item; line: string; onClose
       <input id={id} className="input" value={draft} autoComplete="off" spellCheck={false} onChange={(e) => setDraft(e.target.value)} />
       <ul className="mt-3 divide-y divide-line">
         {targets.map((x) => (
-          <li key={x.label}>
+          <li key={`${x.label} ${x.next ?? ''}`}>
             <button type="button" disabled={!text} className="flex min-h-13 w-full items-center justify-between gap-3 py-2 text-left disabled:opacity-40"
               onClick={() => { void updateItem(item.id, x.put); toast(t('Μπήκε στο πεδίο «{field}»', { field: x.label })); onClose(); }}>
               <span className="min-w-0">
