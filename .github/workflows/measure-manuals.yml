@@ -15,6 +15,10 @@ jobs:
   measure:
     runs-on: ubuntu-latest
     timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: [el-GR, en-US, fr-FR, ja-JP]   # η εφαρμογή δεν είναι για μία χώρα
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -26,4 +30,4 @@ jobs:
       - name: Install (no third-party install scripts)
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Measure
-        run: node scripts/measure-manuals.mjs --log
+        run: node scripts/measure-manuals.mjs --log --lang=${{ matrix.lang }}

@@ -7,7 +7,7 @@
  */
 import { describesBrand } from '@/domain/brandLookup';
 import { attr, decodeEntities } from '@/domain/linkPreview';
-import { localeScore, type Locale } from '@/domain/manualFinder/locale';
+import { domainEnding, localeScore, type Locale } from '@/domain/manualFinder/locale';
 import type { Client } from './client';
 
 export type SiteSource = 'print' | 'wikidata' | 'linked' | 'guess';
@@ -24,7 +24,7 @@ export function mainDomain(host: string): string {
 /** το όνομα της μάρκας μέσα στον ιστότοπο, στην αρχή ενός κομματιού του: «bosch-home.com», «www.siemens-home.bsh-group.com» */
 export const hostHasBrand = (host: string, brand: string) => plain(brand).length >= 2 && host.split('.').some((label) => plain(label).startsWith(plain(brand)));
 
-interface Claims { entities?: Record<string, { claims?: Record<string, { mainsnak?: { datavalue?: { value?: unknown } } }[]> }> }
+interface Claims { entities?: Record<string, { descriptions?: { en?: { value?: string } }; claims?: Record<string, { mainsnak?: { datavalue?: { value?: unknown } } }[]> }> }
 
 async function wikidataSites(client: Client, brand: string): Promise<string[]> {
   const found = await client.api(`${API}action=wbsearchentities&type=item&language=en&uselang=en&limit=10&search=${encodeURIComponent(brand)}`) as { search?: { id: string; label?: string; description?: string }[] } | null;
@@ -34,11 +34,11 @@ async function wikidataSites(client: Client, brand: string): Promise<string[]> {
   return officialSites(client, ids);
 }
 
-/** «Επίσημος ιστότοπος» (P856) για καταχωρίσεις του Wikidata. */
-async function officialSites(client: Client, ids: string[]): Promise<string[]> {
+/** «Επίσημος ιστότοπος» (P856) για καταχωρίσεις του Wikidata. described: κρατά όσες η περιγραφή τους το δικαιολογεί. */
+async function officialSites(client: Client, ids: string[], described?: (description: string) => boolean): Promise<string[]> {
   if (!ids.length) return [];
-  const entities = (await client.api(`${API}action=wbgetentities&props=claims&ids=${ids.join('|')}`) as Claims | null)?.entities ?? {};
-  return ids.flatMap((id) => (entities[id]?.claims?.P856 ?? []).map((c) => c.mainsnak?.datavalue?.value).filter((v): v is string => typeof v === 'string'));
+  const entities = (await client.api(`${API}action=wbgetentities&props=claims${described ? '|descriptions&languages=en' : ''}&ids=${ids.join('|')}`) as Claims | null)?.entities ?? {};
+  return ids.filter((id) => !described || described(entities[id]?.descriptions?.en?.value ?? '')).flatMap((id) => (entities[id]?.claims?.P856 ?? []).map((c) => c.mainsnak?.datavalue?.value).filter((v): v is string => typeof v === 'string'));
 }
 
 /** Οι ιστότοποι που μένουν να ψαχτούν, καλύτεροι πρώτα. Ένας υποψήφιος ανά ιστότοπο (host). */
@@ -81,9 +81,11 @@ export class SiteQueue {
     let n = land;
     if (plain(main.split('.')[0]!) === plain(this.brand)) n += 3;          // το ίδιο το όνομα: samsung.com, όχι samsungshi.com
     else if (hostHasBrand(host, this.brand)) n += 1;
-    if (source === 'linked' && land >= 0) n += 2;                                       // απόδειξη: τον γράφει ο ιστότοπος της μάρκας ή του κατασκευαστή
+    const sub = hosted ? !hostHasBrand(own.replace(/^www\./, '').split('.')[0]!, this.brand) : host.replace(/^www\./, '') !== main;
+    if (source === 'linked' && land >= 0 && !sub) n += 2;                                       // απόδειξη: τον γράφει ο ιστότοπος της μάρκας ή του κατασκευαστή
     // υποτομέας: apps., ir., news.· για τη φιλοξενούμενη μάρκα, ό,τι προηγείται του ονόματός της (press.siemens-home.…)
-    if (hosted ? !hostHasBrand(own.replace(/^www\./, '').split('.')[0]!, this.brand) : host.replace(/^www\./, '') !== main) n -= 3;
+    if (sub) n -= 3;
+    if (/(?<![a-z])(?:api|assets?|cdn|static|media|images?|login|accounts?|auth|search|caas|purchasing)(?![a-z])/.test(own)) n -= 4;
     if (/home|applian|haushalt|electronics|consumer|support|service|manual|shop|store/.test(s)) n += 2;
     if (/corp|group|career|jobs|(?<![a-z])press|news|media|invest|foundation|stiftung|blog|communit|challenge|financ|(?<![a-z])(?:ir|csr)(?![a-z])/.test(own)) n -= 4;
     return n;
@@ -97,7 +99,7 @@ export async function startingSites(client: Client, p: { brand: string; printed:
   // «TP-Link» → tp-link.com και tplink.com
   const base = p.brand.normalize('NFKD').replace(/[\p{M}'’]/gu, '').toLowerCase().trim();
   const names = [...new Set([base.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''), plain(p.brand)])].filter((n) => n.length >= 2);
-  const ends = ['com', ...p.locale.countries.slice(0, 3).map((c) => ({ gb: 'co.uk', uk: 'co.uk' })[c.toLowerCase()] ?? c.toLowerCase())];
+  const ends = [...new Set(['com', ...p.locale.countries.slice(0, 3).map(domainEnding)])];
   for (const n of names) for (const end of ends) queue.add(`https://www.${n}.${end}/`, 'guess');
   return queue;
 }
@@ -125,7 +127,9 @@ export async function linkedSites(client: Client, site: Site, brand: string, que
       const host = hostOf(url);
       // στον δικό της ιστότοπο οι υποτομείς είναι εταιρικοί (jobs.bosch.com)· στου κατασκευαστή, η ίδια η μάρκα
       if (!host || host === here || !hostHasBrand(host, brand) || (ownBrand && mainDomain(host) === mainDomain(here))) continue;
-      found = queue.add(url, 'linked') || found;
+      // ο ίδιος ιστότοπος σε άλλη χώρα (bosch.gr → bosch.com) δεν είναι ο ιστότοπος των προϊόντων: συνεχίζεται η αναζήτηση
+      const same = plain(mainDomain(host).split('.')[0]!) === plain(mainDomain(here).split('.')[0]!);
+      found = (queue.add(url, 'linked') && !same) || found;
     }
     return found;
   };
@@ -152,7 +156,7 @@ export async function linkedSites(client: Client, site: Site, brand: string, que
  */
 export async function applianceMakers(client: Client, brand: string): Promise<Site[]> {
   const q = encodeURIComponent(`haswbstatement:P856 "${brand.replace(/"/g, '')}" home appliances`);
-  const found = await client.api(`${API}action=query&list=search&srlimit=3&srprop=snippet&srsearch=${q}`) as { query?: { search?: { title: string; snippet?: string }[] } } | null;
-  const ids = (found?.query?.search ?? []).filter((h) => describesBrand((h.snippet ?? '').replace(/<[^>]*>/g, ''))).map((h) => h.title).filter((t) => /^Q\d+$/.test(t));
-  return (await officialSites(client, ids)).slice(0, 2).map((url) => ({ url, source: 'wikidata' as const }));
+  const found = await client.api(`${API}action=query&list=search&srlimit=3&srprop=&srsearch=${q}`) as { query?: { search?: { title: string }[] } } | null;
+  const ids = (found?.query?.search ?? []).map((h) => h.title).filter((t) => /^Q\d+$/.test(t));
+  return (await officialSites(client, ids, describesBrand)).slice(0, 2).map((url) => ({ url, source: 'wikidata' as const }));
 }

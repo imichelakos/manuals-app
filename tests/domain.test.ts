@@ -87,13 +87,13 @@ test('identify: μάρκα, μοντέλο, κατηγορία από κείμε
   assert.deepEqual(only('').models, []);
 });
 
-test('manualQueries: πρώτα αγγλικά, μετά η γλώσσα του χρήστη', () => {
+test('manualQueries: πρώτα η γλώσσα του χρήστη, μετά αγγλικά', () => {
   const q = manualQueries({ brand: 'Bosch', model: 'WAU28PH9BY', name: '' }, 'duckduckgo', 'el');
-  assert.deepEqual(q.map((x) => [x.id, x.lang]), [['pdf', 'en'], ['support', 'en'], ['local', 'el']]);
-  assert.equal(q[0]!.query, 'Bosch "WAU28PH9BY" user manual filetype:pdf');
-  assert.ok(q[2]!.query.includes('εγχειρίδιο χρήσης'));
+  assert.deepEqual(q.map((x) => [x.id, x.lang]), [['local', 'el'], ['pdf', 'en'], ['support', 'en']]);
+  assert.equal(q[1]!.query, 'Bosch "WAU28PH9BY" user manual filetype:pdf');
+  assert.ok(q[0]!.query.includes('εγχειρίδιο χρήσης'));
   assert.ok(manualQueries({ brand: '', model: '', name: 'Τοστιέρα' }, 'google', null)[0]!.url.startsWith('https://www.google.com/search?q='));
-  assert.ok(manualQueries({ brand: 'Miele', model: 'X1', name: '' }, 'qwant', 'de')[2]!.url.startsWith('https://www.qwant.com/?q=Miele'));
+  assert.ok(manualQueries({ brand: 'Miele', model: 'X1', name: '' }, 'qwant', 'de')[0]!.url.startsWith('https://www.qwant.com/?q=Miele'));
   assert.equal(manualQueries({ brand: 'Miele', model: 'X1', name: '' }, 'brave', null).length, 2);
   assert.deepEqual(manualQueries({ brand: '', model: '', name: '' }, 'google', 'el'), []);
 });

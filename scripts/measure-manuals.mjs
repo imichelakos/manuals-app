@@ -1,6 +1,6 @@
 // Μέτρηση της αυτόματης εύρεσης εγχειριδίου (src/services/manualFinder) στα πραγματικά sites των κατασκευαστών, χωρίς
 // εκτέλεση JavaScript — όπως θα το έκανε η εφαρμογή. Δεν κατεβάζει εγχειρίδια: διαβάζει μόνο την αρχή κάθε PDF.
-// Χρήση: node scripts/measure-manuals.mjs [--log] [μάρκα…]   (--log: κάθε αίτημα)   Αποτελέσματα: πίνακας και .measure/results.json
+// Χρήση: node scripts/measure-manuals.mjs [--log] [--lang=ja-JP] [μάρκα…]   (--log: κάθε αίτημα, --lang: γλώσσα συσκευής)   Αποτελέσματα: πίνακας και .measure/results.json
 import { build } from 'esbuild';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -15,15 +15,16 @@ const PRODUCTS = [
   ['Sony', 'WH-1000XM6'], ['Canon', 'EOS R50'], ['Logitech', 'MX Master 4'], ['Garmin', 'Forerunner 265'], ['Bosch Professional', 'GSR 18V-55'],
   ['Makita', 'DHP486'], ['Olight', 'Baton Turbo'], ['Anker', 'A1289'], ['TP-Link', 'Archer AX55'],
 ];
-// ένας χρήστης στην Ελλάδα
-const LOCALE = { countries: ['gr', 'gb', 'de'], languages: ['el', 'en'] };
 const PARALLEL = 5; // διαφορετικές μάρκες μαζί· σε κάθε ιστότοπο έως 3 αιτήματα μαζί. Χρόνος: 120" αντί 60", λόγω της αναμονής στο Wikidata
 
 const out = path.resolve('.measure');
 mkdirSync(out, { recursive: true });
 const lib = path.join(out, 'finder.mjs');
-await build({ entryPoints: ['src/services/manualFinder/index.ts'], outfile: lib, bundle: true, platform: 'node', format: 'esm', alias: { '@': './src' }, logLevel: 'warning' });
-const { findManual } = await import(pathToFileURL(lib).href);
+await build({ stdin: { contents: "export { findManual } from '@/services/manualFinder'; export { localeOf } from '@/domain/manualFinder/locale';", resolveDir: process.cwd(), loader: 'ts' }, outfile: lib, bundle: true, platform: 'node', format: 'esm', alias: { '@': './src' }, logLevel: 'warning' });
+const { findManual, localeOf } = await import(pathToFileURL(lib).href);
+const LANG = process.argv.find((x) => x.startsWith('--lang='))?.slice(7) ?? 'el-GR';
+const LOCALE = localeOf([LANG]);
+console.log(`Χρήστης ${LANG}: ${JSON.stringify(LOCALE)}`);
 
 // Wikidata: ένα αίτημα τη φορά και αργά (API:Etiquette)· στην εφαρμογή ψάχνει ένας χρήστης ένα προϊόν
 let wiki = Promise.resolve();
@@ -42,7 +43,7 @@ function fetcher(url, o) {
 
 /** διαβάζει έως maxBytes και διακόπτει το υπόλοιπο */
 async function load(url, { maxBytes, signal }) {
-  const r = await fetch(url, { redirect: 'follow', signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]), headers: { 'user-agent': 'Manualex/1.0', accept: '*/*', 'accept-language': 'el,en;q=0.8' } });
+  const r = await fetch(url, { redirect: 'follow', signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]), headers: { 'user-agent': 'Manualex/1.0', accept: '*/*', 'accept-language': `${LANG},en;q=0.8` } });
   const chunks = [];
   let size = 0;
   const reader = r.body?.getReader();
@@ -57,7 +58,7 @@ async function load(url, { maxBytes, signal }) {
 }
 
 const args = process.argv.slice(2);
-const only = args.filter((x) => x !== '--log').map((x) => x.toLowerCase());
+const only = args.filter((x) => !x.startsWith('--')).map((x) => x.toLowerCase());
 const todo = PRODUCTS.filter(([b]) => !only.length || only.includes(b.toLowerCase()));
 const results = [];
 const queue = [...todo];

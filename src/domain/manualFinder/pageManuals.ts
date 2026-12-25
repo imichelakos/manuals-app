@@ -17,14 +17,18 @@ const MANUAL = new RegExp([
   'mode[\\s_-]*d.?emploi', 'notice[\\s_-]*(?:d|technique)', 'manuel', 'manuale', 'istruzioni', 'manual de', 'instrucciones', 'instru[cç][oõ]es',
   'handleiding', 'gebruiksaanwijzing', 'instrukcja', 'n[aá]vod', 'bruksanvisning', 'brugsanvisning', 'k[aä]ytt[oö]ohje', 'kullan[iı]m',
   'utilizare', '[uú]tmutat[oó]', 'εγχειρ[ιί]δι', 'οδηγ[ιί]',
+  'uputstv', 'upute', 'priru[cč]nik', 'navodil', 'kasutusjuhend', 'instrukcij', 'vadov', 'rokasgr[aā]mat', 'panduan', 'h[uư][oớ]ng d[aẫ]n',
+  'руководств', 'инструкци', 'інструкці', 'посібник', 'ръководств', 'упътван', 'упутств',
+  '説明書', 'マニュアル', 'ユーザーガイド', '说明书', '說明書', '手册', '手冊', '설명서', '매뉴얼', 'دليل', 'تعليمات', 'מדריך', 'הוראות', 'คู่มือ',
 ].join('|'), 'giu');
 /** Πιο σύντομο έντυπο: δεκτό, αλλά μετά από το πλήρες εγχειρίδιο. */
-const SHORT = /quick|(?<![a-z])qsg(?![a-z])|kurzanleitung|rapide|r[aá]pida|rapida|snelstart|install|montage|einbau|setup|set-up|εγκατάστασ|γρήγορ/iu;
+const SHORT = /quick|(?<![a-z])qsg(?![a-z])|kurzanleitung|rapide|r[aá]pida|rapida|snelstart|краткое|быстр|クイック|かんたん|快速|빠른|간단|install|montage|einbau|setup|set-up|εγκατάστασ|γρήγορ/iu;
 /** Άλλα έγγραφα που συνοδεύουν το προϊόν. */
 const OTHER = new RegExp([
   'energy', 'energie', 'fiche', 'label', 'declaration', 'conformity', 'konformit', 'conformit', '(?<![a-z])(?:doc|dop|gpl|msds|sds)(?![a-z])', 'data[\\s_-]*(?:sheet|notice)',
   'datenblatt', 'datasheet', 'product[\\s_-]*information', 'spec(?:ification)?s?(?![a-z])', 'privacy', 'datenschutz', 'licen[cs]e', 'lizenz', 'warranty', 'garantie', 'guarantee', 'gew[aä]hrleistung', 'εγγ[υύ]ηση', 'φυλλ[αά]διο', 'δ[ηή]λωση', 'συμμ[οό]ρφωσ', 'ετικ[εέ]τα', 'software', 'firmware', 'driver', 'acrobat', '[oö]kodesign', 'ecodesign', 'brochure', 'prospekt',
   'leaflet', 'catalog', 'katalog', 'battery', 'batterie', 'spare[\\s_-]*parts?', 'ersatzteil', 'terms', 'agb', 'safety[\\s_-]*(?:sheet|information)', 'recycl', 'sustainab', 'ενεργειακ',
+  'гаранти', 'гарантій', 'декларац', 'каталог', '保証', '保修', '保固', 'カタログ', '仕様', '规格', '規格', '보증', '카탈로그', 'ضمان', 'אחריות', 'รับประกัน',
 ].join('|'), 'giu');
 
 export interface ManualCandidate { url: string; title: string; score: number; /** σύντομος οδηγός, όχι το πλήρες εγχειρίδιο */ short: boolean }

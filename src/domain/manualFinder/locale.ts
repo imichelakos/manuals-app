@@ -6,6 +6,21 @@ const LANGUAGES = new Set('ar bg cs da de el en es et fi fr he hr hu id it ja ko
 const country = (c: string) => (c === 'uk' ? 'gb' : c);
 const GENERIC_TLD = new Set(['eu', 'io', 'co', 'me', 'tv', 'ai', 'id']);
 
+const EUROPE = new Set('ad al at ba be bg by ch cy cz de dk ee es fi fr gb gr hr hu ie is it li lt lu lv mc md me mk mt nl no pl pt ro rs se si sk sm tr ua va xk'.split(' '));
+
+/** Χώρες όπου οι εταιρικοί ιστότοποι γράφονται με δεύτερο επίπεδο (bosch.co.jp, samsung.com.br), όχι σκέτο «.xx». */
+const SECOND_LEVEL: Record<string, string> = Object.fromEntries([
+  ...'gb jp kr nz za in id il th ke'.split(' ').map((c) => [c, 'co']),
+  ...'au br mx ar tr cn tw hk sg my ph co pe ua sa eg vn ng pk'.split(' ').map((c) => [c, 'com']),
+]);
+/** κατάληξη ιστότοπου για μια χώρα: gr → «gr», gb → «co.uk», jp → «co.jp», us → «com» */
+export function domainEnding(land: string): string {
+  const c = country(land.toLowerCase());
+  if (c === 'us') return 'com';
+  const tld = c === 'gb' ? 'uk' : c;
+  return SECOND_LEVEL[c] ? `${SECOND_LEVEL[c]}.${tld}` : tld;
+}
+
 interface Found { countries: string[]; languages: string[] }
 function read(url: string): Found {
   const out: Found = { countries: [], languages: [] };
@@ -24,8 +39,10 @@ function read(url: string): Found {
     else if (inside && LANGUAGES.has(inside[1]!) !== LANGUAGES.has(inside[2]!) ) pair(inside[1]!, inside[2]!);
     else if (inside && inside[1] === inside[2]) pair(inside[1]!, inside[2]!);
   }
-  const tld = u.hostname.split('.').pop()!;
-  if (!out.countries.length && tld.length === 2 && !GENERIC_TLD.has(tld)) out.countries.push(country(tld));
+  const labels = u.hostname.split('.');
+  const tld = labels.pop()!;
+  // «.id», «.co» χρησιμοποιούνται και ως γενικές καταλήξεις· «.co.id», «.com.co» είναι πάντα χώρα
+  if (!out.countries.length && tld.length === 2 && (!GENERIC_TLD.has(tld) || /^(co|com)$/.test(labels.pop() ?? ''))) out.countries.push(country(tld));
   return out;
 }
 
@@ -44,7 +61,8 @@ export function localeScore(url: string, p: Locale): number {
 
 /**
  * Οι γλώσσες της συσκευής → χώρες και γλώσσες με σειρά προτίμησης. «el» χωρίς χώρα → GR. Μετά τις χώρες του χρήστη, δύο
- * μεγάλοι ευρωπαϊκοί ιστότοποι (co.uk, de), όπου συχνά υπάρχει σελίδα που λείπει από μια μικρότερη χώρα.
+ * μεγάλες αγορές όπου συχνά υπάρχει σελίδα που λείπει από μια μικρότερη χώρα: στην Ευρώπη co.uk και de (ίδια μοντέλα),
+ * αλλού ΗΠΑ και co.uk.
  */
 export function localeOf(tags: readonly string[]): Locale {
   const countries: string[] = [], languages: string[] = [];
@@ -55,5 +73,6 @@ export function localeOf(tags: readonly string[]): Locale {
       if (l.region) countries.push(l.region.toLowerCase());
     } catch { /* άκυρη ετικέτα γλώσσας */ }
   }
-  return { countries: [...new Set([...countries.slice(0, 2), 'gb', 'de'])], languages: [...new Set([...languages, 'en'])] };
+  const nearby = !countries.length || EUROPE.has(countries[0]!) ? ['gb', 'de'] : ['us', 'gb'];
+  return { countries: [...new Set([...countries.slice(0, 2), ...nearby])], languages: [...new Set([...languages, 'en'])] };
 }
