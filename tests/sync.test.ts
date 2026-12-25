@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyItem, itemSchema, newId, type Item } from '@/domain/model';
-import { mergeItems, referencedBlobs } from '@/domain/merge';
+import { isItem, parseRecord, type LibraryRecord } from '@/domain/records';
+import { mergeRecords, referencedBlobs } from '@/domain/merge';
 import { EMPTY_MEMO, SyncError, type SyncMemo, type SyncProvider } from '@/data/sync';
 import { pushBatches, syncOnce, type SyncDeps } from '@/data/syncEngine';
 
@@ -23,7 +24,7 @@ class Cloud {
         if (cursor !== null && since < this.expireBelow) throw new SyncError('cursor-expired');
         const changed = [...this.items.values()].filter((r) => r.seq > since).sort((a, b) => a.seq - b.seq);
         const out = changed.slice(0, this.page);
-        return { items: out.map((r) => r.raw), cursor: String(out.length ? out[out.length - 1]!.seq : since), more: changed.length > out.length };
+        return { records: out.map((r) => r.raw), cursor: String(out.length ? out[out.length - 1]!.seq : since), more: changed.length > out.length };
       },
       push: async (items) => {
         this.calls.push++;
@@ -40,7 +41,8 @@ class Cloud {
 
 /** Μια συσκευή: βιβλιοθήκη και αρχεία στη μνήμη, με την ίδια συμπεριφορά συγχώνευσης όπως το data/library. */
 class Device {
-  items: Item[] = [];
+  records: LibraryRecord[] = [];
+  get items(): Item[] { return this.records.filter(isItem); }
   blobs = new Map<string, Blob>();
   memo: SyncMemo = { ...EMPTY_MEMO, enabled: true };
   constructor(private cloud: Cloud) {}
@@ -48,10 +50,10 @@ class Device {
     return {
       provider: this.cloud.provider(),
       library: {
-        items: () => this.items,
+        records: () => this.records,
         merge: async (incoming) => {
-          this.items = mergeItems(this.items, incoming).items;
-          const used = referencedBlobs(this.items);
+          this.records = mergeRecords(this.records, incoming).records;
+          const used = referencedBlobs(this.records);
           for (const k of [...this.blobs.keys()]) if (!used.has(k)) this.blobs.delete(k);
         },
       },
@@ -68,14 +70,14 @@ class Device {
       this.blobs.set(blobId, new Blob([`pdf of ${name}`], { type: 'application/pdf' }));
       item = { ...item, attachments: [{ id: newId(), kind: 'manual', name: 'm.pdf', mime: 'application/pdf', size: 3, blobId, addedAt: t, origin: 'import' }] };
     }
-    this.items = [...this.items, item];
+    this.records = [...this.records, item];
     return item;
   }
-  edit(id: string, patch: Partial<Item>, t: number) { this.items = this.items.map((i) => (i.id === id ? itemSchema.parse({ ...i, ...patch, updatedAt: t }) : i)); }
+  edit(id: string, patch: Partial<Item>, t: number) { this.records = this.records.map((i) => (i.id === id ? itemSchema.parse({ ...i, ...patch, updatedAt: t }) : i)); }
   remove(id: string, t: number) {
     const cur = this.get(id)!;
     for (const b of referencedBlobs([cur])) this.blobs.delete(b);
-    this.items = this.items.map((i) => (i.id === id ? { ...emptyItem(i.createdAt), id, deleted: true, updatedAt: t } : i));
+    this.records = this.records.map((i) => (i.id === id ? { ...emptyItem(cur.createdAt), id, deleted: true, updatedAt: t } : i));
   }
   get(id: string) { return this.items.find((i) => i.id === id); }
   live() { return this.items.filter((i) => !i.deleted).map((i) => i.name).sort(); }
@@ -264,4 +266,26 @@ test('pushBatches: όρια πλήθους και μεγέθους', () => {
   const big = Array.from({ length: 5 }, (_, i) => itemSchema.parse({ ...emptyItem(i), notes: 'x'.repeat(19_000), ocrText: 'y'.repeat(19_000) }));
   assert.ok(pushBatches([...big, ...big, ...big, ...big]).length > 1);
   assert.deepEqual(pushBatches([]), []);
+});
+
+test('sync: είδος που αυτή η έκδοση δεν γνωρίζει περνά ακέραιο, μαζί με τα αρχεία του', async () => {
+  const { cloud, a, b } = pair();
+  const blobId = newId();
+  const policy = { id: newId(), type: 'from-the-future', updatedAt: 10, company: 'ΑΒΓ', nested: { sum: [1, 2] }, attachments: [{ blobId, mime: 'application/pdf', kind: 'policy', extra: true }] };
+  a.records = [parseRecord(policy)!];
+  a.blobs.set(blobId, new Blob(['policy'], { type: 'application/pdf' }));
+  a.add('Προϊόν', 10);
+  await a.sync(); await b.sync();
+  assert.deepEqual(b.records.find((r) => r.id === policy.id), policy);
+  assert.equal(b.blobs.size, 1);
+  assert.deepEqual(b.live(), ['Προϊόν']);                                 // δεν εμφανίζεται ως προϊόν
+  // αλλαγή προϊόντος και νέος κύκλος: το αρχείο του άγνωστου είδους δεν θεωρείται ορφανό
+  b.edit(b.items[0]!.id, { name: 'Προϊόν 2' }, 20);
+  await b.sync(); await a.sync();
+  assert.deepEqual([a.blobs.size, b.blobs.size, cloud.blobs.size], [1, 1, 1]);
+  // διαγραφή του σε άλλη συσκευή: φεύγει και το αρχείο
+  b.records = b.records.map((r) => (r.id === policy.id ? parseRecord({ id: policy.id, type: policy.type, updatedAt: 30, deleted: true })! : r));
+  b.blobs.clear();
+  await b.sync(); await a.sync();
+  assert.deepEqual([a.blobs.size, cloud.blobs.size], [0, 0]);
 });

@@ -8,7 +8,7 @@ import '@fontsource/jetbrains-mono/500.css';
 import './index.css';
 import App from './App';
 import { applyTheme } from '@/data/settings';
-import { loadLibrary } from '@/data/library';
+import { loadRecords } from '@/data/records';
 import { openVault } from '@/data/vault';
 import { VaultProblem } from '@/components/VaultProblem';
 import { startSync } from '@/data/syncRuntime';
@@ -34,7 +34,7 @@ void (async () => {
   // πρώτα το κλειδί κρυπτογράφησης· χωρίς αυτό η εφαρμογή δεν διαβάζει ούτε γράφει τίποτα (fail-closed)
   const status = await openVault().catch(() => 'no-key' as const);
   if (status !== 'ready') { root.render(<StrictMode><VaultProblem status={status} /></StrictMode>); return; }
-  await loadLibrary().catch(() => { /* η βάση δεν άνοιξε: η εφαρμογή ξεκινά άδεια αντί να μείνει λευκή οθόνη */ });
+  await loadRecords().catch(() => { /* η βάση δεν άνοιξε: η εφαρμογή ξεκινά άδεια αντί να μείνει λευκή οθόνη */ });
   root.render(<StrictMode><Router><App /></Router></StrictMode>);
   startSync();
   startSharedInbox();

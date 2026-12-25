@@ -4,13 +4,13 @@
  * ΣΗΜ.: ο κώδικας Swift δεν έχει μεταγλωττιστεί ούτε τρέξει ακόμη σε συσκευή.
  */
 import { Capacitor, registerPlugin } from '@capacitor/core';
-import type { Item } from '@/domain/model';
+import type { LibraryRecord } from '@/domain/records';
 import { SyncError, type SyncErrorCode, type SyncProvider } from '@/data/sync';
 import { fromBase64, toBase64 } from './base64';
 
 interface ICloudSyncPlugin {
   status(): Promise<{ available: boolean }>;
-  /** cursor: '' = από την αρχή· items: το JSON κάθε προϊόντος */
+  /** cursor: '' = από την αρχή· items: το JSON κάθε εγγραφής */
   pull(o: { cursor: string }): Promise<{ items: string[]; cursor: string; more: boolean }>;
   push(o: { ids: string[]; jsons: string[] }): Promise<void>;
   putBlob(o: { id: string; data: string }): Promise<void>;
@@ -37,9 +37,9 @@ const provider: SyncProvider = {
   pull: (cursor) => call(async () => {
     const r = await ICloudSync.pull({ cursor: cursor ?? '' });
     // κάθε εγγραφή είναι κείμενο JSON· ό,τι δεν διαβάζεται περνά ως undefined και απορρίπτεται από το σχήμα της μηχανής
-    return { items: r.items.map((s) => { try { return JSON.parse(s) as unknown; } catch { return undefined; } }), cursor: r.cursor, more: r.more };
+    return { records: r.items.map((s) => { try { return JSON.parse(s) as unknown; } catch { return undefined; } }), cursor: r.cursor, more: r.more };
   }),
-  push: (items: Item[]) => call(() => ICloudSync.push({ ids: items.map((i) => i.id), jsons: items.map((i) => JSON.stringify(i)) })),
+  push: (records: LibraryRecord[]) => call(() => ICloudSync.push({ ids: records.map((r) => r.id), jsons: records.map((r) => JSON.stringify(r)) })),
   putBlob: (id, blob) => call(async () => ICloudSync.putBlob({ id, data: await toBase64(blob) })),
   getBlob: (id) => call(async () => { const { data } = await ICloudSync.getBlob({ id }); return data ? fromBase64(data) : null; }),
   removeBlobs: (ids) => call(() => ICloudSync.removeBlobs({ ids })),

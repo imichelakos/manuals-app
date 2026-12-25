@@ -3,7 +3,7 @@
  * αποθήκευσης (services/icloud). Ο πάροχος είναι απλή μεταφορά: δεν αποφασίζει ποια εκδοχή κερδίζει — αυτό το κάνει ο
  * κανόνας του domain/merge, ίδιος σε κάθε συσκευή.
  */
-import type { Item } from '@/domain/model';
+import type { LibraryRecord } from '@/domain/records';
 
 export type SyncErrorCode =
   | 'no-account'      // δεν υπάρχει συνδεδεμένος λογαριασμός στον πάροχο
@@ -21,12 +21,12 @@ export interface SyncProvider {
   /** Είναι διαθέσιμος ο λογαριασμός του χρήστη στον πάροχο; */
   available(): Promise<boolean>;
   /**
-   * Προϊόντα που άλλαξαν στον πάροχο μετά το σημάδι `cursor` (αδιαφανές· null = από την αρχή). Έρχονται ΑΝΕΛΕΓΚΤΑ
+   * Εγγραφές που άλλαξαν στον πάροχο μετά το σημάδι `cursor` (αδιαφανές· null = από την αρχή). Έρχονται ΑΝΕΛΕΓΚΤΑ
    * (unknown): η μηχανή τα περνά από το σχήμα. `more`: υπάρχουν κι άλλα — ξαναζήτα με το νέο σημάδι.
    */
-  pull(cursor: string | null): Promise<{ items: unknown[]; cursor: string; more: boolean }>;
-  /** Αποθηκεύει (ή αντικαθιστά) προϊόντα, μαζί με ταφόπλακες. */
-  push(items: Item[]): Promise<void>;
+  pull(cursor: string | null): Promise<{ records: unknown[]; cursor: string; more: boolean }>;
+  /** Αποθηκεύει (ή αντικαθιστά) εγγραφές, μαζί με ταφόπλακες. */
+  push(records: LibraryRecord[]): Promise<void>;
   /** Αρχεία: το blobId δεν αλλάζει ποτέ περιεχόμενο, άρα ανεβαίνει μία φορά. `getBlob` → null αν δεν υπάρχει (ακόμη). */
   putBlob(id: string, blob: Blob): Promise<void>;
   getBlob(id: string): Promise<Blob | null>;
@@ -37,7 +37,7 @@ export interface SyncProvider {
 export interface SyncMemo {
   enabled: boolean;
   cursor: string | null;
-  /** id προϊόντος → το updatedAt της εκδοχής που ξέρουμε ότι υπάρχει στον πάροχο */
+  /** id εγγραφής → το updatedAt της εκδοχής που ξέρουμε ότι υπάρχει στον πάροχο */
   pushed: Record<string, number>;
   /** αρχεία που ξέρουμε ότι υπάρχουν στον πάροχο */
   uploaded: string[];

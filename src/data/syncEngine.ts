@@ -4,23 +4,23 @@
  *
  * Ένας κύκλος:
  *  1. ΚΑΤΕΒΑΣΜΑ αλλαγών από το τελευταίο σημάδι → συγχώνευση με τον κανόνα του domain/merge.
- *  2. ΑΡΧΕΙΑ που αναφέρουν τα προϊόντα και λείπουν από τη συσκευή → κατέβασμα.
- *  3. ΑΝΕΒΑΣΜΑ όσων προϊόντων διαφέρουν από ό,τι ξέρουμε ότι έχει ο πάροχος — πρώτα τα αρχεία τους, μετά τα στοιχεία,
- *     ώστε καμία συσκευή να μη δει προϊόν που δείχνει σε αρχείο που δεν έχει ανέβει.
- *  4. ΚΑΘΑΡΙΣΜΑ αρχείων στον πάροχο που δεν ανήκουν πια σε κανένα προϊόν.
+ *  2. ΑΡΧΕΙΑ που αναφέρουν οι εγγραφές και λείπουν από τη συσκευή → κατέβασμα.
+ *  3. ΑΝΕΒΑΣΜΑ όσων εγγραφών διαφέρουν από ό,τι ξέρουμε ότι έχει ο πάροχος — πρώτα τα αρχεία τους, μετά τα στοιχεία,
+ *     ώστε καμία συσκευή να μη δει εγγραφή που δείχνει σε αρχείο που δεν έχει ανέβει.
+ *  4. ΚΑΘΑΡΙΣΜΑ αρχείων στον πάροχο που δεν ανήκουν πια σε καμία εγγραφή.
  *
- * Σύγκλιση: όταν μια εισερχόμενη εκδοχή ΧΑΝΕΙ από την τοπική, το προϊόν μένει «προς ανέβασμα» και η τοπική εκδοχή
+ * Σύγκλιση: όταν μια εισερχόμενη εκδοχή ΧΑΝΕΙ από την τοπική, η εγγραφή μένει «προς ανέβασμα» και η τοπική εκδοχή
  * ξαναστέλνεται — έτσι ο πάροχος καταλήγει πάντα στη νικήτρια, όποια συσκευή κι αν έγραψε τελευταία.
  */
-import { itemSchema, type Item } from '@/domain/model';
-import { blobMimes, referencedBlobs, sameItem } from '@/domain/merge';
+import { parseRecord, type LibraryRecord } from '@/domain/records';
+import { blobMimes, referencedBlobs, sameRecord } from '@/domain/merge';
 import { SyncError, type SyncMemo, type SyncProvider } from './sync';
 
 export interface LocalLibrary {
-  /** όλα τα προϊόντα, μαζί με ταφόπλακες */
-  items(): Item[];
+  /** όλες οι εγγραφές, μαζί με ταφόπλακες */
+  records(): LibraryRecord[];
   /** συγχώνευση εισερχόμενων με τον κανόνα του domain/merge (και καθάρισμα τοπικών αρχείων που δεν χρειάζονται πια) */
-  merge(incoming: Item[]): Promise<unknown>;
+  merge(incoming: LibraryRecord[]): Promise<unknown>;
 }
 export interface LocalBlobs {
   put(id: string, blob: Blob): Promise<void>;
@@ -35,16 +35,16 @@ export interface SyncDeps {
   maxBlobBytes?: number;
 }
 
-/** Πόσα προϊόντα ανά αίτημα ανεβάσματος και πόσα bytes στοιχείων (τα όρια του παρόχου είναι μεγαλύτερα — βλ. services/icloud). */
-const PUSH_MAX_ITEMS = 50;
+/** Πόσες εγγραφές ανά αίτημα ανεβάσματος και πόσα bytes στοιχείων (τα όρια του παρόχου είναι μεγαλύτερα — βλ. services/icloud). */
+const PUSH_MAX_RECORDS = 50;
 const PUSH_MAX_BYTES = 500_000;
 
-export function pushBatches(items: Item[]): Item[][] {
-  const out: Item[][] = [];
-  let cur: Item[] = [], size = 0;
+export function pushBatches(items: LibraryRecord[]): LibraryRecord[][] {
+  const out: LibraryRecord[][] = [];
+  let cur: LibraryRecord[] = [], size = 0;
   for (const i of items) {
     const bytes = JSON.stringify(i).length;
-    if (cur.length && (cur.length >= PUSH_MAX_ITEMS || size + bytes > PUSH_MAX_BYTES)) { out.push(cur); cur = []; size = 0; }
+    if (cur.length && (cur.length >= PUSH_MAX_RECORDS || size + bytes > PUSH_MAX_BYTES)) { out.push(cur); cur = []; size = 0; }
     cur.push(i);
     size += bytes;
   }
@@ -73,14 +73,14 @@ export async function syncOnce({ provider, library, blobs, memo: store, now = Da
       throw e;
     }
     // ό,τι έρχεται από τον πάροχο είναι ανέλεγκτο: περνά από το σχήμα, τα άκυρα αγνοούνται
-    const incoming = page.items.flatMap((raw) => { const p = itemSchema.safeParse(raw); return p.success ? [p.data] : []; });
+    const incoming = page.records.flatMap((raw) => parseRecord(raw) ?? []);
     if (incoming.length) {
       await library.merge(incoming);
-      const local = new Map(library.items().map((i) => [i.id, i]));
+      const local = new Map(library.records().map((i) => [i.id, i]));
       for (const inc of incoming) {
         const cur = local.get(inc.id);
         // ίδια εκδοχή εδώ και στον πάροχο → τίποτα να σταλεί· αλλιώς (κέρδισε η τοπική) μένει προς ανέβασμα
-        if (cur && sameItem(cur, inc)) { memo.pushed[inc.id] = inc.updatedAt; continue; }
+        if (cur && sameRecord(cur, inc)) { memo.pushed[inc.id] = inc.updatedAt; continue; }
         delete memo.pushed[inc.id];
         // η άλλη συσκευή μπορεί να έχει ήδη σβήσει από τον πάροχο αρχεία που η νικήτρια εκδοχή κρατά: ξανανεβαίνουν
         if (cur) for (const id of referencedBlobs([cur])) uploaded.delete(id);
@@ -94,8 +94,8 @@ export async function syncOnce({ provider, library, blobs, memo: store, now = Da
 
   // 2. αρχεία που λείπουν από τη συσκευή
   const have = new Set(await blobs.keys());
-  const mimes = blobMimes(library.items());
-  for (const id of referencedBlobs(library.items())) {
+  const mimes = blobMimes(library.records());
+  for (const id of referencedBlobs(library.records())) {
     if (have.has(id)) continue;
     const b = await provider.getBlob(id);
     if (!b) continue; // δεν έχει ανέβει ακόμη από την άλλη συσκευή: στον επόμενο κύκλο
@@ -107,7 +107,7 @@ export async function syncOnce({ provider, library, blobs, memo: store, now = Da
   await save();
 
   // 3. ανέβασμα
-  const dirty = library.items().filter((i) => memo.pushed[i.id] !== i.updatedAt);
+  const dirty = library.records().filter((i) => memo.pushed[i.id] !== i.updatedAt);
   for (const batch of pushBatches(dirty)) {
     for (const id of referencedBlobs(batch)) {
       if (uploaded.has(id)) continue;
@@ -125,8 +125,8 @@ export async function syncOnce({ provider, library, blobs, memo: store, now = Da
     await save();
   }
 
-  // 4. αρχεία του παρόχου που δεν ανήκουν πια σε κανένα προϊόν
-  const used = referencedBlobs(library.items());
+  // 4. αρχεία του παρόχου που δεν ανήκουν πια σε καμία εγγραφή
+  const used = referencedBlobs(library.records());
   const orphans = [...uploaded].filter((id) => !used.has(id));
   if (orphans.length) {
     await provider.removeBlobs(orphans);

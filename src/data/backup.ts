@@ -2,17 +2,17 @@
  * Αντίγραφο ασφαλείας: ΕΝΑ αρχείο .zip με τα στοιχεία (manifest.json) και όλα τα αρχεία (files/<blobId>).
  * Χρησιμεύει και για μεταφορά σε άλλη συσκευή: η εισαγωγή ΣΥΓΧΩΝΕΥΕΙ (δεν αντικαθιστά), με τον κανόνα του domain/merge.
  *
- * Το αρχείο που εισάγεται είναι άγνωστης προέλευσης: ελέγχονται μέγεθος, μορφή, κάθε προϊόν (zod), και περνούν μόνο
- * τα αρχεία που αναφέρει κάποιο προϊόν του αντιγράφου.
+ * Το αρχείο που εισάγεται είναι άγνωστης προέλευσης: ελέγχονται μέγεθος, μορφή, κάθε εγγραφή (domain/records), και
+ * περνούν μόνο τα αρχεία που αναφέρει κάποια εγγραφή του αντιγράφου.
  *
  * Η εξαγωγή είναι πάντα κρυπτογραφημένη με κωδικό του χρήστη (data/backupCrypto): το .zip μπαίνει ολόκληρο μέσα σε ένα
  * αρχείο .mbackup. Η εισαγωγή δέχεται και τα παλιά, μη κρυπτογραφημένα .zip.
  */
 import type { Zippable } from 'fflate';
 import { z } from 'zod';
-import { itemSchema, type Item } from '@/domain/model';
+import { isItem, parseRecord, type LibraryRecord } from '@/domain/records';
 import { blobMimes, referencedBlobs, type MergeResult } from '@/domain/merge';
-import { allItems, mergeIn } from './library';
+import { allRecords, mergeRecords } from './records';
 import { blobStore } from './blobs';
 import { BackupCryptoError, decryptBackup, encryptBackup, isEncryptedBackup } from './backupCrypto';
 
@@ -40,7 +40,7 @@ export async function exportBackup(password: string): Promise<Blob> {
 
 async function zipLibrary(): Promise<Uint8Array<ArrayBuffer>> {
   const { strToU8, zipSync } = await import('fflate'); // μόνο όταν χρειαστεί: όχι στο αρχείο εκκίνησης
-  const items = allItems();
+  const items = allRecords(); // όλα τα είδη· το όνομα «items» στο manifest μένει για τα παλιά αντίγραφα
   const tree: Zippable = {
     'manifest.json': strToU8(JSON.stringify({ format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt: Date.now(), items })),
   };
@@ -57,7 +57,11 @@ export async function backupNeedsPassword(file: Blob): Promise<boolean> {
   return isEncryptedBackup(new Uint8Array(await file.slice(0, 64).arrayBuffer()));
 }
 
-export interface ImportResult extends MergeResult { skipped: number }
+/** Μόνο τα συνημμένα που ήρθαν μαζί με τα bytes τους· μικρογραφία που λείπει απλώς αφαιρείται. */
+const withBytes = <A extends { blobId: string; thumbId?: string }>(list: A[], entries: Record<string, Uint8Array>): A[] =>
+  list.filter((a) => entries[`files/${a.blobId}`]).map((a) => (a.thumbId && !entries[`files/${a.thumbId}`] ? { ...a, thumbId: undefined } : a));
+
+export interface ImportResult extends MergeResult<LibraryRecord> { skipped: number }
 
 export async function importBackup(file: Blob, password?: string): Promise<ImportResult> {
   if (file.size > MAX_BYTES) throw new BackupError('too-big');
@@ -81,20 +85,20 @@ export async function importBackup(file: Blob, password?: string): Promise<Impor
   const manifest = manifestSchema.safeParse(json);
   if (!manifest.success) throw new BackupError('not-backup');
 
-  // προϊόν που δεν περνά το σχήμα παραλείπεται (τα υπόλοιπα εισάγονται)· συνημμένο χωρίς τα bytes του αφαιρείται
-  const items: Item[] = [];
+  // εγγραφή που δεν περνά το σχήμα παραλείπεται (οι υπόλοιπες εισάγονται)· συνημμένο χωρίς τα bytes του αφαιρείται
+  const records: LibraryRecord[] = [];
   let skipped = 0;
   for (const r of manifest.data.items) {
-    const p = itemSchema.safeParse(r);
-    if (!p.success) { skipped++; continue; }
-    const attachments = p.data.attachments.filter((a) => entries[`files/${a.blobId}`]).map((a) => (a.thumbId && !entries[`files/${a.thumbId}`] ? { ...a, thumbId: undefined } : a));
-    items.push({ ...p.data, attachments });
+    const rec = parseRecord(r);
+    if (!rec) { skipped++; continue; }
+    // ανά είδος, ώστε ο τύπος των συνημμένων να μένει του είδους
+    records.push(isItem(rec) ? { ...rec, attachments: withBytes(rec.attachments, entries) } : rec.attachments ? { ...rec, attachments: withBytes(rec.attachments, entries) } : rec);
   }
-  // πρώτα τα αρχεία, μετά τα στοιχεία: ένα προϊόν δεν δείχνει ποτέ σε αρχείο που δεν έχει γραφτεί
-  const mimes = blobMimes(items);
-  for (const id of referencedBlobs(items)) {
+  // πρώτα τα αρχεία, μετά τα στοιχεία: μια εγγραφή δεν δείχνει ποτέ σε αρχείο που δεν έχει γραφτεί
+  const mimes = blobMimes(records);
+  for (const id of referencedBlobs(records)) {
     const bytes = entries[`files/${id}`];
     if (bytes) await blobStore.put(id, new Blob([bytes.slice().buffer], { type: mimes.get(id) ?? 'application/octet-stream' }));
   }
-  return { ...(await mergeIn(items)), skipped };
+  return { ...(await mergeRecords(records)), skipped };
 }
