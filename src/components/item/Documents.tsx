@@ -2,13 +2,14 @@
  * Αρχεία του προϊόντος: το ψηφιακό εγχειρίδιο και τα παραστατικά αγοράς (σάρωση με την κάμερα ή εισαγωγή αρχείου).
  * Κοινή γραμμή αρχείου (AttachmentRow) και κοινή προσθήκη (addFiles) για όλα τα είδη.
  */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Attachment, AttachmentKind, Item } from '@/domain/model';
 import { hasDigitalManual } from '@/domain/model';
 import { checkReceipt } from '@/domain/receiptHints';
 import { receiptFields, type ReceiptFields } from '@/domain/receiptFields';
 import { today } from '@/domain/dates';
 import { updateItem, useItems } from '@/data/library';
+import { clearHandoff, doneShared, peekHandoff } from '@/data/sharedInbox';
 import { blobStore } from '@/data/blobs';
 import { FileError, prettySize, storeFile } from '@/services/files';
 import { readReceipt } from '@/services/receiptReader';
@@ -28,10 +29,10 @@ const fileErrorText = (e: unknown) =>
     : t('Το αρχείο δεν αποθηκεύτηκε. Ίσως δεν υπάρχει ελεύθερος χώρος.');
 
 /** Αποθηκεύει αρχεία ως συνημμένα του προϊόντος· επιστρέφει όσα μπήκαν. Τα σφάλματα εμφανίζονται ως μήνυμα. */
-export async function addFiles(itemId: string, files: File[], kind: AttachmentKind, origin: Attachment['origin']): Promise<Attachment[]> {
+export async function addFiles(itemId: string, files: File[], kind: AttachmentKind, origin: Attachment['origin'], sourceUrl?: string): Promise<Attachment[]> {
   const added: Attachment[] = [];
   for (const f of files) {
-    try { added.push(await storeFile(f, { kind, origin, name: f.name || (kind === 'receipt' ? t('Παραστατικό') : t('Εγχειρίδιο')) })); }
+    try { added.push(await storeFile(f, { kind, origin, sourceUrl, name: f.name || (kind === 'receipt' ? t('Παραστατικό') : t('Εγχειρίδιο')) })); }
     catch (e) { toast(fileErrorText(e), 'error'); }
   }
   if (added.length) await updateItem(itemId, (c) => ({ ...c, attachments: [...c.attachments, ...added] }));
@@ -167,31 +168,38 @@ export function ReceiptSection({ item, reading, onReading, onSeeFields }: {
 }) {
   const items = useItems();
   const receipts = item.attachments.filter((a) => a.kind === 'receipt');
-  const [busy, setBusy] = useState(false);
+  // παραστατικό που ήρθε από την Κοινοποίηση για αυτό το προϊόν: ίδιος έλεγχος και ίδιες προτάσεις, μόλις ανοίξει η καρτέλα
+  const [incoming] = useState(() => peekHandoff('receipt', item.id));
+  const [busy, setBusy] = useState(incoming !== null);
   // αρχεία που δεν μοιάζουν με παραστατικό: περιμένουν απάντηση του χρήστη πριν αποθηκευτούν
-  const [doubt, setDoubt] = useState<{ files: File[]; origin: Attachment['origin']; found: ReceiptFields | null } | null>(null);
-  const [phase, setPhase] = useState<'check' | 'save'>('save');
+  const [doubt, setDoubt] = useState<{ files: File[]; origin: Attachment['origin']; found: ReceiptFields | null; sharedId?: string } | null>(null);
+  const [phase, setPhase] = useState<'check' | 'save'>(incoming ? 'check' : 'save');
 
-  const store = async (files: File[], origin: Attachment['origin'], found: ReceiptFields | null) => {
+  const store = async (files: File[], origin: Attachment['origin'], found: ReceiptFields | null, sharedId?: string) => {
     setPhase('save');
     const added = await addFiles(item.id, files, 'receipt', origin);
-    if (added.length) onReading(found); // μόνο προτάσεις· ο χρήστης αποφασίζει
+    if (!added.length) return;
+    onReading(found); // μόνο προτάσεις· ο χρήστης αποφασίζει
+    if (sharedId) await doneShared(sharedId);
   };
 
-  // firstPage: η εικόνα της 1ης σελίδας όταν το αρχείο είναι PDF του σαρωτή
-  const add = async (files: File[], origin: Attachment['origin'], firstPage?: Blob | null) => {
+  // firstPage: η εικόνα της 1ης σελίδας όταν το αρχείο είναι PDF του σαρωτή· sharedId: ήρθε από την Κοινοποίηση
+  const add = (files: File[], origin: Attachment['origin'], firstPage?: Blob | null) => {
     setBusy(true);
     setDoubt(null);
+    setPhase('check');
+    return check(files, origin, firstPage);
+  };
+  const check = async (files: File[], origin: Attachment['origin'], firstPage?: Blob | null, sharedId?: string) => {
     try {
-      setPhase('check');
       const r = await readReceipt(files, firstPage);
       const found = r && receiptFields(r, {
         today: today(), name: item.name, brand: item.brand, model: item.model,
         knownStores: items.flatMap((i) => i.purchase.store ?? []),
       });
       // δεν μοιάζει με παραστατικό → ερώτηση πριν από την αποθήκευση· χωρίς κείμενο (π.χ. PDF στο web) δεν ρωτάμε
-      if (r && !checkReceipt(`${r.main}\n${r.digits}`, today()).likely) { setDoubt({ files, origin, found }); return; }
-      await store(files, origin, found);
+      if (r && !checkReceipt(`${r.main}\n${r.digits}`, today()).likely) { setDoubt({ files, origin, found, sharedId }); return; }
+      await store(files, origin, found, sharedId);
     } finally { setBusy(false); }
   };
   const confirmDoubt = async () => {
@@ -199,11 +207,21 @@ export function ReceiptSection({ item, reading, onReading, onSeeFields }: {
     const d = doubt;
     setDoubt(null);
     setBusy(true);
-    try { await store(d.files, d.origin, d.found); } finally { setBusy(false); }
+    try { await store(d.files, d.origin, d.found, d.sharedId); } finally { setBusy(false); }
   };
 
+  const section = useRef<HTMLElement>(null);
+  const started = useRef(false);
+  useEffect(() => {
+    if (!incoming || started.current) return;
+    started.current = true;
+    clearHandoff();
+    section.current?.scrollIntoView({ block: 'center' });
+    void check([incoming.file], 'import', null, incoming.entryId);
+  });
+
   return (
-    <section className="card p-5">
+    <section ref={section} className="card p-5">
       <h2 className="section-title">{t('Παραστατικό αγοράς')}</h2>
       {receipts.length === 0
         ? <p className="mt-2 text-[15px] leading-relaxed text-ink-2">{t('Κράτα την απόδειξη ή το τιμολόγιο: χρειάζεται για την εγγύηση.')}</p>

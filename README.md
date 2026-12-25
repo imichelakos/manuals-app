@@ -1,10 +1,10 @@
-# Εγχειρίδια (όνομα εργασίας)
+# Manualex
 
 Εφαρμογή για iPhone και iPad: φωτογραφίζεις το έντυπο εγχειρίδιο ενός προϊόντος, βρίσκεις και κρατάς το ψηφιακό του, και
 το χαρτί πάει ανακύκλωση. Μαζί με το προϊόν φυλάς εγγύηση, παραστατικό αγοράς, σημειώσεις και τους συνδέσμους των QR.
 
 Ίδιο stack με το GF Smart Choice: Vite + React 19 + TypeScript + Tailwind 4, πακεταρισμένο με Capacitor 8 για iOS.
-Το όνομα «Εγχειρίδια» και το `appId` `gr.yiami.manuals` (`capacitor.config.ts`) είναι προσωρινά.
+Όνομα «Manualex» και `appId` `gr.yiami.manuals` (`capacitor.config.ts`): οριστικά από 25/12/2026.
 
 ## Τι κάνει σήμερα
 
@@ -72,7 +72,8 @@ npx cap sync ios
 npx cap open ios
 ```
 
-Στο Xcode, στόχος **App** → *Signing & Capabilities*: *Automatically manage signing* και η ομάδα ανάπτυξης.
+Στο Xcode, στόχοι **App** και **ShareExtension** → *Signing & Capabilities*: *Automatically manage signing*, η ίδια ομάδα
+ανάπτυξης και App Group `group.gr.yiami.manuals` (κοινός χώρος με την επέκταση κοινοποίησης).
 
 - **Simulator:** διάλεξε έναν iPhone και έναν iPad simulator από τη λίστα συσκευών και ▶. Η εφαρμογή υποστηρίζει και τα
   δύο· έλεγξε και τις δύο διατάξεις (μία στήλη στο iPhone, δύο στο iPad οριζόντια). Στον simulator το Face ID

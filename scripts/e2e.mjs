@@ -471,6 +471,7 @@ async function iosFlow(files) {
         { name: 'Filesystem', methods: ['writeFile', 'rmdir'].map((name) => ({ name, rtype: 'promise' })) },
         { name: 'FilePreview', methods: [{ name: 'preview', rtype: 'promise' }] },
         { name: 'ManualBrowser', methods: [{ name: 'open', rtype: 'promise' }] },
+        { name: 'SharedInbox', methods: ['list', 'remove', 'clear'].map((name) => ({ name, rtype: 'promise' })) },
         { name: 'PdfDownload', methods: [...['download', 'cancel', 'discard'].map((name) => ({ name, rtype: 'promise' })), { name: 'addListener' }, { name: 'removeListener' }] },
         // Face ID: μόνο στο σενάριο του κλειδώματος (αλλιώς η εφαρμογή θα ξεκινούσε κλειδωμένη σε όλα τα σενάρια iOS)
         ...(localStorage.getItem('mock-bio') ? [{ name: 'Biometric', methods: ['info', 'authenticate'].map((name) => ({ name, rtype: 'promise' })) }] : []),
@@ -518,6 +519,13 @@ async function iosFlow(files) {
         if (plugin === 'ManualBrowser' && method === 'open') { (window.__browserOpened ??= []).push(o); return { url: window.__mockSaved ?? null }; }
         if (plugin === 'PdfDownload' && method === 'cancel') { window.__cancelDownload?.(); return {}; }
         if (plugin === 'PdfDownload' && method === 'discard') { (window.__discarded ??= []).push(o.path); return {}; }
+        // κοινός χώρος με την επέκταση κοινοποίησης: στο localStorage, για να μένει και μετά από επανεκκίνηση
+        if (plugin === 'SharedInbox') {
+          const all = JSON.parse(localStorage.getItem('mock-shared') ?? '[]');
+          if (method === 'list') return { entries: all };
+          localStorage.setItem('mock-shared', JSON.stringify(method === 'clear' ? [] : all.filter((e) => e.id !== o.id)));
+          return {};
+        }
         if (plugin === 'Biometric' && method === 'info') return { available: true, type: 'faceID' };
         if (plugin === 'Biometric' && method === 'authenticate') { window.__faceId = (window.__faceId ?? 0) + 1; return { ok: true }; }
         if (plugin === 'FilePreview' && method === 'preview') { (window.__previews ??= []).push(o); return { edited: window.__mockEdited ?? null }; }
@@ -706,6 +714,87 @@ async function iosFlow(files) {
   await lp.getByRole('button', { name: 'Αλλαγή φωτογραφίας' }).click();             // κουμπί κάμερας στη γωνία → αλλαγή
   await lp.getByRole('dialog').getByText('Από τις φωτογραφίες').waitFor();
   await lp.getByRole('button', { name: 'Κλείσιμο' }).click();
+
+  step('iOS: κοινοποίηση από άλλη εφαρμογή — «Νέο έγγραφο»: αργότερα, σε προϊόν, από ιστοσελίδα, παραστατικό, νέο προϊόν');
+  const PAGE_URL = 'https://support.example.com/wau28';
+  await lp.route('https://mock.local/**', (r) => {
+    const f = r.request().url();
+    if (f.endsWith('.html')) return r.fulfill({ status: 200, contentType: 'text/html', body: '<a href="/guide.pdf">Οδηγός εγκατάστασης</a><a href="/energy.pdf">Ενεργειακή ετικέτα</a>' });
+    if (f.endsWith('.jpg')) return r.fulfill({ status: 200, contentType: 'image/jpeg', body: readFileSync(files.receipt) });
+    return r.fulfill({ status: 200, contentType: 'application/pdf', body: PDF_BYTES });
+  });
+  /** η επέκταση έγραψε στον κοινό χώρο και η εφαρμογή επιστρέφει στο προσκήνιο */
+  const share = (...entries) => lp.evaluate((list) => {
+    localStorage.setItem('mock-shared', JSON.stringify(list));
+    document.dispatchEvent(new Event('appforeground'));
+  }, entries);
+  const waiting = () => lp.evaluate(() => JSON.parse(localStorage.getItem('mock-shared')).length);
+  const sharedFile = (id, name, mime, file) => ({ id, kind: 'file', name, mime, size: 1000, url: null, addedAt: Date.now(), path: `https://mock.local/${file}` });
+  const sheet = lp.getByRole('dialog', { name: /^Νέο έγγραφο/ });
+  await lp.goto(BASE);
+  await share(sharedFile('S1', 'WAU28-guide.pdf', 'application/pdf', 'a.pdf'), { id: 'bad', kind: 'file' });   // η άκυρη εγγραφή αγνοείται
+  await sheet.getByText('WAU28-guide.pdf').waitFor();
+  assert.equal(await sheet.getByRole('button', { name: 'Εγχειρίδιο', pressed: true }).count(), 1);
+  assert.equal(await sheet.getByRole('radio', { checked: true }).count(), 0);                    // χωρίς προηγούμενη αναζήτηση δεν επιλέγεται τίποτα μόνο του
+  await lp.waitForTimeout(400);                                                                 // μόνο για το στιγμιότυπο: τέλος της κίνησης του φύλλου
+  await shot('30-shared-sheet', lp);
+  await sheet.getByRole('button', { name: 'Αργότερα' }).click();
+  const banner = lp.getByRole('button', { name: /1 έγγραφο περιμένει/ });
+  await banner.waitFor();
+  assert.equal(await sheet.count(), 0);
+  assert.equal(await waiting(), 2);                                                              // τίποτα δεν χάθηκε
+  await shot('31-shared-banner', lp);
+  await lp.evaluate(() => document.dispatchEvent(new Event('appforeground')));                  // ίδια έγγραφα: δεν ξαναρωτά
+  await lp.waitForTimeout(200);
+  assert.equal(await sheet.count(), 0);
+  await banner.click();
+  await sheet.getByRole('radio', { name: /Bosch/ }).first().click();
+  await sheet.getByRole('button', { name: /^Αποθήκευση στο «/ }).click();
+  await lp.locator('section:has-text("Ψηφιακό εγχειρίδιο")').getByText('WAU28-guide.pdf').waitFor();
+  assert.equal(await waiting(), 1);                                                              // έφυγε από τον κοινό χώρο (μένει η άκυρη)
+
+  // ιστοσελίδα → τα PDF της → «Άλλο έγγραφο»· το προϊόν της τελευταίας αναζήτησης είναι πρώτο και επιλεγμένο
+  const boschId = await lp.evaluate(() => location.hash.match(/item\/([^/?]+)/)[1]);
+  await lp.evaluate((id) => localStorage.setItem('manuals-last-search-v1', id), boschId);
+  await lp.evaluate((page) => { window.__mockDownloads = {
+    [page]: { path: 'https://mock.local/page.html', mime: 'text/html' }, 'https://support.example.com/guide.pdf': { path: 'https://mock.local/guide.pdf', mime: 'application/pdf' } }; }, PAGE_URL);
+  await share({ id: 'S2', kind: 'link', name: 'Υποστήριξη WAU28', url: PAGE_URL, addedAt: Date.now() });
+  await sheet.getByText('Οδηγός εγκατάστασης').waitFor();
+  assert.ok(await sheet.getByRole('button', { name: /Αποθήκευση στο|Διάλεξε προϊόν/ }).isDisabled());   // όχι αποθήκευση πριν υπάρξει αρχείο
+  assert.equal(await sheet.getByRole('radio').first().getAttribute('aria-checked'), 'true');
+  await sheet.getByText('τελευταία αναζήτηση').waitFor();
+  await lp.waitForTimeout(400);                                                                 // μόνο για το στιγμιότυπο
+  await shot('32-shared-page', lp);
+  await sheet.getByRole('button', { name: /Οδηγός εγκατάστασης/ }).click();
+  await sheet.getByText('guide.pdf', { exact: true }).waitFor();
+  await sheet.getByRole('button', { name: 'Άλλο έγγραφο' }).click();
+  await sheet.getByRole('button', { name: /^Αποθήκευση στο «/ }).click();
+  await lp.locator('section:has-text("Άλλα έγγραφα")').getByText('guide', { exact: true }).waitFor();
+  assert.equal(await waiting(), 0);
+
+  // φωτογραφία απόδειξης → «Παραστατικό» από μόνη της → έλεγχος και προτάσεις στην καρτέλα
+  await share(sharedFile('S3', 'IMG_1.jpg', 'image/jpeg', 'r.jpg'));
+  await sheet.getByRole('button', { name: 'Παραστατικό', pressed: true }).waitFor();
+  await sheet.getByRole('radio', { name: 'Νέο προϊόν' }).click();
+  await sheet.getByRole('button', { name: 'Συνέχεια σε νέο προϊόν' }).click();
+  await lp.locator('section:has-text("Παραστατικό αγοράς")').getByText('IMG_1.jpg').waitFor({ timeout: 120_000 });
+  await lp.getByRole('group', { name: 'Από το παραστατικό: Ημερομηνία αγοράς' }).waitFor();
+  assert.equal(await waiting(), 0);
+
+  // νέο προϊόν από PDF → σάρωση με προσυμπλήρωση· το έγγραφο φεύγει από την αναμονή μόνο με την αποθήκευση
+  await lp.evaluate((b64) => { window.__mockCover = b64; }, readFileSync(files.cover).toString('base64'));   // χάθηκε με την επαναφόρτωση
+  await share(sharedFile('S4', 'serie6.pdf', 'application/pdf', 'b.pdf'));
+  await sheet.getByRole('radio', { name: 'Νέο προϊόν από αυτό το PDF' }).click();
+  await sheet.getByRole('button', { name: 'Συνέχεια σε νέο προϊόν' }).click();
+  await lp.getByRole('heading', { name: 'Τι βρήκαμε' }).waitFor({ timeout: 120_000 });
+  assert.equal(await lp.locator('#sc-model').inputValue(), 'WAU28PH9BY');
+  assert.equal(await sheet.count(), 0);
+  assert.equal(await waiting(), 1);
+  await lp.locator('#sc-name').fill('Από κοινοποίηση');
+  await lp.getByRole('button', { name: 'Αποθήκευση προϊόντος' }).click();
+  await lp.getByText('serie6.pdf').waitFor();
+  await lp.waitForFunction(() => JSON.parse(localStorage.getItem('mock-shared')).length === 0);
+  assert.equal(await sheet.count(), 0);
 
   step('iOS: κλείδωμα — Face ID μόνο σε πραγματική έξοδο («appbackground»), όχι όταν ανοίγει η προβολή αρχείου');
   await lp.evaluate(() => localStorage.setItem('mock-bio', '1'));

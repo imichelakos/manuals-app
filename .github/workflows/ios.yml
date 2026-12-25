@@ -5,9 +5,9 @@ name: ios
 on:
   push:
     branches: [main]
-    paths: ["ios/**", "package.json", "package-lock.json", "capacitor.config.ts", ".github/workflows/ios.yml"]
+    paths: ["ios/**", "scripts/check-share-rule.swift", "package.json", "package-lock.json", "capacitor.config.ts", ".github/workflows/ios.yml"]
   pull_request:
-    paths: ["ios/**", "package.json", "package-lock.json", "capacitor.config.ts", ".github/workflows/ios.yml"]
+    paths: ["ios/**", "scripts/check-share-rule.swift", "package.json", "package-lock.json", "capacitor.config.ts", ".github/workflows/ios.yml"]
   schedule:
     - cron: "0 5 * * 1"
 permissions:
@@ -35,6 +35,8 @@ jobs:
           npx cap sync ios
       - name: Xcode version
         run: xcodebuild -version
+      - name: Share extension activation rule
+        run: swift scripts/check-share-rule.swift
       - name: Compile for the iOS simulator (no signing)
         run: >
           xcodebuild build -quiet
@@ -42,3 +44,8 @@ jobs:
           -destination 'generic/platform=iOS Simulator'
           -derivedDataPath build/dd
           CODE_SIGNING_ALLOWED=NO
+      # η Apple ζητά δήλωση απορρήτου μέσα σε κάθε εκτελέσιμο· ένα αρχείο εκτός «Resources» δεν βγάζει σφάλμα μεταγλώττισης
+      - name: Privacy manifests are inside the app and the extension
+        run: |
+          app=build/dd/Build/Products/Debug-iphonesimulator/App.app
+          plutil -lint "$app/PrivacyInfo.xcprivacy" "$app/PlugIns/ShareExtension.appex/PrivacyInfo.xcprivacy"
