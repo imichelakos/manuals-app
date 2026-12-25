@@ -6,6 +6,7 @@
  *  - U.S. EPA, «Electronics Donation and Recycling»: δεδομένα, μπαταρίες, προγράμματα επιστροφής.
  */
 import type { GroupId } from './groups';
+import { COOLING, LAMPS } from './lexicon';
 
 export type TipId = 'reuse' | 'symbol' | 'cooling' | 'lamps' | 'data' | 'batteries' | 'lithium' | 'takeBack' | 'unpowered';
 export type SourceId = 'annex7' | 'annex9' | 'epa';
@@ -21,8 +22,6 @@ export function sourceUrl(id: SourceId, lang: string): string {
 
 const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
 const has = (name: string, words: string[]) => words.some((w) => norm(name).includes(w));
-const COOLING = ['ψυγει', 'καταψυκτ', 'κλιματιστικ', 'αφυγραντ', 'αντλια θερμοτητας', 'fridge', 'freezer', 'refrigerator', 'air condition', 'dehumidifier', 'heat pump'];
-const LAMPS = ['λαμπ', 'φωτιστικ', 'lamp', 'bulb'];
 
 export function recyclingTips(p: { name: string; group: GroupId | null }): Tip[] {
   if (p.group === 'unpowered') return [{ id: 'reuse' }, { id: 'unpowered' }];

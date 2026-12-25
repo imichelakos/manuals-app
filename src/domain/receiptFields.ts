@@ -7,6 +7,7 @@
  */
 import type { IsoDate } from './dates';
 import { extractDates } from './receiptHints';
+import { receiptWords } from './lexicon';
 import { latin, norm, within1, words } from './text';
 
 export interface ReceiptFields { dates: IsoDate[]; stores: string[]; prices: number[]; serials: string[]; lines: string[] }
@@ -36,11 +37,13 @@ const tokens = (line: string) => greekish(line.replace(/(?<=\p{L})\.(?=\p{L}|\s|
 const starts = (prefixes: string[]) => { const p = prefixes.map(greekish); return (line: string) => tokens(line).some((w) => p.some((x) => w.startsWith(x))); };
 const has = (list: string[]) => { const p = new Set(list.map(greekish)); return (line: string) => tokens(line).some((w) => p.has(w)); };
 
-const totalWord = starts(['ΣΥΝΟΛ', 'ΠΛΗΡΩΤΕ', 'TOTAL', 'SUMME', 'GESAMT', 'IMPORTE', 'MONTANT']);
+const totalWord = starts(receiptWords('total'));
 const TOTAL_OCR = /^[ΣΖ2]ΥΝ[ΟΘ0][ΛΑD]/; // «ΣΥΝΟΛΟ» όπως το χαλάει το OCR: 2YNOAD, ZYNOΛO
-const partial = starts(['ΜΕΡΙΚ', 'SUBTOTAL', 'ΚΑΘΑΡ', 'ΦΠΑ', 'VAT', 'MWST', 'IVA', 'TVA']);
+const partialPrefix = starts([...receiptWords('partial'), ...receiptWords('tax')]);
+const partialWord = has(receiptWords('partialWord'));
+const partial = (line: string) => partialPrefix(line) || partialWord(line);
 const isTotal = (line: string) => (totalWord(line) || TOTAL_OCR.test(greekish(line))) && !partial(line);
-const isTax = has(['ΦΠΑ', 'VAT', 'MWST', 'IVA', 'TVA']);
+const isTax = has(receiptWords('tax'));
 
 /** Γραμμή που αναφέρει το ίδιο το προϊόν: ο κωδικός μοντέλου (με ένα λάθος OCR) ή η μάρκα / λέξη του ονόματος. */
 function mentions(line: string, c: ReceiptContext): boolean {
@@ -68,11 +71,13 @@ function prices(texts: string[], c: ReceiptContext): number[] {
 }
 
 // νομική μορφή στο τέλος της γραμμής: το πιο βέβαιο σημάδι επωνυμίας
-const COMPANY = new Set(['ΑΕ', 'ΑΕΒΕ', 'ΕΠΕ', 'ΙΚΕ', 'ΜΙΚΕ', 'ΟΕ', 'ΕΕ', 'SA', 'GMBH', 'LTD', 'SRL', 'SPA'].map(greekish));
+const COMPANY = new Set(receiptWords('company').map(greekish));
 const isCompany = (line: string) => COMPANY.has(tokens(line).at(-1) ?? '');
 // γραμμές της κεφαλίδας που δεν είναι όνομα καταστήματος (τύπος παραστατικού, διεύθυνση, φορολογικά)
-const notStorePrefix = starts(['ΑΠΟΔΕΙΞ', 'ΤΙΜΟΛΟΓ', 'ΠΑΡΑΣΤΑΤ', 'ΛΕΩΦ', 'ΗΜΕΡΟΜ', 'ΝΟΜΙΜ', 'ΕΥΧΑΡ', 'RECEIPT', 'INVOICE', 'RECHNUNG', 'FACTU', 'FATTURA', 'WWW']);
-const notStoreWord = has(['ΑΦΜ', 'ΔΟΥ', 'ΤΗΛ', 'ΟΔΟΣ', 'ΤΚ', 'ΔΕΛΤΙΟ']);
+const notStorePrefix = starts(receiptWords('notStore'));
+const notStoreWord = has(receiptWords('notStoreWord'));
+const street = has(receiptWords('street'));
+const isAddress = (line: string) => /\d/.test(line) && street(line);
 
 function stores(main: string, c: ReceiptContext): string[] {
   // η κεφαλίδα τελειώνει στο πρώτο ποσό: από εκεί και κάτω είναι είδη, σύνολα και όροι
@@ -84,13 +89,13 @@ function stores(main: string, c: ReceiptContext): string[] {
   const isKnown = (s: string) => { const w = words(norm(s)).map(latin).filter((x) => x.length >= 3); return w.length > 0 && w.every((x) => [...headWords].some((h) => h === x || (x.length >= 5 && within1(h, x)))); };
   const mine = [...new Set(c.knownStores)].filter(isKnown);
   const named = head.filter((l) => letters(l) >= 5 && letters(l) / l.replace(/\s/g, '').length >= 0.7
-    && !notStorePrefix(l) && !notStoreWord(l) && !isTotal(l) && !amountsOf(l).length);
+    && !notStorePrefix(l) && !notStoreWord(l) && !isAddress(l) && !isTotal(l) && !amountsOf(l).length);
   // επωνυμία με νομική μορφή, αν υπάρχει· αλλιώς οι πρώτες γραμμές που δεν μιλούν για το ίδιο το προϊόν
   const companies = named.filter(isCompany);
   return [...new Set([...mine, ...(companies.length ? companies : named.filter((l) => !mentions(l, c)))])].slice(0, 2);
 }
 
-const SERIAL = /(?:S\s?\/\s?N|SERIAL(?:\s?(?:NO|NR|NUMBER))?|IMEI|ΣΕΙΡΙΑΚ\S*(?:\s+ΑΡΙΘ\S*)?)[\s.:#]*([A-Z0-9][A-Z0-9/-]{5,29})(?![A-Z0-9])/gi;
+const SERIAL = new RegExp(`(?:${receiptWords('serial').join('|')})[\\s.:#]*([A-Z0-9][A-Z0-9/-]{5,29})(?![A-Z0-9])`, 'gi');
 const serials = (texts: string[]) =>
   [...new Set(texts.flatMap((x) => [...x.normalize('NFD').replace(/\p{M}/gu, '').matchAll(SERIAL)].map((m) => m[1]!.toUpperCase())))]
     .filter((s) => (s.match(/\d/g)?.length ?? 0) >= 3).slice(0, 2);

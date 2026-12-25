@@ -4,6 +4,7 @@
  */
 import { BRANDS } from './brands';
 import { CATEGORIES, type CategoryId } from './categories';
+import { categoryWords } from './lexicon';
 import { norm } from './text';
 
 export interface Identification {
@@ -72,14 +73,16 @@ function findModels(text: string): string[] {
   return [...scores.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([t]) => t);
 }
 
+/** οι λέξεις κάθε κατηγορίας, κανονικοποιημένες (τελικό σίγμα, τόνοι) και έτοιμες για αναζήτηση */
+const CATEGORY_WORDS = CATEGORIES.map(({ id }) => ({ id, words: categoryWords(id).map(norm).map((w) => ({ w, pattern: wholeWord(w) })) }));
+
 export function findCategory(text: string): { category: CategoryId; productWord: string } {
   const n = norm(text);
   let best: { category: CategoryId; hits: number; word: string; at: number } | null = null;
-  for (const c of CATEGORIES) {
+  for (const c of CATEGORY_WORDS) {
     let hits = 0, first = -1, word = '';
-    for (const raw of c.words) {
-      const w = norm(raw); // οι λέξεις-κλειδιά γράφονται ελεύθερα· κανονικοποιούνται εδώ (τελικό σίγμα, τόνοι)
-      const at = n.search(wholeWord(w));
+    for (const { w, pattern } of c.words) {
+      const at = n.search(pattern);
       if (at < 0) continue;
       hits++;
       if (first < 0 || at < first) { first = at; word = w; }
