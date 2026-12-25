@@ -11,7 +11,7 @@ import { ReminderSettings } from '@/components/ReminderSettings';
 import { cancelAllScheduled } from '@/services/notifications';
 import { ENGINES, SEARCH_ENGINES, type SearchEngine } from '@/domain/manualSearch';
 import { prettySize } from '@/services/files';
-import { LANGS, LANG_INFO, getLang, setLang, t, tn, type Lang } from '@/i18n';
+import { HIDDEN, LANG_INFO, RELEASED, getLang, previewLang, setLang, setPreviewLang, t, tn, type Lang } from '@/i18n';
 import { SyncSettings } from '@/components/SyncSettings';
 import { BackupSettings } from '@/components/BackupSettings';
 import { usePrefersDark } from '@/hooks/usePrefersDark';
@@ -78,7 +78,7 @@ export default function SettingsPage() {
             <Segmented<Theme> label={t('Εμφάνιση')} value={s.theme} onChange={(theme) => setSettings({ theme })} options={[['light', t('Φωτεινή')], ['dark', t('Σκοτεινή')], ['auto', t('Αυτόματη')]]} />
           </Row>
           <Row title={t('Γλώσσα')}>
-            <Choice<Lang> label={t('Γλώσσα')} value={getLang()} onChange={setLang} options={LANGS.map((l) => [l, LANG_INFO[l].name])} />
+            <Choice<Lang> label={t('Γλώσσα')} value={getLang()} onChange={setLang} options={[...new Set([...RELEASED, getLang()])].map((l) => [l, LANG_INFO[l].name])} />
           </Row>
           <Row title={t('Μάρκα από το διαδίκτυο')} hint={t('Στη σάρωση, λέξεις του εξωφύλλου (όχι η φωτογραφία) αναζητούνται στο Wikidata για να βρεθεί η μάρκα.')}>
             <Switch label={t('Μάρκα από το διαδίκτυο')} on={s.webBrand} onChange={(webBrand) => setSettings({ webBrand })} />
@@ -133,6 +133,12 @@ export default function SettingsPage() {
           {/* μόνο για δοκιμές: ο χρήστης δεν διαλέγει μηχανή (απόφαση 23/11/2026)· η εύρεση θα γίνεται αυτόματα */}
           <details className="py-3">
             <summary className="cursor-pointer text-[13px] font-semibold text-ink-3">{t('Για δοκιμές')}</summary>
+            {HIDDEN.length > 0 && (
+              <Row title={t('Γλώσσα υπό έλεγχο')} hint={t('Δεν τη βλέπουν οι χρήστες μέχρι να ελεγχθεί η μετάφραση.')}>
+                <Choice<Lang | ''> label={t('Γλώσσα υπό έλεγχο')} value={previewLang() ?? ''} onChange={(l) => setPreviewLang(l || null)}
+                  options={[['', t('Καμία')], ...HIDDEN.map((l): [Lang, string] => [l, LANG_INFO[l].name])]} />
+              </Row>
+            )}
             <Row title={t('Μηχανή αναζήτησης')}>
               <Choice<SearchEngine> label={t('Μηχανή αναζήτησης')} value={s.engine} onChange={(engine) => setSettings({ engine })} options={SEARCH_ENGINES.map((e) => [e, ENGINES[e].name])} />
             </Row>

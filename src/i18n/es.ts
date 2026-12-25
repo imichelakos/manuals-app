@@ -400,6 +400,9 @@ const ES: Record<string, string> = {
   'CO₂ για εκτύπωση': 'CO₂ para imprimir',
   'Αυτόματη': 'Auto',
   'Για δοκιμές': 'Para pruebas',
+  'Γλώσσα υπό έλεγχο': 'Idioma en revisión',
+  'Δεν τη βλέπουν οι χρήστες μέχρι να ελεγχθεί η μετάφραση.': 'Los usuarios no lo ven hasta que se revise la traducción.',
+  'Καμία': 'Ninguno',
   'Σελίδες του PDF ή φωτογραφίες. Χαρτί A5 80 g/m², διπλής όψης: ≈ 2,5 g ανά φύλλο.': 'Páginas del PDF o fotos. Papel A5 de 80 g/m², a doble cara: ≈ 2,5 g por hoja.',
   '≈ 1,07 kg CO₂e ανά kg χαρτιού γραφείου από παρθένα ύλη (0,97 t ανά short ton): όσο θα χρειαζόταν η εκτύπωση των ψηφιακών σελίδων.':
     '≈ 1,07 kg CO₂e por kg de papel de oficina virgen (0,97 t por short ton): lo que haría falta para imprimir las páginas digitales.',

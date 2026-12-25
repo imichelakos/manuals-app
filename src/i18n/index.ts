@@ -5,11 +5,13 @@
  * `loadLanguage()` πριν από την πρώτη οθόνη. Αν λείπει μετάφραση εμφανίζεται το ελληνικό (ποτέ κενό)· το CI ελέγχει ότι
  * δεν λείπει καμία (`npm run test:i18n`). Η αλλαγή γλώσσας ξαναφορτώνει την εφαρμογή.
  */
-import { LANG_INFO, isLang, pickLang, type Lang } from './languages';
+import { LANG_INFO, RELEASED, startLang, type Lang } from './languages';
 
-export { LANGS, LANG_INFO, type Lang } from './languages';
+export { HIDDEN, LANG_INFO, RELEASED, type Lang } from './languages';
 type Dict = Record<string, string>;
 const KEY = 'manuals-lang-v1';
+/** κρυφή γλώσσα ανοιχτή για έλεγχο: χωριστά από την επιλογή του χρήστη, ώστε να κλείνει χωρίς να τη χαλά */
+const PREVIEW_KEY = 'manuals-lang-preview-v1';
 
 /** Τα λεξικά ως ξεχωριστά κομμάτια του build: φορτώνεται μόνο εκείνο της επιλεγμένης γλώσσας. */
 const LOADERS: Record<Exclude<Lang, 'el'>, () => Promise<{ default: Dict }>> = {
@@ -21,12 +23,10 @@ const LOADERS: Record<Exclude<Lang, 'el'>, () => Promise<{ default: Dict }>> = {
 };
 
 function detect(): Lang {
-  try {
-    const saved = localStorage.getItem(KEY);
-    if (isLang(saved)) return saved;
-  } catch { /* χωρίς αποθήκευση */ }
-  const nav = typeof navigator !== 'undefined' ? [...(navigator.languages ?? []), navigator.language].filter(Boolean) : [];
-  return pickLang(nav);
+  let saved: string | null = null, preview: string | null = null;
+  try { saved = localStorage.getItem(KEY); preview = localStorage.getItem(PREVIEW_KEY); } catch { /* χωρίς αποθήκευση */ }
+  const device = typeof navigator !== 'undefined' ? [...(navigator.languages ?? []), navigator.language].filter(Boolean) : [];
+  return startLang({ preview, saved, device });
 }
 
 const lang: Lang = detect();
@@ -41,8 +41,16 @@ export async function loadLanguage(): Promise<void> {
 }
 
 export function setLang(l: Lang): void {
-  try { localStorage.setItem(KEY, l); } catch { /* χωρίς αποθήκευση */ }
+  try { localStorage.setItem(KEY, l); localStorage.removeItem(PREVIEW_KEY); } catch { /* χωρίς αποθήκευση */ }
   if (l !== lang) location.reload();
+}
+
+/** Η κρυφή γλώσσα που είναι ανοιχτή για έλεγχο, αν υπάρχει. */
+export const previewLang = (): Lang | null => (RELEASED.includes(lang) ? null : lang);
+/** Ανοίγει μια κρυφή γλώσσα για έλεγχο· null: επιστροφή στη γλώσσα του χρήστη. */
+export function setPreviewLang(l: Lang | null): void {
+  try { if (l) localStorage.setItem(PREVIEW_KEY, l); else localStorage.removeItem(PREVIEW_KEY); } catch { /* χωρίς αποθήκευση */ }
+  if (l !== previewLang()) location.reload();
 }
 
 const fill = (s: string, vars?: Record<string, string | number>) =>

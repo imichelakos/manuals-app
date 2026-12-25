@@ -400,6 +400,9 @@ const EN: Record<string, string> = {
   'CO₂ για εκτύπωση': 'CO₂ to print',
   'Αυτόματη': 'Automatic',
   'Για δοκιμές': 'For testing',
+  'Γλώσσα υπό έλεγχο': 'Language under review',
+  'Δεν τη βλέπουν οι χρήστες μέχρι να ελεγχθεί η μετάφραση.': 'Users can’t see it until the translation is checked.',
+  'Καμία': 'None',
   'Σελίδες του PDF ή φωτογραφίες. Χαρτί A5 80 g/m², διπλής όψης: ≈ 2,5 g ανά φύλλο.': 'Pages of the PDF, or photos. A5 80 g/m² paper, double-sided: ≈ 2.5 g per sheet.',
   '≈ 1,07 kg CO₂e ανά kg χαρτιού γραφείου από παρθένα ύλη (0,97 t ανά short ton): όσο θα χρειαζόταν η εκτύπωση των ψηφιακών σελίδων.':
     '≈ 1.07 kg CO₂e per kg of virgin office paper (0.97 t per short ton): what printing the digital pages would take.',
