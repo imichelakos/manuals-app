@@ -150,6 +150,15 @@ test('findManual: εταιρικός ιστότοπος → ιστότοπος �
   assert.ok(!asked.some((u) => u.includes('wm1235x')), 'όχι άλλο μοντέλο');
 });
 
+test('SiteQueue: για τον ίδιο ιστότοπο μένει η σελίδα της χώρας του χρήστη', () => {
+  const q = new SiteQueue('Acme', EL);
+  q.add('https://www.acme-home.com/ae', 'linked');
+  q.add('https://www.acme-home.com/de/', 'linked');
+  q.add('https://www.acme-home.com/cz', 'linked');
+  assert.equal(q.next()?.url, 'https://www.acme-home.com/de/');
+  assert.equal(q.next(), null);
+});
+
 test('findManual: ο ιστότοπος των συσκευών σε κουμπί της σελίδας «At home» (bosch.com → bosch-home)', async () => {
   const { fetcher } = web({
     ...WIKI,
@@ -166,9 +175,9 @@ test('findManual: ο ιστότοπος των συσκευών σε κουμπ�
 
 test('findManual: άλλη εταιρεία κατασκευάζει τις συσκευές της μάρκας (Siemens → BSH)', async () => {
   const { fetcher } = web({
-    'https://www.wikidata.org/w/api.php?format=json&origin=*&action=query*': JSON.stringify({ query: { search: [{ title: 'Q9' }] } }),
+    'https://www.wikidata.org/w/api.php?format=json&origin=*&action=query*': JSON.stringify({ query: { search: [{ title: 'Q9', snippet: 'German manufacturer of <span class="searchmatch">home</span> appliances' }, { title: 'Q8', snippet: 'home appliance repair website' }] } }),
     'https://www.wikidata.org/w/api.php?format=json&origin=*&action=wbgetentities*': JSON.stringify({ entities: { Q9: { claims: { P856: [{ mainsnak: { datavalue: { value: 'https://www.maker-group.com/' } } }] } } } }),
-    'https://www.maker-group.com/': '<a href="/career/">Career</a><a href="/products-brands/appliance-brands/#section_Acme">Acme</a>',
+    'https://www.maker-group.com/': '<i data-u="https://press.acme-home.maker-group.com/"></i><a href="/career/">Career</a><a href="/products-brands/appliance-brands/#section_Acme">Acme</a>',
     'https://www.maker-group.com/products-brands/appliance-brands/': '<button data-url="https://www.acme-home.maker-group.com/">Acme</button><button data-url="https://www.other.com/">Other</button>',
     'https://www.acme-home.maker-group.com/sitemap.xml': '<urlset><url><loc>https://www.acme-home.maker-group.com/gr/p/wm1234x</loc></url></urlset>',
     'https://www.acme-home.maker-group.com/gr/p/wm1234x': '<a href="/m.pdf">User manual</a>',
