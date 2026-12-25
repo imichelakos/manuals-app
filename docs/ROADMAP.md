@@ -16,6 +16,8 @@
 
 ## Αποφάσεις
 
+- **25/12/2026** — Ελάχιστη έκδοση **iOS 16.4** (ήταν 15.0). Η εφαρμογή τη χρειαζόταν ήδη: Tailwind 4
+  ([Compatibility](https://tailwindcss.com/docs/compatibility)) και εκφράσεις «lookbehind» (MDN browser-compat-data: Safari 16.4).
 - **25/12/2026** — Όνομα: **Manualex**, με υπότιτλο ανά γλώσσα. `appId`: οριστικά `gr.yiami.manuals`, άρα χωρίς μεταφορά δεδομένων.
   Προκαταρκτικός έλεγχος: κανένα ίδιο όνομα στο App Store (GR, US, DE, ES) ούτε σήμα MANUALEX στο WIPO· manualex.app ελεύθερο.
   Εκκρεμούν: έλεγχος από ειδικό στα σήματα και καταχώριση του ονόματος στο App Store Connect.
