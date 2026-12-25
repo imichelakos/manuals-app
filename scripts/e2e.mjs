@@ -34,7 +34,19 @@ const watch = (page) => {
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('response', (r) => { if (r.status() >= 400) errors.push(`HTTP ${r.status()} ${r.url()}`); });
 };
-const step = (name) => console.log(`• ${name}`);
+const stepOf = (flow) => (name) => console.log(`• [${flow}] ${name}`);
+const shot = (name, p) => p.screenshot({ path: path.join(OUT, `${name}.png`) });
+/**
+ * Περιμένει μέχρι ο locator να έχει n στοιχεία (έως 5 s), αντί για σταθερή αναμονή: η αναζήτηση της βιβλιοθήκης
+ * (useDeferredValue) και τα φίλτρα ενημερώνουν τη λίστα με καθυστέρηση που εξαρτάται από το φόρτο του μηχανήματος —
+ * με 150 ms το CI αποτύγχανε τυχαία («αναζήτηση «φιλτρο»», 7 και 14/12/2026).
+ */
+async function expectCount(loc, n, msg) {
+  const until = Date.now() + 5000;
+  let c = await loc.count();
+  while (c !== n && Date.now() < until) { await new Promise((r) => setTimeout(r, 50)); c = await loc.count(); }
+  assert.equal(c, n, msg);
+}
 
 /** Δοκιμαστικές εικόνες, ζωγραφισμένες σε canvas: εξώφυλλο εγχειριδίου με δύο QR, και απόδειξη με ημερομηνία. */
 async function makeImages(page) {
@@ -68,26 +80,17 @@ async function makeImages(page) {
   return { cover: path.join(OUT, 'test-cover.png'), receipt: path.join(OUT, 'test-receipt.png') };
 }
 
-try {
-  // ---------- κινητό ----------
-  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, locale: 'el-GR', acceptDownloads: true });
-  await phone.route(PDF_URL, (r) => r.fulfill({ status: 200, contentType: 'application/pdf', headers: { 'access-control-allow-origin': '*' }, body: PDF_BYTES }));
-  const page = await phone.newPage();
-  watch(page);
-  await page.goto(BASE);
-  const shot = (name, p = page) => p.screenshot({ path: path.join(OUT, `${name}.png`) });
+// Δύο ανεξάρτητες ροές (χωριστά browser contexts, δικά τους δεδομένα), που τρέχουν ταυτόχρονα στο ίδιο build.
 
-  step('κενή βιβλιοθήκη');
-  await page.getByRole('heading', { name: 'Ξεκίνα με το πρώτο σου έντυπο' }).waitFor();
-  await shot('01-empty');
-  const files = await makeImages(page);
-
+/** κινητό στο web και, με το αντίγραφο ασφαλείας του, iPad */
+async function webFlow(page, files) {
+  const step = stepOf('web');
   step('σάρωση εξωφύλλου (OCR + QR)');
   await page.getByRole('link', { name: 'Σάρωση εντύπου' }).first().click();
-  await shot('02-scan-start');
+  await shot('02-scan-start', page);
   await page.locator('label:has-text("Από τις φωτογραφίες") input[type=file]').setInputFiles(files.cover);
   await page.getByText('Διαβάζω το κείμενο').waitFor();
-  await shot('03-scan-working');
+  await shot('03-scan-working', page);
   await page.getByRole('heading', { name: 'Τι βρήκαμε' }).waitFor({ timeout: 120_000 });
   assert.equal(await page.locator('#sc-brand').inputValue(), 'Bosch');
   // το OCR μπορεί να μπερδέψει έναν χαρακτήρα του κωδικού (π.χ. 9 ↔ I): ο χρήστης τον διορθώνει, όπως εδώ
@@ -96,18 +99,18 @@ try {
   assert.equal(await page.locator('#sc-cat').inputValue(), 'laundry');
   await page.getByText('Έγγραφο PDF').waitFor();
   await page.getByText('youtu.be').waitFor();
-  await shot('04-scan-review');
+  await shot('04-scan-review', page);
   await page.screenshot({ path: path.join(OUT, '04b-scan-review-full.png'), fullPage: true });
 
   step('αποθήκευση → εύρεση ψηφιακού → κατέβασμα PDF από το QR');
   await page.getByRole('button', { name: 'Αποθήκευση και εύρεση ψηφιακού' }).click();
   await page.getByRole('heading', { name: 'Βρες το ψηφιακό' }).waitFor();
   await page.waitForTimeout(400);
-  await shot('05-find-manual');
+  await shot('05-find-manual', page);
   await page.getByRole('button', { name: 'Κατέβασμα' }).first().click();
   await page.getByRole('heading', { name: 'Το ψηφιακό αποθηκεύτηκε' }).waitFor();
   await page.waitForTimeout(400);
-  await shot('06-saved');
+  await shot('06-saved', page);
   await page.getByRole('dialog').getByRole('button', { name: 'Το ανακύκλωσα' }).click();
   await page.getByText('Το έντυπο ανακυκλώθηκε').first().waitFor();
   await page.getByText('WAU28PH9BY.pdf').waitFor();
@@ -218,7 +221,7 @@ try {
   await page.getByText('Όταν δεν θα τη χρειάζεσαι').click();
   await page.getByText(/Πολλοί κατασκευαστές και καταστήματα/).waitFor();
   await page.evaluate(() => window.scrollTo(0, 0));
-  await shot('07-item');
+  await shot('07-item', page);
   await page.screenshot({ path: path.join(OUT, '07b-item-full.png'), fullPage: true });
 
   step('δεύτερο προϊόν χωρίς σάρωση');
@@ -249,26 +252,24 @@ try {
 
   step('αναζήτηση και φίλτρα');
   const cards = page.locator('ul > li a[href^="#/item/"]');
-  await cards.first().waitFor();
-  assert.equal(await cards.count(), 2);
+  await expectCount(cards, 2, 'βιβλιοθήκη');
   await cards.filter({ hasText: 'Samsung' }).getByText('Κουζίνα').waitFor(); // κατηγορία με εικονίδιο στην κάρτα
   await cards.filter({ hasText: 'Samsung' }).getByText('+1 μέρος σε εγγύηση').waitFor();
   await page.getByText('σελίδες ψηφιακά').waitFor();                   // 3 σελίδες στο PDF → 2 φύλλα → ≈ 5 g
   await page.getByText('≈ 5 g χαρτί').waitFor();
   await page.getByText('CO₂ για εκτύπωση').waitFor();                  // αποτύπωμα: CO₂ και δέντρα στην ίδια γραμμή
-  await shot('08-library');
+  await shot('08-library', page);
   const search = page.getByRole('searchbox');
   for (const [q, n] of [['πλυντ', 1], ['psyg', 1], ['wau28', 1], ['samsnug', 1], ['φιλτρο', 1], ['εξοχικο', 1], ['παπαδοπουλος', 1], ['zzz', 0], ['', 2]]) {
     await search.fill(q);
-    await page.waitForTimeout(150);
-    assert.equal(await cards.count(), n, `αναζήτηση «${q}»`);
+    await expectCount(cards, n, `αναζήτηση «${q}»`);
   }
   await search.fill('bosch');
-  await page.waitForTimeout(200);
-  await shot('09-search');
+  await expectCount(cards, 1, 'αναζήτηση «bosch»');
+  await shot('09-search', page);
   await search.fill('');
   await page.getByRole('button', { name: /^Χωρίς ψηφιακό/ }).click();
-  assert.equal(await cards.count(), 1);
+  await expectCount(cards, 1, 'φίλτρο «Χωρίς ψηφιακό»');
   await page.getByRole('button', { name: /^Χωρίς ψηφιακό/ }).click();
   await page.getByRole('button', { name: /^Φίλτρα/ }).click();
   await page.getByRole('heading', { name: 'Φίλτρα' }).waitFor();
@@ -278,18 +279,18 @@ try {
   await page.getByRole('button', { name: /^Μεγάλες συσκευές 2/ }).waitFor();   // ψυγειοκαταψύκτης + πλυντήριο ρούχων: ομάδα από το όνομα
   await page.getByRole('button', { name: /^Έχει λήξει/ }).click();
   await page.waitForTimeout(400);
-  await shot('10-filters');
+  await shot('10-filters', page);
   await page.getByRole('button', { name: 'Εμφάνιση 1 προϊόντος' }).click();
-  assert.equal(await cards.count(), 1);
+  await expectCount(cards, 1, 'φίλτρο «Έχει λήξει»');
   await page.getByRole('button', { name: 'Καθαρισμός', exact: true }).click();
-  assert.equal(await cards.count(), 2);
+  await expectCount(cards, 2, 'καθαρισμός φίλτρων');
 
   step('ειδοποιήσεις: κρατιούνται στη λίστα μέχρι να σβηστούν (σύρσιμο ή ×)');
   await page.getByRole('button', { name: 'Ειδοποιήσεις: 1' }).click(); // έληξε: μένει μόνο η ειδοποίηση της ημέρας λήξης
   await page.getByRole('heading', { name: 'Ειδοποιήσεις' }).waitFor();
   await page.getByText('Η εγγύηση έληξε').first().waitFor();     // ο τίτλος λογαριάζεται από σήμερα
   await page.waitForTimeout(400);
-  await shot('10b-inbox');
+  await shot('10b-inbox', page);
   const first = page.locator('[role=dialog] li > div').first();
   const box = await first.boundingBox();
   await page.mouse.move(box.x + box.width - 40, box.y + box.height / 2);
@@ -311,7 +312,7 @@ try {
   await page.mouse.up();
   const del = page.getByRole('button', { name: 'Διαγραφή', exact: true });
   await del.waitFor();
-  await shot('10c-swipe-delete');
+  await shot('10c-swipe-delete', page);
   assert.equal(await cards.count(), 2);                                   // δεν σβήστηκε από το σύρσιμο
   await card.click();                                                     // πάτημα στη γραμμή: κλείνει, δεν ανοίγει το προϊόν
   await page.waitForTimeout(300);
@@ -332,15 +333,15 @@ try {
 
   step('ρυθμίσεις, σκοτεινή εμφάνιση, αντίγραφο ασφαλείας');
   await page.getByRole('link', { name: 'Ρυθμίσεις' }).click();
-  await shot('11-settings');
+  await shot('11-settings', page);
   await page.getByRole('radiogroup', { name: 'Εμφάνιση' }).getByRole('radio', { name: 'Σκοτεινή' }).click();
   await page.getByRole('link', { name: 'Βιβλιοθήκη' }).click();
   await cards.first().waitFor();
-  await shot('12-library-dark');
+  await shot('12-library-dark', page);
   await cards.first().click();
   await page.getByRole('heading', { level: 1 }).waitFor();
   await page.waitForTimeout(400);
-  await shot('13-item-dark');
+  await shot('13-item-dark', page);
   await page.getByRole('button', { name: 'Πίσω στη βιβλιοθήκη' }).click();
   await page.getByRole('link', { name: 'Ρυθμίσεις' }).click();
   await page.getByRole('radiogroup', { name: 'Εμφάνιση' }).getByRole('radio', { name: 'Φωτεινή' }).click();
@@ -354,7 +355,7 @@ try {
   assert.ok(await page.locator('button[form="backup-pw"]').isDisabled());
   await pw2.fill('Πορτοκαλί-ποδήλατο 42');
   await page.waitForTimeout(400); // τέλος της κίνησης του φύλλου
-  await shot('11b-backup-password');
+  await shot('11b-backup-password', page);
   const [download] = await Promise.all([page.waitForEvent('download'), page.locator('button[form="backup-pw"]').click()]);
   assert.match(download.suggestedFilename(), /\.mbackup$/);
   const backup = path.join(OUT, 'backup.mbackup');
@@ -393,6 +394,11 @@ try {
   assert.equal(await tcards.count(), 2);
   await shot('15-ipad-settings', tab);
 
+}
+
+/** παλιά δεδομένα και εφαρμογή iOS (προσομοίωση των native plugins), εισαγωγή PDF στο web, αγγλικά */
+async function iosFlow(files) {
+  const step = stepOf('ios');
   // ---------- παλιά απλά δεδομένα (από πριν την κρυπτογράφηση) ----------
   step('μετάβαση: παλιές απλές εγγραφές διαβάζονται και ξαναγράφονται κρυπτογραφημένες');
   const legacy = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'el-GR' });
@@ -690,6 +696,22 @@ try {
   await ep.goto(BASE);
   await ep.getByRole('heading', { name: 'Library' }).waitFor();
   await shot('16-english', ep);
+
+}
+
+try {
+  // ---------- κινητό ----------
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, locale: 'el-GR', acceptDownloads: true });
+  await phone.route(PDF_URL, (r) => r.fulfill({ status: 200, contentType: 'application/pdf', headers: { 'access-control-allow-origin': '*' }, body: PDF_BYTES }));
+  const page = await phone.newPage();
+  watch(page);
+  await page.goto(BASE);
+
+  stepOf('web')('κενή βιβλιοθήκη');
+  await page.getByRole('heading', { name: 'Ξεκίνα με το πρώτο σου έντυπο' }).waitFor();
+  await shot('01-empty', page);
+  const files = await makeImages(page);
+  await Promise.all([webFlow(page, files), iosFlow(files)]);
 
   assert.deepEqual(errors, [], 'σφάλματα κονσόλας');
   console.log(`\nOK — στιγμιότυπα στο ${OUT}`);
