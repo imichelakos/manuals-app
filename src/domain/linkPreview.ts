@@ -16,14 +16,15 @@ export function oembedUrl(url: string): string | null {
 }
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: '\'', nbsp: ' ', '#39': '\'' };
-/** HTML entities → χαρακτήρες, κενά σε ένα, έως 200 χαρακτήρες */
-export function cleanText(s: string): string {
+/** HTML entities → χαρακτήρες (και για διευθύνσεις: χωρίς όριο μήκους) */
+export function decodeEntities(s: string): string {
   return s
     .replace(/&#x([0-9a-f]+);/gi, (_, h: string) => String.fromCodePoint(parseInt(h, 16)))
     .replace(/&#(\d+);/g, (_, d: string) => String.fromCodePoint(Number(d)))
-    .replace(/&([a-z0-9#]+);/gi, (m, n: string) => ENTITIES[n.toLowerCase()] ?? m)
-    .replace(/\s+/g, ' ').trim().slice(0, 200);
+    .replace(/&([a-z0-9#]+);/gi, (m, n: string) => ENTITIES[n.toLowerCase()] ?? m);
 }
+/** Τίτλος για την οθόνη: entities, κενά σε ένα, έως 200 χαρακτήρες */
+export const cleanText = (s: string): string => decodeEntities(s).replace(/\s+/g, ' ').trim().slice(0, 200);
 
 /** τιμή ενός χαρακτηριστικού μέσα σε μια ετικέτα HTML (με ή χωρίς εισαγωγικά) */
 export const attr = (tag: string, name: string) => tag.match(new RegExp(`\\b${name}\\s*=\\s*("([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i'))?.slice(2).find((x) => x !== undefined);

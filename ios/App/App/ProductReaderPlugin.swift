@@ -73,7 +73,7 @@ public class ProductReaderPlugin: CAPPlugin, CAPBridgedPlugin {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = true
-        if #available(iOS 16.0, *) { request.automaticallyDetectsLanguage = true }
+        request.automaticallyDetectsLanguage = true
         try VNImageRequestHandler(cgImage: image, orientation: orientation, options: [:]).perform([request])
         let observations = request.results ?? []
         // από πάνω προς τα κάτω (στο Vision το y μετρά από κάτω)

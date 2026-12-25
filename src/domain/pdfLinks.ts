@@ -3,7 +3,7 @@
  * ίδιο το PDF): οι σύνδεσμοι <a> που οδηγούν σε αρχείο .pdf, με το κείμενό τους ως τίτλο. Καθαρή συνάρτηση· το
  * κατέβασμα της σελίδας: services/download. Μόνο https· έως 30, χωρίς διπλότυπα, με τη σειρά της σελίδας.
  */
-import { attr, cleanText } from './linkPreview';
+import { attr, cleanText, decodeEntities } from './linkPreview';
 
 export interface PdfLink { url: string; title: string }
 
@@ -22,7 +22,7 @@ export function pdfLinksFromHtml(html: string, pageUrl: string): PdfLink[] {
     const href = attr(`<a ${m[1]}>`, 'href');
     if (!href) continue;
     let u: URL;
-    try { u = new URL(cleanText(href), base); } catch { continue; }
+    try { u = new URL(decodeEntities(href).trim(), base); } catch { continue; }
     if (u.protocol !== 'https:' || !isPdfPath(u)) continue;
     u.hash = '';
     if (seen.has(u.href)) continue;
