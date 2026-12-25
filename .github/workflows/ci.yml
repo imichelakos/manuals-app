@@ -67,8 +67,10 @@ jobs:
           cache: npm
       - name: Install (no third-party install scripts)
         run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: "Chromium for Playwright (headless shell only, the e2e runs headless)"
-        run: npx playwright install --with-deps --only-shell chromium
+      # Headless shell only (the e2e runs headless). No --with-deps: ubuntu-latest already has every library Chromium
+      # needs, so apt only added CJK/Thai fonts (~12 s). If a future image lacks a library, the e2e fails at launch.
+      - name: Chromium for Playwright
+        run: npx playwright install --only-shell chromium
       - name: Build
         run: npm run -s build
       - name: End-to-end scenario
