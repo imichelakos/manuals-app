@@ -17,6 +17,7 @@ import { SwipeRow } from '@/components/SwipeRow';
 import { toast } from '@/components/Toast';
 import { FilterSheet } from '@/components/FilterSheet';
 import { RecyclingCard, type RecyclingFilter } from '@/components/RecyclingCard';
+import { InsuranceLink } from '@/components/InsuranceLink';
 import { InboxSheet } from '@/components/InboxSheet';
 import { useInbox } from '@/data/inbox';
 import { SharedInboxBanner } from '@/components/SharedInboxSheet';
@@ -80,6 +81,7 @@ export default function LibraryPanel() {
       {items.length === 0 ? <Empty /> : (
         <>
           {!query && <RecyclingCard stats={recycling} active={recyclingOn} onPick={pickRecycling} />}
+          {!filtered && <InsuranceLink />}
           <div className="sticky top-0 z-10 -mx-4 bg-bg/90 px-4 pb-2 pt-1 backdrop-blur-md">
             <div className="relative">
               <IconSearch className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-xl text-ink-3" />

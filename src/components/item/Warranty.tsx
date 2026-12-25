@@ -8,7 +8,7 @@ import { warrantyInfo } from '@/domain/warranty';
 import { today } from '@/domain/dates';
 import { updateItem } from '@/data/library';
 import { setSettings, useSettings } from '@/data/settings';
-import { COMMON_CURRENCIES, purchaseCurrency } from '@/domain/currency';
+import { amountInput, COMMON_CURRENCIES, parseAmount, purchaseCurrency } from '@/domain/currency';
 import { fmtDate, t, tn } from '@/i18n';
 import { AutoField, OtherNumber } from '@/components/controls';
 import { warrantyText } from '@/components/WarrantyBadge';
@@ -106,8 +106,8 @@ export function WarrantySection({ item, receipt }: { item: Item; receipt?: Recei
         <div>
           <label className="label" htmlFor="w-price">{t('Τιμή')}</label>
           <div className="flex gap-1.5">
-            <AutoField id="w-price" inputMode="decimal" className="input min-w-0" value={item.purchase.price?.toString().replace('.', ',') ?? ''}
-              onCommit={(v) => { const n = Number(v.replace(',', '.').replace(/[^\d.]/g, '')); const price = v.trim() && Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : undefined; patch((c) => ({ ...c, purchase: { ...c.purchase, price, currency: price === undefined ? undefined : currency } })); }} />
+            <AutoField id="w-price" inputMode="decimal" className="input min-w-0" value={amountInput(item.purchase.price)}
+              onCommit={(v) => { const price = parseAmount(v) ?? undefined; patch((c) => ({ ...c, purchase: { ...c.purchase, price, currency: price === undefined ? undefined : currency } })); }} />
             <select aria-label={t('Νόμισμα')} className="input w-[4.75rem] shrink-0 px-2" value={currency}
               onChange={(e) => { const cur = e.target.value; setSettings({ currency: cur }); patch((c) => ({ ...c, purchase: { ...c.purchase, currency: c.purchase.price !== undefined ? cur : undefined } })); }}>
               {currencies.map((c) => <option key={c} value={c}>{c}</option>)}

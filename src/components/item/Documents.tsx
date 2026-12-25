@@ -1,6 +1,6 @@
 /**
  * Αρχεία του προϊόντος: το ψηφιακό εγχειρίδιο και τα παραστατικά αγοράς (σάρωση με την κάμερα ή εισαγωγή αρχείου).
- * Κοινή γραμμή αρχείου (AttachmentRow) και κοινή προσθήκη (addFiles) για όλα τα είδη.
+ * Κοινή γραμμή αρχείου (AttachmentRow, πάνω στο components/FileRow) και κοινή προσθήκη (addFiles) για όλα τα είδη.
  */
 import { useEffect, useRef, useState } from 'react';
 import type { Attachment, AttachmentKind, Item } from '@/domain/model';
@@ -11,30 +11,20 @@ import { today } from '@/domain/dates';
 import { updateItem, useItems } from '@/data/library';
 import { clearHandoff, doneShared, peekHandoff } from '@/data/sharedInbox';
 import { blobStore } from '@/data/blobs';
-import { FileError, prettySize, storeFile } from '@/services/files';
 import { readReceipt } from '@/services/receiptReader';
-import { useBlobUrl } from '@/hooks/useBlobUrl';
 import { useFileViewer } from '@/components/FileViewer';
 import { t } from '@/i18n';
 import { AutoField, ConfirmDelete, DOC_TYPES, FilePick } from '@/components/controls';
 import { Sheet } from '@/components/Sheet';
 import { toast } from '@/components/Toast';
-import { IconCamera, IconCheck, IconFile, IconPencil, IconRecycle, IconSearch, IconUpload } from '@/components/icons';
+import { IconCamera, IconCheck, IconPencil, IconRecycle, IconSearch, IconUpload } from '@/components/icons';
+import { FileRow, storeFiles } from '@/components/FileRow';
 import { CameraPick } from '@/components/CameraPick';
 import { ReceiptLines } from './ReceiptReading';
 
-const fileErrorText = (e: unknown) =>
-  e instanceof FileError && e.code === 'too-big' ? t('Το αρχείο είναι πολύ μεγάλο (όριο 200 MB).')
-    : e instanceof FileError && e.code === 'unsupported' ? t('Δεκτά είναι αρχεία PDF και εικόνες.')
-    : t('Το αρχείο δεν αποθηκεύτηκε. Ίσως δεν υπάρχει ελεύθερος χώρος.');
-
 /** Αποθηκεύει αρχεία ως συνημμένα του προϊόντος· επιστρέφει όσα μπήκαν. Τα σφάλματα εμφανίζονται ως μήνυμα. */
 export async function addFiles(itemId: string, files: File[], kind: AttachmentKind, origin: Attachment['origin'], sourceUrl?: string): Promise<Attachment[]> {
-  const added: Attachment[] = [];
-  for (const f of files) {
-    try { added.push(await storeFile(f, { kind, origin, sourceUrl, name: f.name || (kind === 'receipt' ? t('Παραστατικό') : t('Εγχειρίδιο')) })); }
-    catch (e) { toast(fileErrorText(e), 'error'); }
-  }
+  const added = await storeFiles(files, { kind, origin, sourceUrl, fallbackName: kind === 'receipt' ? t('Παραστατικό') : t('Εγχειρίδιο') });
   if (added.length) await updateItem(itemId, (c) => ({ ...c, attachments: [...c.attachments, ...added] }));
   return added;
 }
@@ -73,7 +63,6 @@ async function addMarkedCopy(itemId: string, a: Attachment, marked: Blob) {
 function AttachmentRow({ itemId, a, editable = false, askDetails = false, onAsked }: {
   itemId: string; a: Attachment; editable?: boolean; askDetails?: boolean; onAsked?: () => void;
 }) {
-  const thumb = useBlobUrl(a.thumbId);
   const { open: view, viewer } = useFileViewer();
   const [details, setDetails] = useState(false);
   const showDetails = editable && (details || askDetails);
@@ -84,20 +73,8 @@ function AttachmentRow({ itemId, a, editable = false, askDetails = false, onAske
     const marked = await view(a, { title: titleOf(a.name), editable: true });
     if (marked) await addMarkedCopy(itemId, a, marked);
   };
-  const kindLine = `${a.mime === 'application/pdf' ? 'PDF' : t('Εικόνα')} · ${prettySize(a.size)}`;
   return (
-    <li className="flex items-center gap-1 rounded-2xl bg-surface-2 p-2">
-      <button type="button" className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={() => void open()}
-        aria-label={t('Άνοιγμα {name}', { name: title || t('Έγγραφο') })}>
-        <span className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-surface text-2xl text-accent">
-          {thumb ? <img src={thumb} alt="" className="size-full object-cover" /> : <IconFile />}
-        </span>
-        <span className="min-w-0">
-          <span className={`line-clamp-2 break-words text-[15px] font-semibold leading-snug ${title ? '' : 'text-ink-3'}`}>{title || t('Χωρίς τίτλο')}</span>
-          <span className="block text-[13px] text-ink-2">{kindLine}</span>
-          {a.note && <span className="mt-0.5 line-clamp-2 block break-words text-[13px] text-ink-2">{a.note}</span>}
-        </span>
-      </button>
+    <FileRow a={a} title={title} onOpen={() => void open()}>
       {editable && (
         <button type="button" className="icon-btn" onClick={() => setDetails(true)} aria-label={t('Στοιχεία εγγράφου {name}', { name: title || t('Έγγραφο') })}>
           <IconPencil className="text-xl" />
@@ -106,7 +83,7 @@ function AttachmentRow({ itemId, a, editable = false, askDetails = false, onAske
       <ConfirmDelete label={t('Διαγραφή αρχείου {name}', { name: a.name })} onConfirm={() => void removeAttachment(itemId, a)} />
       {showDetails && <DocDetails itemId={itemId} a={a} onClose={closeDetails} />}
       {viewer}
-    </li>
+    </FileRow>
   );
 }
 

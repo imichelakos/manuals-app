@@ -372,6 +372,36 @@ async function webFlow(page, files) {
   await page.waitForTimeout(300);
   assert.ok(!(await page.url()).includes('/item/'));
 
+  step('ασφάλεια σπιτιού: ασφαλιστήριο με συμβόλαιο, ποσά, λήξη, ειδοποίηση που το ανοίγει');
+  await page.goto(`${BASE}#/`);
+  await page.getByRole('link', { name: /Ασφάλεια σπιτιού/ }).click();
+  await shot('27-insurance-empty', page);
+  await page.getByRole('button', { name: 'Προσθήκη ασφαλιστηρίου' }).click();
+  const inDays = (n) => { const d = new Date(Date.now() + n * 86_400_000); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((x) => String(x).padStart(2, '0')).join('-'); };
+  await page.getByLabel('Εταιρεία').fill('Ασφαλιστική Δοκιμή');
+  await page.getByLabel('Αριθμός συμβολαίου').fill('ΠΕΡ-778899');
+  await page.getByLabel('Λήξη').fill(inDays(20));
+  await page.getByLabel('Τηλέφωνο ζημιών').fill('210 000 0000');
+  await page.getByLabel('Κεφάλαιο περιεχομένου').fill('20.000');                                    // χιλιάδες, όχι 20
+  await page.getByLabel('Απαλλαγή').fill('150');
+  await page.getByRole('radiogroup', { name: 'Σε πρώτο κίνδυνο' }).getByRole('radio', { name: 'Όχι' }).click();
+  await page.locator('label:has-text("Αρχείο") input[type=file]').setInputFiles({ name: 'συμβόλαιο.pdf', mimeType: 'application/pdf', buffer: PDF_BYTES });
+  await page.getByRole('button', { name: 'Άνοιγμα συμβόλαιο.pdf' }).waitFor();
+  await page.screenshot({ path: path.join(OUT, '28-insurance-form.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Τέλος' }).click();
+  await page.getByText('20.000 €').waitFor();
+  await page.getByText('150 €').waitFor();
+  await page.getByText('σε 20 ημέρες').waitFor();
+  assert.equal(await page.getByRole('link', { name: 'Δήλωση ζημιάς: 210 000 0000' }).getAttribute('href'), 'tel:2100000000');
+  await shot('29-insurance', page);
+  await page.getByRole('button', { name: 'Πίσω στη βιβλιοθήκη' }).click();
+  await page.getByText(/^Το ασφαλιστήριο λήγει /).waitFor();
+  await shot('30-library-insurance', page);
+  await page.getByRole('button', { name: 'Ειδοποιήσεις: 1' }).click();
+  await page.getByRole('button', { name: /Το ασφαλιστήριο λήγει σε 20 ημέρες/ }).click();
+  await page.getByRole('heading', { name: 'Ασφαλιστική Δοκιμή' }).waitFor();                         // πάτημα → το ασφαλιστήριο
+  await page.getByRole('button', { name: 'Πίσω στη βιβλιοθήκη' }).click();
+
   step('κρυπτογράφηση: στον δίσκο δεν φαίνεται περιεχόμενο');
   const disk = await page.evaluate(async () => {
     const db = await new Promise((res, rej) => { const r = indexedDB.open('manuals-v1'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
@@ -383,7 +413,7 @@ async function webFlow(page, files) {
   assert.ok(disk.items.length >= 2 && disk.blobs.length >= 3, 'υπάρχουν εγγραφές');
   for (const r of disk.items) assert.equal(r.keys, 'ct,id,iv');
   for (const r of disk.blobs) assert.equal(r.keys, 'ct,iv');
-  for (const r of [...disk.items, ...disk.blobs]) for (const secret of ['WAU28', 'Bosch', 'Παπαδόπουλος', 'φίλτρου', '%PDF', 'application/pdf']) assert.ok(!r.text.includes(secret), `στον δίσκο φαίνεται «${secret}»`);
+  for (const r of [...disk.items, ...disk.blobs]) for (const secret of ['WAU28', 'Bosch', 'Παπαδόπουλος', 'φίλτρου', '%PDF', 'application/pdf', 'ΠΕΡ-778899']) assert.ok(!r.text.includes(secret), `στον δίσκο φαίνεται «${secret}»`);
 
   step('ρυθμίσεις, σκοτεινή εμφάνιση, αντίγραφο ασφαλείας');
   await page.getByRole('link', { name: 'Ρυθμίσεις' }).click();
@@ -439,6 +469,11 @@ async function webFlow(page, files) {
   assert.equal(await tab.locator('#d-notes').inputValue(), 'Καθάρισμα φίλτρου αντλίας κάθε 3 μήνες');
   await tab.waitForTimeout(500);
   await shot('14-ipad', tab);
+  await tab.getByRole('link', { name: /Ασφάλεια σπιτιού/ }).click();                                // το ασφαλιστήριο ήρθε με το αντίγραφο, μαζί με το αρχείο του
+  await tab.getByText('ΠΕΡ-778899').waitFor();
+  const [policyPdf] = await Promise.all([ipad.waitForEvent('page'), tab.getByRole('button', { name: 'Άνοιγμα συμβόλαιο.pdf' }).click()]);
+  await policyPdf.close();
+  await shot('31-ipad-insurance', tab);
   // δεύτερη εισαγωγή του ίδιου αντιγράφου: καμία διπλή εγγραφή
   await tab.goto(`${BASE}#/settings`);
   await tab.locator('label:has-text("Εισαγωγή") input[type=file]').setInputFiles(backup);

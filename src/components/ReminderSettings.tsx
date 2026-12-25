@@ -26,7 +26,7 @@ export function ReminderSettings() {
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="text-[15px] font-semibold">{t('Υπενθύμιση λήξης εγγύησης')}</p>
-          <p className="mt-0.5 text-[13px] leading-snug text-ink-2">{t('Στις 10:00, με το όνομα του προϊόντος.')}</p>
+          <p className="mt-0.5 text-[13px] leading-snug text-ink-2">{t('Στις 10:00. Ισχύει και για το ασφαλιστήριο του σπιτιού.')}</p>
         </div>
         <button type="button" role="switch" aria-checked={reminders} aria-label={t('Υπενθύμιση λήξης εγγύησης')} onClick={() => void toggle()}
           className={`relative h-8 w-14 shrink-0 rounded-full transition ${reminders ? 'bg-ok' : 'bg-surface-2'}`}>

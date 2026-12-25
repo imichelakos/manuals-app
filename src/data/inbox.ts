@@ -1,11 +1,12 @@
 /**
- * Λίστα ειδοποιήσεων της εφαρμογής: οι υπενθυμίσεις εγγύησης που έχουν ήδη «χτυπήσει» (domain/reminders → dueReminders)
+ * Λίστα ειδοποιήσεων της εφαρμογής: οι υπενθυμίσεις λήξης που έχουν ήδη «χτυπήσει» (domain/reminders → dueReminders)
  * μένουν εδώ μέχρι να τις σβήσει ο χρήστης. Οι σβησμένες κρατιούνται ως κλειδιά σε αυτή τη συσκευή (localStorage).
  */
 import { useMemo, useSyncExternalStore } from 'react';
 import { dueReminders, type DueReminder } from '@/domain/reminders';
 import { today } from '@/domain/dates';
 import { useItems } from './library';
+import { usePolicies } from './policies';
 import { useSettings } from './settings';
 
 const KEY = 'manuals-inbox-dismissed-v1';
@@ -27,9 +28,10 @@ export function dismiss(keys: string[]): void { save(new Set([...dismissed, ...k
 /** Οι ειδοποιήσεις που δεν έχει σβήσει ο χρήστης, νεότερες πρώτα. */
 export function useInbox(): DueReminder[] {
   const items = useItems();
+  const policies = usePolicies();
   const { reminderDays } = useSettings();
   const gone = useDismissed();
   const now = today();
-  return useMemo(() => dueReminders(items, { today: now, daysBefore: reminderDays, lookbackDays: LOOKBACK_DAYS }).filter((r) => !gone.has(r.key)),
-    [items, reminderDays, gone, now]);
+  return useMemo(() => dueReminders([...items, ...policies], { today: now, daysBefore: reminderDays, lookbackDays: LOOKBACK_DAYS }).filter((r) => !gone.has(r.key)),
+    [items, policies, reminderDays, gone, now]);
 }

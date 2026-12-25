@@ -3,14 +3,13 @@ import type { Claim, ClaimKind } from '@/domain/claim';
 import { currencyOf } from '@/domain/currency';
 import type { IsoDate } from '@/domain/dates';
 import { displayName, type Item } from '@/domain/model';
-import { fmtDate, getLang, locale, t } from '@/i18n';
+import { fmtDate, fmtMoney, getLang, t } from '@/i18n';
 import type { PdfAppendix, PdfBlock, PdfSpec } from '@/services/pdf/writer';
 
 export const claimTitle = (kind: ClaimKind): string =>
   kind === 'warranty' ? t('Αίτημα εγγύησης') : kind === 'return' ? t('Αίτημα επιστροφής') : t('Στοιχεία για την ασφάλεια');
 
-export const priceText = (item: Item): string | undefined => (item.purchase.price === undefined ? undefined
-  : new Intl.NumberFormat(locale(), { style: 'currency', currency: currencyOf(item.purchase) }).format(item.purchase.price));
+export const priceText = (item: Item): string | undefined => (item.purchase.price === undefined ? undefined : fmtMoney(item.purchase.price, currencyOf(item.purchase)));
 
 export function claimSpec({ item, kind, claim, problem, today, files }: {
   item: Item; kind: ClaimKind; claim: Claim; problem: string; today: IsoDate; files: PdfAppendix[];
