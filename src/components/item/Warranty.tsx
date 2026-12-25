@@ -48,7 +48,7 @@ export function WarrantySection({ item }: { item: Item }) {
       <div className="mt-4">
         <label className="label" htmlFor="w-date">{t('Ημερομηνία αγοράς')}</label>
         <input id="w-date" type="date" className="input" max={today()} value={item.purchase.date ?? ''}
-          onChange={(e) => patch((c) => ({ ...c, purchase: { ...c.purchase, date: e.target.value || undefined } }))} />
+          onChange={(e) => { const date = e.target.value || undefined; patch((c) => ({ ...c, purchase: { ...c.purchase, date } })); }} />
       </div>
 
       <fieldset className="mt-3">
