@@ -15,6 +15,7 @@ import { startSync } from '@/data/syncRuntime';
 import { startSharedInbox } from '@/data/sharedInbox';
 import { startPagesBackfill } from '@/data/pagesBackfill';
 import { loadLanguage } from '@/i18n';
+import { loadRegion } from '@/services/region';
 
 applyTheme();
 // χωρίς περιεχόμενο χρήστη στην κονσόλα — μόνο ο τύπος του σφάλματος
@@ -28,6 +29,7 @@ void navigator.storage?.persist?.().catch(() => false);
 // οπότε εκεί η πλοήγηση κρατιέται στη μνήμη (build με --mode preview)
 const Router = import.meta.env.MODE === 'preview' ? MemoryRouter : HashRouter;
 
+void loadRegion();
 const root = createRoot(document.getElementById('root')!);
 void (async () => {
   await loadLanguage(); // το λεξικό της γλώσσας πριν από οποιαδήποτε οθόνη (και πριν από το μήνυμα προβλήματος)

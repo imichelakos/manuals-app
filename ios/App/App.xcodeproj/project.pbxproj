@@ -28,6 +28,7 @@
 		7A51C01C2F00000100C10AD5 /* CloseOnBackground.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A51C01B2F00000100C10AD5 /* CloseOnBackground.swift */; };
 		7A51C01E2F00000100C10AD5 /* PdfDownloadPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A51C01D2F00000100C10AD5 /* PdfDownloadPlugin.swift */; };
 		7A51C0EA2F00000100C10AD5 /* WebFetchPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A51C0FA2F00000100C10AD5 /* WebFetchPlugin.swift */; };
+		7A51C0A82F00000100C10AD5 /* RegionPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A51C0B82F00000100C10AD5 /* RegionPlugin.swift */; };
 		7A51C0EB2F00000100C10AD5 /* PrivateWeb.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A51C0FB2F00000100C10AD5 /* PrivateWeb.swift */; };
 		7A51C0202F00000100C10AD5 /* ManualBrowserPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A51C01F2F00000100C10AD5 /* ManualBrowserPlugin.swift */; };
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
@@ -89,6 +90,7 @@
 		7A51C01B2F00000100C10AD5 /* CloseOnBackground.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloseOnBackground.swift; sourceTree = "<group>"; };
 		7A51C01D2F00000100C10AD5 /* PdfDownloadPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PdfDownloadPlugin.swift; sourceTree = "<group>"; };
 		7A51C0FA2F00000100C10AD5 /* WebFetchPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebFetchPlugin.swift; sourceTree = "<group>"; };
+		7A51C0B82F00000100C10AD5 /* RegionPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegionPlugin.swift; sourceTree = "<group>"; };
 		7A51C0FB2F00000100C10AD5 /* PrivateWeb.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivateWeb.swift; sourceTree = "<group>"; };
 		7A51C01F2F00000100C10AD5 /* ManualBrowserPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManualBrowserPlugin.swift; sourceTree = "<group>"; };
 		9582B6822FE993A50072D4E8 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
@@ -156,6 +158,7 @@
 				7A51C01B2F00000100C10AD5 /* CloseOnBackground.swift */,
 				7A51C01D2F00000100C10AD5 /* PdfDownloadPlugin.swift */,
 				7A51C0FA2F00000100C10AD5 /* WebFetchPlugin.swift */,
+				7A51C0B82F00000100C10AD5 /* RegionPlugin.swift */,
 				7A51C0FB2F00000100C10AD5 /* PrivateWeb.swift */,
 				7A51C01F2F00000100C10AD5 /* ManualBrowserPlugin.swift */,
 				7A51C0222F00000100C10AD5 /* SharedInboxPlugin.swift */,
@@ -325,6 +328,7 @@
 				7A51C01C2F00000100C10AD5 /* CloseOnBackground.swift in Sources */,
 				7A51C01E2F00000100C10AD5 /* PdfDownloadPlugin.swift in Sources */,
 				7A51C0EA2F00000100C10AD5 /* WebFetchPlugin.swift in Sources */,
+				7A51C0A82F00000100C10AD5 /* RegionPlugin.swift in Sources */,
 				7A51C0EB2F00000100C10AD5 /* PrivateWeb.swift in Sources */,
 				7A51C0202F00000100C10AD5 /* ManualBrowserPlugin.swift in Sources */,
 				7A51C02B2F00000100C10AD5 /* SharedInboxPlugin.swift in Sources */,
