@@ -44,3 +44,8 @@ jobs:
           -destination 'generic/platform=iOS Simulator'
           -derivedDataPath build/dd
           CODE_SIGNING_ALLOWED=NO
+      # η Apple ζητά δήλωση απορρήτου μέσα σε κάθε εκτελέσιμο· ένα αρχείο εκτός «Resources» δεν βγάζει σφάλμα μεταγλώττισης
+      - name: Privacy manifests are inside the app and the extension
+        run: |
+          app=build/dd/Build/Products/Debug-iphonesimulator/App.app
+          plutil -lint "$app/PrivacyInfo.xcprivacy" "$app/PlugIns/ShareExtension.appex/PrivacyInfo.xcprivacy"

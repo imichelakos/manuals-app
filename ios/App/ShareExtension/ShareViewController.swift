@@ -63,11 +63,12 @@ final class ShareViewController: UIViewController {
 
     /// Το προσωρινό αρχείο του συστήματος σβήνεται μόλις επιστρέψει ο χειριστής: αντιγράφεται μέσα σε αυτόν.
     private static func saveFile(_ provider: NSItemProvider, type: UTType) async throws -> String {
-        try await withCheckedThrowingContinuation { done in
+        let suggested = provider.suggestedName
+        return try await withCheckedThrowingContinuation { done in
             provider.loadFileRepresentation(forTypeIdentifier: type.identifier) { url, error in
                 do {
                     guard let url else { throw error ?? CocoaError(.fileReadUnknown) }
-                    let name = provider.suggestedName ?? url.lastPathComponent
+                    let name = suggested ?? url.lastPathComponent
                     try SharedInboxStore.addFile(at: url, name: name, mime: type.preferredMIMEType)
                     done.resume(returning: name)
                 } catch { done.resume(throwing: error) }

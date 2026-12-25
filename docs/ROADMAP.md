@@ -166,6 +166,9 @@
 
 - [ ] Email επικοινωνίας της εφαρμογής στο `Api-User-Agent` των αιτημάτων στο Wikidata (`src/services/wikidata.ts`·
       απαίτηση της Wikimedia User-Agent policy). Σήμερα: «contact pending».
+- [x] Αρχεία απορρήτου (`PrivacyInfo.xcprivacy`) στην εφαρμογή και στην επέκταση: ημερομηνίες αρχείων
+      ([DDA9.1, C617.1](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitype)).
+      Χωρίς δηλωμένη συλλογή δεδομένων· αλλάζει μόνο αν το κρίνει ο νομικός για το Wikidata (επόμενο σημείο).
 - [ ] Πολιτική απορρήτου και δήλωση στο App Store: λέξεις του εξωφύλλου προς Wikidata (ενεργό από προεπιλογή).
 
 ## Να ελεγχθεί στη συσκευή
