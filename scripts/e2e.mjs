@@ -36,11 +36,7 @@ const watch = (page) => {
 };
 const stepOf = (flow) => (name) => console.log(`• [${flow}] ${name}`);
 const shot = (name, p) => p.screenshot({ path: path.join(OUT, `${name}.png`) });
-/**
- * Περιμένει μέχρι ο locator να έχει n στοιχεία (έως 5 s), αντί για σταθερή αναμονή: η αναζήτηση της βιβλιοθήκης
- * (useDeferredValue) και τα φίλτρα ενημερώνουν τη λίστα με καθυστέρηση που εξαρτάται από το φόρτο του μηχανήματος —
- * με 150 ms το CI αποτύγχανε τυχαία («αναζήτηση «φιλτρο»», 7 και 14/12/2026).
- */
+/** Περιμένει μέχρι ο locator να έχει n στοιχεία (έως 5 s): η λίστα ενημερώνεται με καθυστέρηση (useDeferredValue). */
 async function expectCount(loc, n, msg) {
   const until = Date.now() + 5000;
   let c = await loc.count();
@@ -178,9 +174,14 @@ async function webFlow(page, files) {
   await page.getByRole('button', { name: 'Αλλαγή φωτογραφίας' }).click();
   await page.getByRole('dialog').locator('label:has-text("Από τις φωτογραφίες") input[type=file]').setInputFiles(files.receipt);
   await page.waitForFunction((old) => { const i = document.querySelector('header img'); return i && i.getAttribute('src') !== old; }, coverSrc);
-  assert.equal(await page.getByRole('dialog').count(), 0);
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
 
-  step('σημειώσεις, χώρος, ετικέτες');
+  step('σημειώσεις, χώρος, ετικέτες: αλλαγές που επικαλύπτονται δεν σβήνουν η μία την άλλη');
+  // η πρώτη αποθήκευση (σημείωση) αργεί, όπως σε φορτωμένη συσκευή· οι επόμενες ξεκινούν πριν τελειώσει
+  await page.evaluate(() => {
+    const real = crypto.subtle.encrypt.bind(crypto.subtle);
+    crypto.subtle.encrypt = async (...a) => { crypto.subtle.encrypt = real; await new Promise((r) => setTimeout(r, 600)); return real(...a); };
+  });
   await page.locator('#d-notes').fill('Καθάρισμα φίλτρου αντλίας κάθε 3 μήνες');
   await page.locator('section:has-text("Στοιχεία")').getByRole('button', { name: 'Επεξεργασία' }).click();   // συμπαγής μορφή → φόρμα
   await page.locator('#d-room').fill('Μπάνιο');
@@ -188,6 +189,7 @@ async function webFlow(page, files) {
   await page.locator('#d-tags').blur();
   await page.locator('section:has-text("Στοιχεία")').getByRole('button', { name: 'Τέλος' }).click();
   await page.locator('section:has-text("Στοιχεία") dd', { hasText: 'Μπάνιο' }).waitFor();            // πίσω στη συμπαγή μορφή
+  await page.locator('section:has-text("Στοιχεία") dd', { hasText: 'δώρο, εξοχικό' }).waitFor();
 
   step('άλλα έγγραφα: αρχείο, τίτλος από πρόταση, σημείωση');
   const otherDocs = page.locator('section:has-text("Άλλα έγγραφα")');
