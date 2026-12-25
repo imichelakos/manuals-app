@@ -1,0 +1,44 @@
+# Μεταγλώττιση του κώδικα iOS (Swift plugins, Capacitor) σε macOS, χωρίς υπογραφή: πιάνει σφάλματα Swift πριν από το
+# build στο Mac. Τρέχει μόνο όταν αλλάζει ό,τι επηρεάζει το native build, και κάθε εβδομάδα (νέο Xcode στους runners).
+# GitHub-owned actions only, pinned to commit SHA; read-only token. Δωρεάν σε δημόσιο repo (standard runners).
+name: ios
+on:
+  push:
+    branches: [main]
+    paths: ["ios/**", "package.json", "package-lock.json", "capacitor.config.ts", ".github/workflows/ios.yml"]
+  pull_request:
+    paths: ["ios/**", "package.json", "package-lock.json", "capacitor.config.ts", ".github/workflows/ios.yml"]
+  schedule:
+    - cron: "0 5 * * 1"
+permissions:
+  contents: read
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install (no third-party install scripts)
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Web build and Capacitor sync (copies dist, resolves the Swift packages from node_modules)
+        run: |
+          npm run -s build
+          npx cap sync ios
+      - name: Xcode version
+        run: xcodebuild -version
+      - name: Compile for the iOS simulator (no signing)
+        run: >
+          xcodebuild build -quiet
+          -project ios/App/App.xcodeproj -scheme App
+          -destination 'generic/platform=iOS Simulator'
+          -derivedDataPath build/dd
+          CODE_SIGNING_ALLOWED=NO
