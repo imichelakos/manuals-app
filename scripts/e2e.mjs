@@ -98,12 +98,8 @@ async function webFlow(page, files) {
   await shot('04-scan-review', page);
   await page.screenshot({ path: path.join(OUT, '04b-scan-review-full.png'), fullPage: true });
 
-  step('αποθήκευση → εύρεση ψηφιακού → κατέβασμα PDF από το QR');
+  step('αποθήκευση → το PDF του QR κατεβαίνει μόνο του (χωρίς κουμπί)');
   await page.getByRole('button', { name: 'Αποθήκευση και εύρεση ψηφιακού' }).click();
-  await page.getByRole('heading', { name: 'Βρες το ψηφιακό' }).waitFor();
-  await page.waitForTimeout(400);
-  await shot('05-find-manual', page);
-  await page.getByRole('button', { name: 'Κατέβασμα' }).first().click();
   await page.getByRole('heading', { name: 'Το ψηφιακό αποθηκεύτηκε' }).waitFor();
   await page.waitForTimeout(400);
   await shot('06-saved', page);
@@ -450,11 +446,14 @@ async function iosFlow(files) {
         { name: 'CapacitorHttp', methods: ['request', 'get'].map((name) => ({ name, rtype: 'promise' })) },
         { name: 'Filesystem', methods: ['writeFile', 'rmdir'].map((name) => ({ name, rtype: 'promise' })) },
         { name: 'FilePreview', methods: [{ name: 'preview', rtype: 'promise' }] },
+        { name: 'ManualBrowser', methods: [{ name: 'open', rtype: 'promise' }] },
+        { name: 'PdfDownload', methods: [...['download', 'cancel', 'discard'].map((name) => ({ name, rtype: 'promise' })), { name: 'addListener' }, { name: 'removeListener' }] },
         // Face ID: μόνο στο σενάριο του κλειδώματος (αλλιώς η εφαρμογή θα ξεκινούσε κλειδωμένη σε όλα τα σενάρια iOS)
         ...(localStorage.getItem('mock-bio') ? [{ name: 'Biometric', methods: ['info', 'authenticate'].map((name) => ({ name, rtype: 'promise' })) }] : []),
         { name: 'LocalNotifications', methods: [{ name: 'addListener' }, { name: 'removeListener' }, ...['checkPermissions', 'requestPermissions', 'getPending', 'schedule', 'cancel'].map((name) => ({ name, rtype: 'promise' }))] },
       ],
-      nativeCallback: () => 'mock-callback',
+      // οι listeners (π.χ. πρόοδος κατεβάσματος) κρατιούνται, για να τους καλεί η προσομοίωση
+      nativeCallback: (plugin, method, o, cb) => { if (method === 'addListener') (window.__listeners ??= {})[`${plugin}.${o.eventName}`] = cb; return 'mock-callback'; },
       nativePromise: async (plugin, method, o) => {
         if (plugin === 'PdfReader' && method === 'read' && window.__mockLogoOnly) {
           // η μάρκα μόνο ως λογότυπο: το κείμενο δεν τη γράφει· το εξώφυλλο (εικόνα) τη δείχνει → OCR
@@ -482,6 +481,19 @@ async function iosFlow(files) {
         // αρχεία στο cache και QuickLook: καταγράφονται οι κλήσεις· το «αντίγραφο με σημειώσεις» το ορίζει το σενάριο
         if (plugin === 'Filesystem' && method === 'writeFile') { (window.__files ??= []).push(o.path); return { uri: `file:///cache/${o.path}` }; }
         if (plugin === 'Filesystem' && method === 'rmdir') { (window.__rmdirs ??= []).push(o.path); return {}; }
+        // κατέβασμα μέσω iOS: window.__mockDownloads[url] = { path, mime } · hang: περιμένει «Άκυρο» μετά από πρόοδο 50%
+        if (plugin === 'PdfDownload' && method === 'download') {
+          (window.__downloads ??= []).push(o.url);
+          const m = window.__mockDownloads?.[o.url];
+          if (!m) throw Object.assign(new Error('http'), { code: 'http' });
+          window.__listeners?.['PdfDownload.progress']?.({ id: o.id, bytes: 5e6, total: 1e7 });
+          if (m.hang) await new Promise((_, no) => { window.__cancelDownload = () => no(Object.assign(new Error('cancelled'), { code: 'cancelled' })); });
+          return { path: m.path, finalUrl: o.url, mime: m.mime, size: 1 };
+        }
+        // Safari της εφαρμογής: ο χρήστης «αποθηκεύει» τη διεύθυνση window.__mockSaved
+        if (plugin === 'ManualBrowser' && method === 'open') { (window.__browserOpened ??= []).push(o); return { url: window.__mockSaved ?? null }; }
+        if (plugin === 'PdfDownload' && method === 'cancel') { window.__cancelDownload?.(); return {}; }
+        if (plugin === 'PdfDownload' && method === 'discard') { (window.__discarded ??= []).push(o.path); return {}; }
         if (plugin === 'Biometric' && method === 'info') return { available: true, type: 'faceID' };
         if (plugin === 'Biometric' && method === 'authenticate') { window.__faceId = (window.__faceId ?? 0) + 1; return { ok: true }; }
         if (plugin === 'FilePreview' && method === 'preview') { (window.__previews ??= []).push(o); return { edited: window.__mockEdited ?? null }; }
@@ -600,6 +612,30 @@ async function iosFlow(files) {
   await shot('20-brand-web', lp);
   await lp.unroute('https://www.wikidata.org/w/api.php?**');
 
+  step('iOS: σάρωση χωρίς QR στη φωτογραφία → «Σάρωση QR» (άλλη σελίδα) → αποθήκευση → το PDF κατεβαίνει μόνο του');
+  await lp.goto(BASE);                                                                         // από το «Τι βρήκαμε» της προηγούμενης σάρωσης
+  await lp.goto(`${BASE}#/scan`);
+  await lp.evaluate(([page, pdfUrl]) => {
+    window.__mockLines = [{ text: 'Siemens', size: 0.06, top: 0.1 }, { text: 'WG44G2140', size: 0.04, top: 0.2 }];   // όχι «Bosch»: τα επόμενα σενάρια ψάχνουν το Bosch
+    window.__mockScanPage = page;                                                              // η «άλλη σελίδα»: έχει τα QR
+    window.__mockDownloads = { [pdfUrl]: { path: 'https://mock.local/qr.pdf', mime: 'application/pdf' } };
+    window.__downloads = [];
+  }, [readFileSync(files.cover).toString('base64'), PDF_URL]);
+  await lp.route('https://mock.local/**', (r) => r.fulfill({ status: 200, contentType: 'application/pdf', body: PDF_BYTES }));
+  await lp.locator('label:has-text("Από τις φωτογραφίες") input[type=file]').setInputFiles(files.receipt);
+  await lp.getByRole('heading', { name: 'Τι βρήκαμε' }).waitFor({ timeout: 120_000 });
+  await lp.getByText('Δεν βρήκα QR στη φωτογραφία.', { exact: false }).waitFor();
+  await lp.getByRole('button', { name: 'Σάρωση QR' }).click();                                // σαρωτής → η σελίδα με τα QR
+  await lp.getByText('Έγγραφο PDF').waitFor();
+  assert.equal(await lp.getByText('Δεν βρήκα QR στη φωτογραφία.', { exact: false }).count(), 0);
+  await lp.getByRole('button', { name: 'Σάρωση κι άλλου QR' }).scrollIntoViewIfNeeded();
+  await shot('27-scan-second-qr', lp);
+  await lp.getByRole('button', { name: 'Αποθήκευση και εύρεση ψηφιακού' }).click();
+  await lp.getByRole('heading', { name: 'Το ψηφιακό αποθηκεύτηκε' }).waitFor();               // χωρίς κουμπί
+  assert.deepEqual(await lp.evaluate(() => window.__downloads), [PDF_URL]);
+  await lp.getByRole('button', { name: 'Όχι ακόμη' }).click();
+  await lp.unroute('https://mock.local/**');
+
   step('iOS: σύντομος σύνδεσμος bit.ly → τελικός YouTube, τίτλος και μικρογραφία (CapacitorHttp)');
   await lp.goto(BASE);
   await lp.locator('ul > li a[href^="#/item/"]').filter({ hasText: 'Bosch' }).first().click();
@@ -678,6 +714,62 @@ async function iosFlow(files) {
   await lp.waitForFunction(() => window.__faceId === 2);
   await lp.getByRole('dialog', { name: 'Κλειδωμένο' }).waitFor({ state: 'detached' });
   await lp.evaluate(() => localStorage.removeItem('mock-bio'));
+
+  step('iOS: κατέβασμα PDF — αποθηκευμένη ιστοσελίδα → τα PDF της, μπάρα με ποσοστό, «Άκυρο», αποθήκευση');
+  await lp.route('https://mock.local/**', (r) => r.request().url().endsWith('.pdf')
+    ? r.fulfill({ status: 200, contentType: 'application/pdf', body: PDF_BYTES })
+    : r.fulfill({ status: 200, contentType: 'text/html', body: '<a href="/files/X7_manual_EN.pdf">User manual (EN)</a> <a href="https://cdn.example.com/x7-quick.pdf">Quick start</a> <a href="/about">About</a>' }));
+  await lp.goto(BASE);
+  await lp.locator('ul > li a[href^="#/item/"]').filter({ hasText: 'Bosch' }).first().click();
+  await lp.evaluate(() => { window.__mockDownloads = {
+    'https://www.example.com/support/x7': { path: 'https://mock.local/page.html', mime: 'text/html' },
+    'https://www.example.com/files/X7_manual_EN.pdf': { path: 'https://mock.local/x7.pdf', mime: 'application/pdf', hang: true },
+  }; });
+  await lp.getByRole('button', { name: 'Προσθήκη ή αναζήτηση άλλου' }).click();
+  assert.equal(await lp.getByText('Έχεις τη διεύθυνση του PDF;').count(), 0);                // το βήμα αφαιρέθηκε
+  await lp.evaluate(() => { window.__mockSaved = 'https://www.example.com/support/x7'; });      // «Αποθήκευση στο προϊόν» μιας σελίδας
+  await lp.getByRole('button', { name: 'Σελίδα υποστήριξης (αγγλικά)' }).click();
+  await lp.getByText('Η διεύθυνση είναι ιστοσελίδα. Βρήκα σε αυτήν αυτά τα PDF').waitFor();
+  assert.equal(await lp.getByRole('button', { name: /About/ }).count(), 0);                 // μόνο PDF
+  await lp.getByRole('button', { name: /Quick start/ }).waitFor();
+  await lp.getByRole('button', { name: /User manual \(EN\)/ }).click();                       // κατέβασμα του PDF που διάλεξε
+  await lp.getByText('Κατεβάζω… 50%').waitFor();                                               // ποσοστό από την πρόοδο του iOS
+  assert.equal(await lp.getByRole('progressbar', { name: 'Πρόοδος κατεβάσματος' }).getAttribute('aria-valuenow'), '50');
+  await shot('25-pdf-download', lp);
+  await lp.getByRole('status').getByRole('button', { name: 'Άκυρο' }).click();
+  await lp.getByText('Κατεβάζω… 50%').waitFor({ state: 'detached' });
+  assert.equal(await lp.getByText('Το ψηφιακό αποθηκεύτηκε').count(), 0);
+  await lp.evaluate(() => { window.__mockDownloads['https://www.example.com/files/X7_manual_EN.pdf'].hang = false; });
+  await lp.getByRole('button', { name: /User manual \(EN\)/ }).click();
+  await lp.getByText('Το ψηφιακό αποθηκεύτηκε').waitFor();
+  const dl = await lp.evaluate(() => ({ downloads: window.__downloads, discarded: window.__discarded }));
+  assert.deepEqual(dl.downloads, ['https://www.example.com/support/x7', 'https://www.example.com/files/X7_manual_EN.pdf', 'https://www.example.com/files/X7_manual_EN.pdf']);
+  assert.deepEqual(dl.discarded, ['https://mock.local/page.html', 'https://mock.local/x7.pdf']);   // τα προσωρινά αρχεία σβήνονται
+  await lp.getByRole('button', { name: 'Όχι ακόμη' }).click();
+  await lp.getByText('X7_manual_EN.pdf').waitFor();                                            // μπήκε ως εγχειρίδιο
+
+  step('iOS: αναζήτηση στο Safari της εφαρμογής → «Αποθήκευση στο προϊόν» → κατέβασμα');
+  await lp.evaluate(() => { window.__mockSaved = 'https://www.example.com/files/X7_manual_EN.pdf'; });
+  await lp.getByRole('button', { name: 'Προσθήκη ή αναζήτηση άλλου' }).click();
+  await lp.getByText('Όταν βρεις το εγχειρίδιο ή τη σελίδα του, πάτα Κοινοποίηση', { exact: false }).waitFor();
+  await lp.getByRole('button', { name: 'PDF του εγχειριδίου (αγγλικά)' }).scrollIntoViewIfNeeded();
+  await lp.waitForTimeout(400);                                                                // τέλος της κίνησης του φύλλου
+  await shot('26-search-safari', lp);
+  await lp.getByRole('button', { name: 'PDF του εγχειριδίου (αγγλικά)' }).click();
+  await lp.getByText('Το ψηφιακό αποθηκεύτηκε').waitFor();
+  const opened = await lp.evaluate(() => window.__browserOpened);
+  assert.equal(opened.length, 2);
+  assert.ok(opened[1].url.startsWith('https://duckduckgo.com/?q='));                           // η έτοιμη αναζήτηση
+  assert.equal(opened[1].actionTitle, 'Αποθήκευση στο προϊόν');
+  await lp.getByRole('button', { name: 'Όχι ακόμη' }).click();
+  // κλείσιμο του Safari χωρίς αποθήκευση: τίποτα δεν κατεβαίνει
+  await lp.evaluate(() => { window.__mockSaved = null; window.__downloads = []; });
+  await lp.getByRole('button', { name: 'Προσθήκη ή αναζήτηση άλλου' }).click();
+  await lp.getByRole('button', { name: 'PDF του εγχειριδίου (αγγλικά)' }).click();
+  await lp.waitForFunction(() => window.__browserOpened.length === 3);
+  assert.deepEqual(await lp.evaluate(() => window.__downloads), []);
+  await lp.getByRole('button', { name: 'Κλείσιμο' }).click();
+  await lp.unroute('https://mock.local/**');
 
   step('εισαγωγή PDF στη σάρωση — web (χωρίς PDFKit): από το όνομα του αρχείου');
   const pc = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'el-GR' });
