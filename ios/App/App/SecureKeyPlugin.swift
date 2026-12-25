@@ -53,7 +53,7 @@ public class SecureKeyPlugin: CAPPlugin, CAPBridgedPlugin {
         var add = baseQuery
         add[kSecValueData as String] = data
         add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        add[kSecAttrLabel as String] = "Εγχειρίδια – κλειδί δεδομένων"
+        add[kSecAttrLabel as String] = "Manualex – κλειδί δεδομένων"
         let added = SecItemAdd(add as CFDictionary, nil)
         if added == errSecSuccess { call.resolve(["key": data.base64EncodedString()]) }
         else { call.reject("keychain \(added)", "failed") }

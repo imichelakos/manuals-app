@@ -1,6 +1,6 @@
 {
-  "name": "Εγχειρίδια",
-  "short_name": "Εγχειρίδια",
+  "name": "Manualex",
+  "short_name": "Manualex",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#F5F3EE",
