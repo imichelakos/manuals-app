@@ -389,11 +389,33 @@ async function webFlow(page, files) {
   await page.getByRole('button', { name: 'Άνοιγμα συμβόλαιο.pdf' }).waitFor();
   await page.screenshot({ path: path.join(OUT, '28-insurance-form.png'), fullPage: true });
   await page.getByRole('button', { name: 'Τέλος' }).click();
-  await page.getByText('20.000 €').waitFor();
+  await page.getByRole('region', { name: 'Ασφαλιστική Δοκιμή' }).getByText('20.000 €').waitFor();
   await page.getByText('150 €').waitFor();
   await page.getByText('σε 20 ημέρες').waitFor();
   assert.equal(await page.getByRole('link', { name: 'Δήλωση ζημιάς: 210 000 0000' }).getAttribute('href'), 'tel:2100000000');
   await shot('29-insurance', page);
+  // σύγκριση με το κεφάλαιο: τιμές αγοράς, αξία αντικατάστασης, εκτιμήσεις, τι μετράει
+  const coverage = page.getByRole('region', { name: 'Αξία και κεφάλαιο' });
+  await coverage.getByText('Όσα έχεις καταγράψει χωρούν στο κεφάλαιο.', { exact: false }).waitFor();
+  await coverage.getByRole('link', { name: 'Αξίες και τι μετράει' }).click();
+  await page.getByRole('heading', { name: 'Αξίες περιεχομένου' }).waitFor();
+  await page.getByLabel('Αξία: Πλυντήριο ρούχων').fill('900');
+  await page.getByLabel('Αξία: Ψυγειοκαταψύκτης').fill('1.100');
+  await page.getByRole('button', { name: 'Ρούχα και παπούτσια' }).click();
+  await page.getByLabel('Αξία: Ρούχα και παπούτσια').fill('23.000');
+  await page.getByLabel('Αξία: Ρούχα και παπούτσια').blur();
+  await page.getByText('Σύνολο: 25.000 €').waitFor();
+  await page.getByRole('switch', { name: 'Μετράει: Ψυγειοκαταψύκτης' }).click();
+  await page.getByText('Σύνολο: 23.900 €').waitFor();
+  await page.getByRole('switch', { name: 'Μετράει: Ψυγειοκαταψύκτης' }).click();
+  await page.getByText('Σύνολο: 25.000 €').waitFor();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await shot('32-contents', page);
+  await page.getByRole('button', { name: 'Πίσω στην ασφάλεια σπιτιού' }).click();
+  await coverage.getByText('5.000 € πάνω από το κεφάλαιο').waitFor();
+  await coverage.getByText('σε ζημιά 1.000 €, περίπου 800 €', { exact: false }).waitFor();             // 20.000 / 25.000
+  await coverage.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: path.join(OUT, '33-coverage.png'), fullPage: true });
   await page.getByRole('button', { name: 'Πίσω στη βιβλιοθήκη' }).click();
   await page.getByText(/^Το ασφαλιστήριο λήγει /).waitFor();
   await shot('30-library-insurance', page);

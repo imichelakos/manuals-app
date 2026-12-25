@@ -92,6 +92,14 @@ export const itemSchema = z.object({
       note: short.optional(),
     })).max(20).optional(),
   }),
+  /** για τη σύγκριση με το κεφάλαιο περιεχομένου (domain/coverage) */
+  insurance: z.object({
+    /** πόσο κοστίζει σήμερα ένα αντίστοιχο καινούργιο· λείπει → χρησιμοποιείται η τιμή αγοράς */
+    value: z.number().nonnegative().max(10_000_000).optional(),
+    currency: z.string().regex(CURRENCY_CODE).optional(),
+    /** ρητή επιλογή του χρήστη αν μετρά στο περιεχόμενο· λείπει → ναι, εκτός από τα οχήματα */
+    included: z.boolean().optional(),
+  }).optional(),
   attachments: z.array(attachmentSchema).max(200),
   links: z.array(linkSchema).max(200),
   /** barcode προϊόντος (EAN/UPC), αν υπήρχε στο έντυπο */
