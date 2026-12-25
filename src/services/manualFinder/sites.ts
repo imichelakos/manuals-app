@@ -74,7 +74,7 @@ export async function startingSites(client: Client, p: { brand: string; printed:
   for (const url of await wikidataSites(client, p.brand)) queue.add(url, 'wikidata');
   // «TP-Link» → tp-link.com και tplink.com
   const base = p.brand.normalize('NFKD').replace(/[\p{M}'’]/gu, '').toLowerCase().trim();
-  const names = [...new Set([base.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''), plain(p.brand)])].filter((n) => n.length >= 3);
+  const names = [...new Set([base.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''), plain(p.brand)])].filter((n) => n.length >= 2);
   const ends = ['com', ...p.locale.countries.slice(0, 3).map((c) => ({ gb: 'co.uk', uk: 'co.uk' })[c.toLowerCase()] ?? c.toLowerCase())];
   for (const n of names) for (const end of ends) queue.add(`https://www.${n}.${end}/`, 'guess');
   return queue;

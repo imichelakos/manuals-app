@@ -189,6 +189,12 @@ test('findManual: λέει ποιον ιστότοπο ψάχνει και στ�
   assert.equal(asked.length, n);
 });
 
+test('findManual: μάρκα με δύο γράμματα, όταν το Wikidata δεν απαντά', async () => {
+  const { fetcher, asked } = web({});
+  await findManual({ brand: 'LG', model: 'F4Y510GBLN1', locale: EL }, fetcher);
+  assert.ok(asked.includes('https://www.lg.com/robots.txt'), asked.join('\n'));
+});
+
 test('localeOf: γλώσσες της συσκευής → χώρες και γλώσσες', () => {
   assert.deepEqual(localeOf(['el-GR', 'en-US', 'el']), { countries: ['gr', 'us', 'gb', 'de'], languages: ['el', 'en'] });
   assert.deepEqual(localeOf(['el', '??']), { countries: ['gr', 'gb', 'de'], languages: ['el', 'en'] });
