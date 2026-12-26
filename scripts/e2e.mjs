@@ -529,6 +529,61 @@ async function webFlow(page, files) {
   await page.getByText('Σέρβις λέβητα').waitFor();
   await page.getByRole('region', { name: 'Έγιναν' }).waitFor();
   await page.screenshot({ path: path.join(OUT, '35-tasks.png') });
+
+  step('χάρτης σπιτιού: από τους χώρους των προϊόντων, σύρσιμο, επικάλυψη, σημείο με φωτογραφία, δεύτερος όροφος');
+  await page.goto(`${BASE}#/`);
+  await page.getByRole('link', { name: /^Το σπίτι μου/ }).click();
+  await page.getByRole('button', { name: 'Φτιάξε τον χάρτη' }).click();
+  const plan = page.getByRole('group', { name: 'Κάτοψη' });
+  const tile = (name) => plan.getByRole('button', { name: new RegExp(`^${name}`) });
+  await tile('Μπάνιο').waitFor();                                                                    // ο χώρος του πλυντηρίου μπήκε μόνος του
+  for (const r of ['Κουζίνα', 'Σαλόνι']) {
+    await page.getByLabel('Νέος χώρος').fill(r);
+    await page.getByRole('button', { name: 'Προσθήκη', exact: true }).click();
+    await tile(r).waitFor();
+  }
+  const dragTile = async (name, cx, cy, corner) => {
+    await plan.scrollIntoViewIfNeeded();
+    const cell = (await plan.boundingBox()).width / 6, b = await tile(name).boundingBox();
+    const [x, y] = corner ? [b.x + b.width - 6, b.y + b.height - 6] : [b.x + b.width / 2, b.y + b.height / 2];
+    await page.mouse.move(x, y); await page.mouse.down();
+    await page.mouse.move(x + (cx * cell) / 2, y + (cy * cell) / 2); await page.mouse.move(x + cx * cell, y + cy * cell);
+    await page.mouse.up();
+    await page.waitForTimeout(150);
+    const p = await plan.boundingBox(), a = await tile(name).boundingBox(), n = (v) => Math.round(v / cell);
+    return [n(a.x - p.x), n(a.y - p.y), n(a.width + 8), n(a.height + 8)].join();
+  };
+  assert.equal(await dragTile('Κουζίνα', -3, 0), '3,0,3,2');                                         // πάνω στο Μπάνιο: γυρίζει πίσω
+  assert.equal(await dragTile('Κουζίνα', 0, 2), '3,2,3,2');
+  await tile('Σαλόνι').click();
+  assert.equal(await dragTile('Σαλόνι', 0, 1, true), '0,2,3,3');                                     // μέγεθος από τη γωνία
+  await tile('Μπάνιο').click();
+  await page.getByRole('button', { name: 'Φαρδύτερος' }).click();                                    // το ίδιο με κουμπί
+  await page.waitForTimeout(150);
+  await page.screenshot({ path: path.join(OUT, '39-map-edit.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Τέλος' }).click();
+  await tile('Μπάνιο').click();
+  const bath = page.getByRole('region', { name: 'Μπάνιο' });
+  await bath.getByRole('link', { name: /Πλυντήριο ρούχων/ }).first().waitFor();
+  await bath.getByRole('link', { name: /Καθάρισμα φίλτρου/ }).waitFor();                             // η εργασία του προϊόντος φαίνεται στον χώρο του
+  await bath.getByRole('button', { name: 'Σημείο εδώ' }).click();
+  const pointForm = page.getByRole('dialog', { name: 'Νέο σημείο' });
+  await pointForm.getByRole('button', { name: 'Διακόπτης νερού' }).click();
+  assert.equal(await pointForm.getByLabel('Χώρος').inputValue(), 'Μπάνιο');
+  await pointForm.getByLabel('Πού ακριβώς').fill('Κάτω από τον νιπτήρα');
+  await pointForm.locator('label:has-text("Φωτογραφίες") input[type=file]').setInputFiles(files.cover);
+  await pointForm.getByRole('button', { name: 'Αποθήκευση' }).click();
+  await page.getByRole('region', { name: 'Σημεία' }).getByRole('button', { name: /Διακόπτης νερού.*Κάτω από τον νιπτήρα/ }).waitFor();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(OUT, '38-map.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Όροφος' }).click();
+  await page.getByLabel('Όροφος').fill('1ος όροφος');
+  await page.getByRole('button', { name: 'Τέλος' }).click();
+  await page.getByRole('button', { name: 'Ισόγειο', exact: true }).click();
+  await tile('Κουζίνα').waitFor();
+  await page.getByRole('button', { name: 'Πίσω στη βιβλιοθήκη' }).click();
+  await page.getByText('3 χώροι · 1 σημείο').waitFor();
+  await page.screenshot({ path: path.join(OUT, '40-library-home.png') });
   await page.goto(`${BASE}#/insurance`);
   await page.getByRole('button', { name: 'Πίσω στη βιβλιοθήκη' }).click();
   await page.getByText(/^Το ασφαλιστήριο λήγει /).waitFor();
@@ -1246,6 +1301,22 @@ try {
   stepOf('web')('κενή βιβλιοθήκη');
   await page.getByRole('heading', { name: 'Ξεκίνα με το πρώτο σου έντυπο' }).waitFor();
   await shot('01-empty', page);
+  // αντίγραφο χωρίς κανένα προϊόν: αρκεί μια εργασία
+  const canExport = async () => { await page.goto(`${BASE}#/settings`); return page.getByRole('button', { name: 'Εξαγωγή' }).isEnabled(); };
+  assert.equal(await canExport(), false);
+  await page.goto(`${BASE}#/tasks`);
+  await page.getByRole('button', { name: 'Νέα εργασία' }).click();
+  await page.getByLabel('Τι', { exact: true }).fill('Δοκιμή');
+  await page.getByRole('button', { name: 'Αποθήκευση' }).click();
+  await page.getByRole('link', { name: /^Δοκιμή/ }).waitFor();
+  assert.equal(await canExport(), true);
+  await page.goto(`${BASE}#/tasks`);
+  await page.getByRole('link', { name: /^Δοκιμή/ }).click();
+  await page.getByRole('button', { name: 'Διαγραφή εργασίας' }).click();
+  await page.getByRole('button', { name: 'Σίγουρα;' }).click();
+  await page.getByRole('heading', { name: 'Εργασίες' }).waitFor();
+  assert.equal(await canExport(), false);
+  await page.goto(`${BASE}#/`);
   const files = await makeImages(page);
   await Promise.all([webFlow(page, files), iosFlow(files)]);
 

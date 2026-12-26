@@ -6,7 +6,7 @@ import { today } from '@/domain/dates';
 import { useDamages } from '@/data/damages';
 import { fmtDate, t } from '@/i18n';
 import { noticeText } from './DamageList';
-import { IconHome } from '@/components/icons';
+import { IconShield } from '@/components/icons';
 
 export function InsuranceLink() {
   const policies = usePolicies();
@@ -19,8 +19,8 @@ export function InsuranceLink() {
   const text = next ? (state === 'expired' ? t('Το ασφαλιστήριο έληξε {d}', { d: fmtDate(next.until!) }) : t('Το ασφαλιστήριο λήγει {d}', { d: fmtDate(next.until!) }))
     : policies.length ? t('Συμπλήρωσε τη λήξη για υπενθύμιση') : t('Κράτα εδώ το ασφαλιστήριό σου');
   return (
-    <Link to="/insurance" className="card mb-3 flex items-center gap-3 px-4 py-3">
-      <IconHome className="shrink-0 text-2xl text-accent" />
+    <Link to="/insurance" className="flex items-center gap-3 px-4 py-3">
+      <IconShield className="shrink-0 text-2xl text-accent" />
       <span className="min-w-0 flex-1">
         <span className="block text-[15px] font-bold">{t('Ασφάλεια σπιτιού')}</span>
         <span className={`block text-[13px] leading-snug ${urgent ? 'text-warn' : state === 'expired' ? 'text-bad' : state === 'expiring' ? 'text-warn' : 'text-ink-2'}`}>{urgent ?? text}</span>
