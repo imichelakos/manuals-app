@@ -10,3 +10,5 @@ export const CURRENCY_CODE = /^[A-Z]{3}$/;
 
 /** Το νόμισμα μιας τιμής που έχει ήδη αποθηκευτεί. */
 export const currencyOf = (p: { price?: number; currency?: string }): string => p.currency ?? DEFAULT_CURRENCY;
+/** Νόμισμα για μια νέα τιμή: της τιμής που υπάρχει ήδη· χωρίς τιμή, το τελευταίο που χρησιμοποίησε ο χρήστης. */
+export const purchaseCurrency = (p: { price?: number; currency?: string }, last: string): string => (p.price !== undefined || p.currency ? currencyOf(p) : last);

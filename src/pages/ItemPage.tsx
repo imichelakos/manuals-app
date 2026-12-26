@@ -1,5 +1,5 @@
 /** Η καρτέλα ενός προϊόντος: εγχειρίδιο, σύνδεσμοι, εγγύηση, παραστατικό, στοιχεία, σημειώσεις. Κάθε αλλαγή αποθηκεύεται μόνη της. */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { categoryById } from '@/domain/categories';
 import { coverOf, displayName } from '@/domain/model';
@@ -18,6 +18,7 @@ import { DetailsSection, NotesSection } from '@/components/item/Details';
 import { RecyclingTipsSection } from '@/components/item/RecyclingTips';
 import { toast } from '@/components/Toast';
 import { IconBack } from '@/components/icons';
+import type { ReceiptReading } from '@/components/item/ReceiptReading';
 import { CoverPhoto } from '@/components/item/CoverPhoto';
 
 export default function ItemPage() {
@@ -32,6 +33,10 @@ export default function ItemPage() {
   const [autoQr] = useState(() => params.get('find') === '1');
   // νέο προϊόν χωρίς σάρωση (?edit=1): τα στοιχεία ανοίγουν κατευθείαν σε επεξεργασία
   const [startEditing] = useState(() => params.get('edit') === '1');
+  // ό,τι διαβάστηκε από το παραστατικό: μόνο για το προϊόν του, και μόνο όσο είναι ανοιχτή η καρτέλα
+  const [reading, setReading] = useState<ReceiptReading | null>(null);
+  const receipt = reading && reading.itemId === id ? reading.fields : undefined;
+  const purchaseRef = useRef<HTMLDivElement>(null);
   const cover = item ? coverOf(item) : undefined;
   const coverUrl = useBlobUrl(cover?.blobId);
 
@@ -73,10 +78,11 @@ export default function ItemPage() {
 
       <div className="flex flex-col gap-4">
         {/* διάταξη «Ταυτότητα πρώτα» (23/11/2026) */}
-        <DetailsSection item={item} startEditing={startEditing || (!item.name && !item.brand && !item.model)} />
+        <DetailsSection item={item} startEditing={startEditing || (!item.name && !item.brand && !item.model)} serials={receipt?.serials} />
         <ManualSection item={item} onFind={() => setFind(true)} />
-        <WarrantySection item={item} />
-        <ReceiptSection item={item} />
+        <div ref={purchaseRef} className="scroll-mt-4"><WarrantySection item={item} receipt={receipt} /></div>
+        <ReceiptSection item={item} reading={receipt} onReading={(fields) => setReading(fields && { itemId: item.id, fields })}
+          onSeeFields={() => purchaseRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
         <LinksSection item={item} />
         <OtherDocsSection item={item} />
         <NotesSection item={item} />

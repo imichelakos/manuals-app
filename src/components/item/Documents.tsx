@@ -5,20 +5,22 @@
 import { useState } from 'react';
 import type { Attachment, AttachmentKind, Item } from '@/domain/model';
 import { hasDigitalManual } from '@/domain/model';
-import { checkReceipt, extractDates } from '@/domain/receiptHints';
+import { checkReceipt } from '@/domain/receiptHints';
+import { receiptFields, type ReceiptFields } from '@/domain/receiptFields';
 import { today } from '@/domain/dates';
-import { updateItem } from '@/data/library';
+import { updateItem, useItems } from '@/data/library';
 import { blobStore } from '@/data/blobs';
 import { FileError, prettySize, storeFile } from '@/services/files';
 import { readReceipt } from '@/services/receiptReader';
 import { useBlobUrl } from '@/hooks/useBlobUrl';
 import { useFileViewer } from '@/components/FileViewer';
-import { fmtDate, t } from '@/i18n';
+import { t } from '@/i18n';
 import { AutoField, ConfirmDelete, DOC_TYPES, FilePick } from '@/components/controls';
 import { Sheet } from '@/components/Sheet';
 import { toast } from '@/components/Toast';
 import { IconCamera, IconCheck, IconFile, IconPencil, IconRecycle, IconSearch, IconUpload } from '@/components/icons';
 import { CameraPick } from '@/components/CameraPick';
+import { ReceiptLines } from './ReceiptReading';
 
 const fileErrorText = (e: unknown) =>
   e instanceof FileError && e.code === 'too-big' ? t('Το αρχείο είναι πολύ μεγάλο (όριο 200 MB).')
@@ -159,18 +161,21 @@ export function ManualSection({ item, onFind }: { item: Item; onFind: () => void
   );
 }
 
-export function ReceiptSection({ item }: { item: Item }) {
+/** reading: ό,τι διαβάστηκε από το τελευταίο παραστατικό· ζει στην καρτέλα, γιατί οι προτάσεις φαίνονται σε άλλες ενότητες */
+export function ReceiptSection({ item, reading, onReading, onSeeFields }: {
+  item: Item; reading?: ReceiptFields; onReading: (r: ReceiptFields | null) => void; onSeeFields: () => void;
+}) {
+  const items = useItems();
   const receipts = item.attachments.filter((a) => a.kind === 'receipt');
   const [busy, setBusy] = useState(false);
-  const [dates, setDates] = useState<string[]>([]);
   // αρχεία που δεν μοιάζουν με παραστατικό: περιμένουν απάντηση του χρήστη πριν αποθηκευτούν
-  const [doubt, setDoubt] = useState<{ files: File[]; origin: Attachment['origin']; dates: string[] } | null>(null);
+  const [doubt, setDoubt] = useState<{ files: File[]; origin: Attachment['origin']; found: ReceiptFields | null } | null>(null);
   const [phase, setPhase] = useState<'check' | 'save'>('save');
 
-  const store = async (files: File[], origin: Attachment['origin'], found: string[]) => {
+  const store = async (files: File[], origin: Attachment['origin'], found: ReceiptFields | null) => {
     setPhase('save');
     const added = await addFiles(item.id, files, 'receipt', origin);
-    if (added.length) setDates(found.filter((d) => d !== item.purchase.date)); // πρόταση· ο χρήστης αποφασίζει
+    if (added.length) onReading(found); // μόνο προτάσεις· ο χρήστης αποφασίζει
   };
 
   // firstPage: η εικόνα της 1ης σελίδας όταν το αρχείο είναι PDF του σαρωτή
@@ -180,9 +185,12 @@ export function ReceiptSection({ item }: { item: Item }) {
     try {
       setPhase('check');
       const r = await readReceipt(files, firstPage);
-      const found = r ? extractDates(r.dateText, today()) : [];
+      const found = r && receiptFields(r, {
+        today: today(), name: item.name, brand: item.brand, model: item.model,
+        knownStores: items.flatMap((i) => i.purchase.store ?? []),
+      });
       // δεν μοιάζει με παραστατικό → ερώτηση πριν από την αποθήκευση· χωρίς κείμενο (π.χ. PDF στο web) δεν ρωτάμε
-      if (r && !checkReceipt(r.text, today()).likely) { setDoubt({ files, origin, dates: found }); return; }
+      if (r && !checkReceipt(`${r.main}\n${r.digits}`, today()).likely) { setDoubt({ files, origin, found }); return; }
       await store(files, origin, found);
     } finally { setBusy(false); }
   };
@@ -191,7 +199,7 @@ export function ReceiptSection({ item }: { item: Item }) {
     const d = doubt;
     setDoubt(null);
     setBusy(true);
-    try { await store(d.files, d.origin, d.dates); } finally { setBusy(false); }
+    try { await store(d.files, d.origin, d.found); } finally { setBusy(false); }
   };
 
   return (
@@ -210,17 +218,7 @@ export function ReceiptSection({ item }: { item: Item }) {
           </div>
         </div>
       )}
-      {dates.length > 0 && (
-        <div className="mt-3 rounded-2xl bg-accent-soft p-3.5">
-          <p className="text-[13px] font-semibold text-accent">{t('Ημερομηνία αγοράς από την απόδειξη;')}</p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {dates.map((d) => (
-              <button key={d} type="button" className="chip border-transparent bg-surface text-ink" onClick={() => { void updateItem(item.id, (c) => ({ ...c, purchase: { ...c.purchase, date: d } })); setDates([]); }}>{fmtDate(d)}</button>
-            ))}
-            <button type="button" className="chip border-transparent bg-transparent" onClick={() => setDates([])}>{t('Όχι, ευχαριστώ')}</button>
-          </div>
-        </div>
-      )}
+      {reading && <ReceiptLines item={item} fields={reading} onSeeFields={onSeeFields} onClose={() => onReading(null)} />}
       <div className="mt-3 grid grid-cols-2 gap-2.5">
         <CameraPick mode="document" disabled={busy || !!doubt} onCapture={(c) => void add(c.files, 'scan', c.firstPage)} className="btn btn-plain"><IconCamera className="text-xl" />{t('Σάρωση')}</CameraPick>
         <FilePick accept={DOC_TYPES} multiple disabled={busy || !!doubt} onFiles={(f) => void add(f, 'import')} className="btn btn-plain"><IconUpload className="text-xl" />{t('Αρχείο')}</FilePick>

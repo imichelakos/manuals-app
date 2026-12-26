@@ -140,8 +140,6 @@ const EN: Record<string, string> = {
   'Σημειώθηκε ως ανακυκλωμένο': 'Marked as recycled',
   'Το ανακύκλωσα': 'I recycled it',
   'Κράτα την απόδειξη ή το τιμολόγιο: χρειάζεται για την εγγύηση.': 'Keep the receipt or invoice: you need it for the warranty.',
-  'Ημερομηνία αγοράς από την απόδειξη;': 'Purchase date from the receipt?',
-  'Όχι, ευχαριστώ': 'No, thanks',
   'Σάρωση': 'Scan',
   'Αρχείο': 'File',
 
@@ -481,5 +479,17 @@ const EN: Record<string, string> = {
   'Δεν βρήκα QR στη φωτογραφία. Αν το έντυπο έχει QR σε άλλη σελίδα, σάρωσέ το: συχνά οδηγεί στο ψηφιακό εγχειρίδιο.': 'No QR code found in the photo. If the manual has a QR code on another page, scan it: it often leads to the digital manual.',
   'Σάρωση κι άλλου QR': 'Scan another QR code',
   'Οι σύνδεσμοι αποθηκεύονται στην καρτέλα. Αν κάποιος οδηγεί στο εγχειρίδιο, κατεβαίνει μόλις αποθηκεύσεις.': 'The links are saved to the product. If one leads to the manual, it downloads as soon as you save.',
+  'Από το παραστατικό: {field}': 'From the receipt: {field}',
+  'Διαβάστηκε από το παραστατικό': 'Read from the receipt',
+  'Απόκρυψη': 'Hide',
+  'Οι προτάσεις εμφανίζονται κάτω από τα πεδία.': 'Suggestions appear below the fields.',
+  'Δες τις': 'See them',
+  'Λείπει κάτι; Πάτησε μια γραμμή για να τη βάλεις σε πεδίο.': 'Something missing? Tap a line to put it in a field.',
+  'Λιγότερες': 'Fewer',
+  '+{n} ακόμη': '+{n} more',
+  'Βάλε σε…': 'Put in…',
+  'Κείμενο (διόρθωσέ το αν χρειάζεται)': 'Text (correct it if needed)',
+  'Μπήκε στο πεδίο «{field}»': 'Added to “{field}”',
+  'Τώρα: {value}': 'Now: {value}',
 };
 export default EN;

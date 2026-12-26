@@ -7,19 +7,25 @@ import type { Item } from '@/domain/model';
 import { updateItem, useItems } from '@/data/library';
 import { t } from '@/i18n';
 import { AutoField } from '@/components/controls';
+import { FieldSuggestions } from './ReceiptReading';
 import { CategoryIcon } from '@/components/categoryIcons';
 
 /**
  * Στοιχεία προϊόντος, πρώτα στην καρτέλα (διάταξη «Ταυτότητα πρώτα», 23/11/2026): συμπαγής μορφή για ανάγνωση και
  * «Επεξεργασία» για τη φόρμα. Ανοίγει σε επεξεργασία όταν το ζητά ο καλών (νέο προϊόν χωρίς σάρωση).
  */
-export function DetailsSection({ item, startEditing = false }: { item: Item; startEditing?: boolean }) {
+export function DetailsSection({ item, startEditing = false, serials }: { item: Item; startEditing?: boolean; serials?: string[] }) {
   const [editing, setEditing] = useState(startEditing);
-  if (!editing) return <DetailsSummary item={item} onEdit={() => setEditing(true)} />;
-  return <DetailsForm item={item} onDone={() => setEditing(false)} />;
+  if (!editing) return <DetailsSummary item={item} serials={serials} onEdit={() => setEditing(true)} />;
+  return <DetailsForm item={item} serials={serials} onDone={() => setEditing(false)} />;
 }
 
-function DetailsSummary({ item, onEdit }: { item: Item; onEdit: () => void }) {
+/** σειριακός αριθμός που βρέθηκε στο παραστατικό (ReceiptReading) */
+function SerialSuggestion({ item, serials }: { item: Item; serials?: string[] }) {
+  return <FieldSuggestions field={t('Σειριακός αριθμός')} values={serials} current={item.serial} onPick={(serial) => void updateItem(item.id, (c) => ({ ...c, serial }))} />;
+}
+
+function DetailsSummary({ item, serials, onEdit }: { item: Item; serials?: string[]; onEdit: () => void }) {
   const group = item.group ?? suggestGroup(item);
   const rows: [string, string, boolean?][] = [
     [t('Μάρκα'), item.brand], [t('Μοντέλο'), item.model], [t('Σειριακός αριθμός'), item.serial, true],
@@ -36,7 +42,7 @@ function DetailsSummary({ item, onEdit }: { item: Item; onEdit: () => void }) {
         {rows.map(([k, v, mono]) => (
           <div key={k} className="contents">
             <dt className="text-ink-2">{k}</dt>
-            <dd className={`min-w-0 break-words ${v ? 'font-semibold' : 'text-ink-3'} ${mono && v ? 'mono' : ''}`}>{v || '—'}</dd>
+            <dd className={`min-w-0 break-words ${v ? 'font-semibold' : 'text-ink-3'} ${mono && v ? 'mono' : ''}`}>{v || '—'}{mono && <SerialSuggestion item={item} serials={serials} />}</dd>
           </div>
         ))}
       </dl>
@@ -44,7 +50,7 @@ function DetailsSummary({ item, onEdit }: { item: Item; onEdit: () => void }) {
   );
 }
 
-function DetailsForm({ item, onDone }: { item: Item; onDone: () => void }) {
+function DetailsForm({ item, serials, onDone }: { item: Item; serials?: string[]; onDone: () => void }) {
   const items = useItems();
   const rooms = [...new Set(items.map((i) => i.room).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'el'));
   const listId = useId();
@@ -70,7 +76,10 @@ function DetailsForm({ item, onDone }: { item: Item; onDone: () => void }) {
         {field('brand', t('Μάρκα'))}
         {field('model', t('Μοντέλο'), { code: true })}
       </div>
-      {field('serial', t('Σειριακός αριθμός'), { mono: true })}
+      <div>
+        {field('serial', t('Σειριακός αριθμός'), { mono: true })}
+        <SerialSuggestion item={item} serials={serials} />
+      </div>
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className="label flex items-center gap-1.5" htmlFor="d-cat">{t('Κατηγορία')}<CategoryIcon id={item.category} className="text-base text-ink-2" /></label>

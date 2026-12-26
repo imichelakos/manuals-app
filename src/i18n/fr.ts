@@ -140,8 +140,6 @@ const FR: Record<string, string> = {
   'Σημειώθηκε ως ανακυκλωμένο': 'Marqué comme recyclé',
   'Το ανακύκλωσα': 'Je l’ai recyclé',
   'Κράτα την απόδειξη ή το τιμολόγιο: χρειάζεται για την εγγύηση.': 'Gardez le ticket de caisse ou la facture : ils sont nécessaires pour la garantie.',
-  'Ημερομηνία αγοράς από την απόδειξη;': 'Date d’achat d’après le ticket de caisse ?',
-  'Όχι, ευχαριστώ': 'Non, merci',
   'Σάρωση': 'Scanner',
   'Αρχείο': 'Fichier',
 
@@ -481,5 +479,17 @@ const FR: Record<string, string> = {
   'Δεν βρήκα QR στη φωτογραφία. Αν το έντυπο έχει QR σε άλλη σελίδα, σάρωσέ το: συχνά οδηγεί στο ψηφιακό εγχειρίδιο.': 'Aucun code QR dans la photo. Si le manuel a un code QR sur une autre page, scannez-le : il mène souvent au manuel numérique.',
   'Σάρωση κι άλλου QR': 'Scanner un autre code QR',
   'Οι σύνδεσμοι αποθηκεύονται στην καρτέλα. Αν κάποιος οδηγεί στο εγχειρίδιο, κατεβαίνει μόλις αποθηκεύσεις.': 'Les liens sont enregistrés dans la fiche. Si l’un d’eux mène au manuel, il est téléchargé dès que vous enregistrez.',
+  'Από το παραστατικό: {field}': 'Depuis le justificatif : {field}',
+  'Διαβάστηκε από το παραστατικό': 'Lu sur le justificatif',
+  'Απόκρυψη': 'Masquer',
+  'Οι προτάσεις εμφανίζονται κάτω από τα πεδία.': 'Les suggestions apparaissent sous les champs.',
+  'Δες τις': 'Les voir',
+  'Λείπει κάτι; Πάτησε μια γραμμή για να τη βάλεις σε πεδίο.': 'Il manque quelque chose ? Touchez une ligne pour la placer dans un champ.',
+  'Λιγότερες': 'Moins',
+  '+{n} ακόμη': '+{n} de plus',
+  'Βάλε σε…': 'Placer dans…',
+  'Κείμενο (διόρθωσέ το αν χρειάζεται)': 'Texte (corrigez-le si nécessaire)',
+  'Μπήκε στο πεδίο «{field}»': 'Ajouté au champ « {field} »',
+  'Τώρα: {value}': 'Actuellement : {value}',
 };
 export default FR;
