@@ -769,5 +769,7 @@ const DE: Record<string, string> = {
   'Περισσότερα': 'Mehr',
   '{n} εκπρόθεσμη': '{n} überfällig',
   '{n} εκπρόθεσμες': '{n} überfällig',
+  'Με το ιστορικό εργασιών': 'Mit Service-Verlauf',
+  'Τι έγινε, πότε, κόστος και τεχνικός.': 'Was wann gemacht wurde, Kosten und Techniker.',
 };
 export default DE;

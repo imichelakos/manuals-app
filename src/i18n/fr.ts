@@ -769,5 +769,7 @@ const FR: Record<string, string> = {
   'Περισσότερα': 'Plus',
   '{n} εκπρόθεσμη': '{n} en retard',
   '{n} εκπρόθεσμες': '{n} en retard',
+  'Με το ιστορικό εργασιών': 'Avec l’historique des travaux',
+  'Τι έγινε, πότε, κόστος και τεχνικός.': 'Ce qui a été fait, quand, coût et technicien.',
 };
 export default FR;

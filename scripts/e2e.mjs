@@ -507,8 +507,16 @@ async function webFlow(page, files) {
   await itemTasks.scrollIntoViewIfNeeded();
   await itemTasks.screenshot({ path: path.join(OUT, '36-item-tasks.png') });
   await page.getByRole('button', { name: 'Κάτι χάλασε;' }).click();
+  const historySwitch = claim.getByRole('switch', { name: 'Με το ιστορικό εργασιών' });
+  assert.equal(await historySwitch.getAttribute('aria-checked'), 'false');                           // δεν φεύγει χωρίς να ζητηθεί
   await claim.getByRole('button', { name: 'Δημιουργία PDF' }).click();
-  writeFileSync(path.join(OUT, 'claim-history.pdf'), await openedPdf());
+  const plainPdf = await openedPdf();
+  await ready.getByRole('button', { name: 'Αλλαγές' }).click();
+  await historySwitch.click();
+  await claim.getByRole('button', { name: 'Δημιουργία PDF' }).click();
+  const historyPdf = await openedPdf();
+  writeFileSync(path.join(OUT, 'claim-plain.pdf'), plainPdf);
+  writeFileSync(path.join(OUT, 'claim-history.pdf'), historyPdf);
   await ready.getByRole('button', { name: 'Κλείσιμο' }).click();
 
   await page.goto(`${BASE}#/tasks`);

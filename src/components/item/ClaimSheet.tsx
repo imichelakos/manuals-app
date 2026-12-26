@@ -13,7 +13,7 @@ import { fmtDate, t, tn } from '@/i18n';
 import { storeFile } from '@/services/files';
 import { prepareImage } from '@/services/image';
 import { buildPdf, pdfName } from '@/services/pdf/build';
-import { AutoField, FilePick, IMAGE_TYPES, Segmented } from '@/components/controls';
+import { AutoField, FilePick, IMAGE_TYPES, Segmented, Switch } from '@/components/controls';
 import { IconCamera, IconCheck, IconClose, IconImage } from '@/components/icons';
 import { historyOf } from '@/domain/task';
 import { useTasks } from '@/data/tasks';
@@ -34,6 +34,8 @@ export function ClaimSheet({ item, onClose }: { item: Item; onClose: () => void 
   const day = today();
   const tasks = useTasks();
   const history = useMemo(() => historyOf(tasks.filter((x) => x.itemId === item.id)), [tasks, item.id]);
+  // κλειστό από προεπιλογή: επισκευή από τρίτο, κόστος και όνομα τεχνικού φεύγουν μόνο αν το ζητήσει ο χρήστης
+  const [withHistory, setWithHistory] = useState(false);
   const claim = useMemo(() => claimFor(item, kind, day), [item, kind, day]);
 
   const addPhotos = async (files: File[]) => {
@@ -56,7 +58,7 @@ export function ClaimSheet({ item, onClose }: { item: Item; onClose: () => void 
     try {
       const fresh = photos.map((p, i) => ({ caption: t('Φωτογραφία βλάβης {n}', { n: i + 1 }), blob: p.blob }));
       const receipts = claim.receipts.map((attachment, i) => ({ caption: claim.receipts.length > 1 ? t('Παραστατικό αγοράς {n}', { n: i + 1 }) : t('Παραστατικό αγοράς'), attachment }));
-      const pdf = await buildPdf((files) => claimSpec({ item, kind, claim, problem, today: day, files, history }), receipts, fresh);
+      const pdf = await buildPdf((files) => claimSpec({ item, kind, claim, problem, today: day, files, history: withHistory ? history : [] }), receipts, fresh);
       setMade({ pdf, title: claimTitle(kind), name: pdfName(`${claimTitle(kind)} ${displayName(item)}`), saved: false });
     } catch { toast(t('Το PDF δεν δημιουργήθηκε. Δοκίμασε ξανά.'), 'error'); } finally { setBusy(false); }
   };
@@ -93,6 +95,13 @@ export function ClaimSheet({ item, onClose }: { item: Item; onClose: () => void 
       <ul className="mt-3 divide-y divide-line">
         {claim.checks.map((c) => <CheckRow key={c.field} item={item} field={c.field} present={c.present} until={claim.warranty.until} expired={claim.warranty.state === 'expired'} receipts={claim.receipts.length} />)}
       </ul>
+
+      {history.length > 0 && (
+        <div className="flex items-center justify-between gap-3 border-t border-line py-2.5">
+          <div className="min-w-0"><p className="text-[15px] font-semibold">{t('Με το ιστορικό εργασιών')}</p><p className="text-[13px] leading-snug text-ink-2">{t('Τι έγινε, πότε, κόστος και τεχνικός.')}</p></div>
+          <Switch label={t('Με το ιστορικό εργασιών')} on={withHistory} onChange={setWithHistory} />
+        </div>
+      )}
 
       <label className="label mt-3" htmlFor="claim-problem">{t('Τι συνέβη;')}</label>
       <textarea id="claim-problem" className="input" rows={3} maxLength={2000} value={problem} onChange={(e) => setProblem(e.target.value)}
