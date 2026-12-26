@@ -3,6 +3,7 @@ import { makerSearchSupported } from '@/services/makerSearch';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useItems } from '@/data/library';
+import { usePolicies } from '@/data/policies';
 import { wipeAll } from '@/data/records';
 import { setSettings, useSettings, type Theme } from '@/data/settings';
 import { resetSync } from '@/data/syncRuntime';
@@ -58,6 +59,7 @@ export default function SettingsPage() {
   const s = useSettings();
   const prefersDark = usePrefersDark();
   const items = useItems();
+  const policies = usePolicies();
   const [storage, setStorage] = useState<{ used: number; persisted: boolean | null } | null>(null);
   const [wipe, setWipe] = useState(false);
 
@@ -123,7 +125,7 @@ export default function SettingsPage() {
                   location.reload(); // νέο κλειδί κρυπτογράφησης στην εκκίνηση
                 })()}>{t('Ναι, διαγραφή όλων')}</button>
               </div>
-            ) : <button type="button" className="btn btn-danger" disabled={items.length === 0} onClick={() => setWipe(true)}>{t('Διαγραφή όλων')}</button>}
+            ) : <button type="button" className="btn btn-danger" disabled={items.length + policies.length === 0} onClick={() => setWipe(true)}>{t('Διαγραφή όλων')}</button>}
           </Row>
         </Group>
 

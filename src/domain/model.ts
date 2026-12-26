@@ -9,10 +9,10 @@ import { CATEGORY_IDS } from './categories';
 import { GROUP_IDS } from './groups';
 
 /** Ημερομηνία ημερολογίου «ΕΕΕΕ-ΜΜ-ΗΗ» (χωρίς ώρα/ζώνη: η εγγύηση μετρά ημέρες, όχι στιγμές). */
-const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+export const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 export const idSchema = z.string().min(8).max(64).regex(/^[A-Za-z0-9_-]+$/);
 const id = idSchema;
-const short = z.string().max(300);
+export const short = z.string().max(300);
 
 export const attachmentKinds = ['manual', 'receipt', 'cover', 'other'] as const;
 export type AttachmentKind = (typeof attachmentKinds)[number];

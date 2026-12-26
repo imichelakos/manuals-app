@@ -51,7 +51,7 @@ test('dueReminders: όσες «χτύπησαν», νεότερες πρώτα·
   const mk = (id: string, date: string, months: number): Item => ({ ...emptyItem(1), id, name: id, purchase: { date }, warranty: { months } });
   const items = [mk('soon', '2025-12-01', 12), mk('gone', '2025-10-10', 12), mk('old', '2020-01-01', 12), mk('later', '2026-06-01', 12)];
   const due = dueReminders(items, { today: '2026-11-22', daysBefore: [30], lookbackDays: 365 });
-  assert.deepEqual(due.map((r) => `${r.itemId}:${r.kind}`), ['soon:before', 'gone:day']); // «old»: πέρα από το όριο· «later»: όχι ακόμη
+  assert.deepEqual(due.map((r) => `${r.recordId}:${r.kind}`), ['soon:before', 'gone:day']); // «old»: πέρα από το όριο· «later»: όχι ακόμη
   assert.equal(due[0]!.key, 'soon:before:30:2026-12-01');
 });
 

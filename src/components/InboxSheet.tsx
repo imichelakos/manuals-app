@@ -1,11 +1,11 @@
 /**
- * Λίστα ειδοποιήσεων (data/inbox): υπενθυμίσεις εγγύησης που έχουν «χτυπήσει». Πάτημα → καρτέλα του προϊόντος.
+ * Λίστα ειδοποιήσεων (data/inbox): υπενθυμίσεις λήξης που έχουν «χτυπήσει». Πάτημα → το προϊόν ή το ασφαλιστήριο.
  * Διαγραφή με σύρσιμο προς τα αριστερά, ή με το κουμπί × (για όσους δεν μπορούν ή δεν θέλουν να σύρουν, π.χ. VoiceOver).
  */
 import { useNavigate } from 'react-router';
 import type { DueReminder } from '@/domain/reminders';
 import { dismiss, useInbox } from '@/data/inbox';
-import { reminderMessage } from '@/data/reminderRuntime';
+import { reminderMessage, reminderPath } from '@/data/reminderRuntime';
 import { daysBetween, today } from '@/domain/dates';
 import { fmtDate, t, tn } from '@/i18n';
 import { Sheet } from './Sheet';
@@ -28,7 +28,7 @@ export function InboxSheet({ onClose }: { onClose: () => void }) {
         <>
           <p className="mb-3 text-[13px] text-ink-3">{t('Σύρε αριστερά για διαγραφή.')}</p>
           <ul className="space-y-2.5">
-            {list.map((r) => <Row key={r.key} r={r} onOpen={() => { onClose(); nav(`/item/${r.itemId}`); }} />)}
+            {list.map((r) => <Row key={r.key} r={r} onOpen={() => { onClose(); nav(reminderPath(r)); }} />)}
           </ul>
         </>
       )}
@@ -39,6 +39,7 @@ export function InboxSheet({ onClose }: { onClose: () => void }) {
 /** Ο τίτλος στη λίστα λογαριάζεται από ΣΗΜΕΡΑ (η ειδοποίηση μπορεί να «χτύπησε» μέρες πριν). */
 function title(r: DueReminder): string {
   const left = daysBetween(today(), r.until) ?? 0;
+  if (r.about === 'policy') return left < 0 ? t('Το ασφαλιστήριο έληξε') : left === 0 ? t('Το ασφαλιστήριο λήγει σήμερα') : tn(left, 'Το ασφαλιστήριο λήγει σε {n} ημέρα', 'Το ασφαλιστήριο λήγει σε {n} ημέρες');
   return left < 0 ? t('Η εγγύηση έληξε') : left === 0 ? t('Η εγγύηση λήγει σήμερα') : tn(left, 'Η εγγύηση λήγει σε {n} ημέρα', 'Η εγγύηση λήγει σε {n} ημέρες');
 }
 

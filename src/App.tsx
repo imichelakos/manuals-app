@@ -12,6 +12,7 @@ import LibraryPanel from '@/pages/LibraryPanel';
 const ItemPage = lazy(() => import('@/pages/ItemPage'));
 const ScanPage = lazy(() => import('@/pages/ScanPage'));
 const SettingsPage = lazy(() => import('@/pages/SettingsPage'));
+const InsurancePage = lazy(() => import('@/pages/InsurancePage'));
 const SourcesPage = lazy(() => import('@/pages/SourcesPage'));
 import { Toasts } from '@/components/Toast';
 import { SharedInboxSheet } from '@/components/SharedInboxSheet';
@@ -20,7 +21,7 @@ import { useLocked } from '@/data/appLock';
 import { IconLibrary, IconScan, IconSettings } from '@/components/icons';
 
 let remindersStarted = false;
-function startRemindersOnce(open: (id: string) => void) {
+function startRemindersOnce(open: (path: string) => void) {
   if (remindersStarted) return;
   remindersStarted = true;
   startReminders(open);
@@ -30,8 +31,8 @@ export default function App() {
   const wide = useWide();
   const locked = useLocked();
   const navigate = useNavigate();
-  // υπενθυμίσεις εγγύησης: πάτημα στην ειδοποίηση → καρτέλα του προϊόντος
-  useEffect(() => { startRemindersOnce((id) => navigate(`/item/${id}`)); }, [navigate]);
+  // πάτημα σε ειδοποίηση λήξης → το προϊόν ή το ασφαλιστήριο
+  useEffect(() => { startRemindersOnce((path) => void navigate(path)); }, [navigate]);
   const { pathname, state } = useLocation();
   // στη σάρωση η μπάρα καρτελών κρύβεται: μία δουλειά τη φορά
   const showTabs = !wide && !pathname.startsWith('/scan');
@@ -47,6 +48,7 @@ export default function App() {
           <Route path="/item/:id" element={<ItemPage key={(state as { shared?: string } | null)?.shared} />} />
           <Route path="/scan" element={<ScanPage />} />
           <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/insurance" element={<InsurancePage />} />
           <Route path="/sources" element={<SourcesPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
@@ -84,8 +86,8 @@ function Rail() {
   const { pathname } = useLocation();
   const cls = (on: boolean) =>
     `flex w-full flex-col items-center gap-1 rounded-2xl py-2.5 text-[11px] font-semibold transition ${on ? 'bg-accent-soft text-accent' : 'text-ink-3 hover:bg-surface-2'}`;
-  // η καρτέλα ενός προϊόντος ανήκει στη Βιβλιοθήκη
-  const inLibrary = pathname === '/' || pathname.startsWith('/item/');
+  // η καρτέλα ενός προϊόντος και η ασφάλεια σπιτιού ανήκουν στη Βιβλιοθήκη
+  const inLibrary = pathname === '/' || pathname.startsWith('/item/') || pathname === '/insurance';
   return (
     <nav aria-label={t('Κύρια πλοήγηση')} className="flex h-dvh flex-col items-center gap-2 border-r border-line px-2 pb-4 pt-[calc(1rem+env(safe-area-inset-top))]">
       <NavLink to="/scan" aria-label={t('Σάρωση εντύπου')} className="mb-3 flex size-14 items-center justify-center rounded-2xl bg-accent text-3xl text-accent-ink shadow-[0_8px_24px_-8px_var(--accent)] transition active:scale-95"><IconScan /></NavLink>

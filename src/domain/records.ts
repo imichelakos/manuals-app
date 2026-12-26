@@ -10,6 +10,7 @@
  */
 import { z } from 'zod';
 import { idSchema, itemSchema, type Item } from './model';
+import { policySchema, type Policy } from './policy';
 
 const foreignSchema = z.looseObject({
   id: idSchema,
@@ -20,13 +21,17 @@ const foreignSchema = z.looseObject({
 });
 /** Εγγραφή άγνωστου είδους: μόνο ό,τι χρειάζονται οι κοινοί κανόνες, τα υπόλοιπα πεδία περνούν όπως ήρθαν. */
 export type ForeignRecord = z.infer<typeof foreignSchema>;
-export type LibraryRecord = Item | ForeignRecord;
+export type LibraryRecord = Item | Policy | ForeignRecord;
+
+/** Τα είδη που γνωρίζει αυτή η έκδοση, εκτός από το προϊόν. */
+const SCHEMAS = new Map<unknown, z.ZodType<LibraryRecord>>([['policy', policySchema]]);
 
 export const isItem = (r: LibraryRecord): r is Item => !('type' in r);
+export const isPolicy = (r: LibraryRecord): r is Policy => 'type' in r && r.type === 'policy';
 
 /** Έλεγχος εγγραφής που έρχεται από δίσκο, αντίγραφο ή συγχρονισμό. null: άκυρη. */
 export function parseRecord(raw: unknown): LibraryRecord | null {
-  const typed = typeof raw === 'object' && raw !== null && 'type' in raw;
-  const p = (typed ? foreignSchema : itemSchema).safeParse(raw);
+  const schema: z.ZodType<LibraryRecord> = typeof raw === 'object' && raw !== null && 'type' in raw ? SCHEMAS.get(raw.type) ?? foreignSchema : itemSchema;
+  const p = schema.safeParse(raw);
   return p.success ? p.data : null;
 }

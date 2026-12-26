@@ -1,5 +1,5 @@
 /**
- * Υπενθυμίσεις λήξης εγγύησης: ΠΟΙΕΣ και ΠΟΤΕ. Καθαρός υπολογισμός από τα προϊόντα — το προγραμματισμό στη συσκευή τον
+ * Υπενθυμίσεις λήξης (εγγυήσεις και ασφαλιστήρια): ΠΟΙΕΣ και ΠΟΤΕ. Καθαρός υπολογισμός από τις εγγραφές — το προγραμματισμό στη συσκευή τον
  * κάνει το services/notifications.
  *
  * Για κάθε ζωντανό προϊόν με εγγύηση που δεν έχει λήξει: μία υπενθύμιση για κάθε τιμή του `daysBefore` (έως
@@ -9,12 +9,16 @@
  */
 import { displayName, type Item } from './model';
 import { addDays, type IsoDate } from './dates';
+import type { Policy } from './policy';
 import { partUntil, warrantyUntil } from './warranty';
 
 export interface Reminder {
-  /** σταθερό θετικό ακέραιο id (ίδιο για το ίδιο προϊόν και είδος) */
+  /** σταθερό θετικό ακέραιο id (ίδιο για την ίδια εγγραφή και είδος) */
   id: number;
-  itemId: string;
+  /** τι λήγει: εγγύηση προϊόντος ή ασφαλιστήριο */
+  about: 'warranty' | 'policy';
+  /** η εγγραφή που ανοίγει με το πάτημα: προϊόν ή ασφαλιστήριο, ανάλογα με το `about` */
+  recordId: string;
   kind: 'before' | 'day';
   /** ημερομηνία ειδοποίησης (ΕΕΕΕ-ΜΜ-ΗΗ, ώρα 10:00 τοπική) */
   date: IsoDate;
@@ -41,16 +45,20 @@ export function normalizeOffsets(v: unknown): number[] {
  * FNV-1a 32 bit, περιορισμένο στο 1…2^31−1 (θετικό int για το plugin). `days`: για τις «πριν» (μία ανά πλήθος ημερών).
  * `partId`: για εγγύηση μέρους (η κύρια εγγύηση κρατά τα ίδια id με πριν).
  */
-export function reminderId(itemId: string, kind: Reminder['kind'], days = 0, partId?: string): number {
+export function reminderId(recordId: string, kind: Reminder['kind'], days = 0, partId?: string): number {
   let h = 0x811c9dc5;
-  const base = kind === 'before' ? `${itemId}:before:${days}` : `${itemId}:${kind}`;
+  const base = kind === 'before' ? `${recordId}:before:${days}` : `${recordId}:${kind}`;
   for (const ch of partId ? `${base}:part:${partId}` : base) { h ^= ch.charCodeAt(0); h = Math.imul(h, 0x01000193) >>> 0; }
   return (h % 0x7ffffffe) + 1;
 }
 
-/** Οι εγγυήσεις ενός προϊόντος: η κύρια και όσες έχουν τα μέρη του, με τη λήξη και το όνομα για το κείμενο. */
+export type ReminderSource = Item | Policy;
+const aboutOf = (r: ReminderSource): Reminder['about'] => ('type' in r ? 'policy' : 'warranty');
+
+/** Ό,τι λήγει σε μια εγγραφή: η κύρια εγγύηση και όσες έχουν τα μέρη του προϊόντος, ή το ασφαλιστήριο. */
 interface Coverage { until: IsoDate; name: string; partId?: string; part?: string }
-function coverages(i: Item): Coverage[] {
+function coverages(i: ReminderSource): Coverage[] {
+  if ('type' in i) return i.until ? [{ until: i.until, name: i.company.trim() || i.number.trim() }] : [];
   const name = displayName(i);
   const out: Coverage[] = [];
   const main = warrantyUntil(i);
@@ -62,7 +70,7 @@ function coverages(i: Item): Coverage[] {
   return out;
 }
 
-export function planReminders(items: Item[], o: { today: IsoDate; daysBefore: number[]; limit: number }): Reminder[] {
+export function planReminders(items: ReminderSource[], o: { today: IsoDate; daysBefore: number[]; limit: number }): Reminder[] {
   const out: Reminder[] = [];
   for (const i of items) {
     if (i.deleted) continue;
@@ -72,9 +80,9 @@ export function planReminders(items: Item[], o: { today: IsoDate; daysBefore: nu
       for (const days of normalizeOffsets(o.daysBefore)) {
         const before = addDays(until, -days);
         // «πριν»: μόνο αν είναι αυστηρά μετά από σήμερα (σήμερα στις 10:00 μπορεί να έχει ήδη περάσει)
-        if (before && before > o.today) out.push({ id: reminderId(i.id, 'before', days, partId), itemId: i.id, kind: 'before', date: before, name, until, daysLeft: days, partId, part });
+        if (before && before > o.today) out.push({ id: reminderId(i.id, 'before', days, partId), about: aboutOf(i), recordId: i.id, kind: 'before', date: before, name, until, daysLeft: days, partId, part });
       }
-      if (until > o.today) out.push({ id: reminderId(i.id, 'day', 0, partId), itemId: i.id, kind: 'day', date: until, name, until, daysLeft: 0, partId, part });
+      if (until > o.today) out.push({ id: reminderId(i.id, 'day', 0, partId), about: aboutOf(i), recordId: i.id, kind: 'day', date: until, name, until, daysLeft: 0, partId, part });
     }
   }
   return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.id - b.id)).slice(0, o.limit);
@@ -87,7 +95,7 @@ export function planReminders(items: Item[], o: { today: IsoDate; daysBefore: nu
  */
 export interface DueReminder extends Reminder { key: string }
 
-export function dueReminders(items: Item[], o: { today: IsoDate; daysBefore: number[]; lookbackDays: number }): DueReminder[] {
+export function dueReminders(items: ReminderSource[], o: { today: IsoDate; daysBefore: number[]; lookbackDays: number }): DueReminder[] {
   const oldest = addDays(o.today, -o.lookbackDays);
   if (!oldest) return [];
   const out: DueReminder[] = [];
@@ -97,7 +105,7 @@ export function dueReminders(items: Item[], o: { today: IsoDate; daysBefore: num
       const scope = partId ? `${i.id}:part:${partId}` : i.id;
       const add = (kind: Reminder['kind'], date: IsoDate | null, daysLeft: number) => {
         if (!date || date > o.today || date < oldest) return;
-        out.push({ id: reminderId(i.id, kind, daysLeft, partId), key: kind === 'before' ? `${scope}:before:${daysLeft}:${until}` : `${scope}:day:${until}`, itemId: i.id, kind, date, name, until, daysLeft, partId, part });
+        out.push({ id: reminderId(i.id, kind, daysLeft, partId), key: kind === 'before' ? `${scope}:before:${daysLeft}:${until}` : `${scope}:day:${until}`, about: aboutOf(i), recordId: i.id, kind, date, name, until, daysLeft, partId, part });
       };
       // οι «νωρίτερες» έχουν νόημα μόνο μέχρι να λήξει η εγγύηση· μετά μένει μόνο αυτή της ημέρας λήξης. Από τις «πριν»
       // που έχουν ήδη χτυπήσει κρατιέται μόνο η πιο πρόσφατη: οι παλαιότερες λένε το ίδιο με λιγότερη ακρίβεια.
