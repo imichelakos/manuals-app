@@ -12,6 +12,7 @@ import { loadLibrary } from '@/data/library';
 import { openVault } from '@/data/vault';
 import { VaultProblem } from '@/components/VaultProblem';
 import { startSync } from '@/data/syncRuntime';
+import { startSharedInbox } from '@/data/sharedInbox';
 import { startPagesBackfill } from '@/data/pagesBackfill';
 import { loadLanguage } from '@/i18n';
 
@@ -36,5 +37,6 @@ void (async () => {
   await loadLibrary().catch(() => { /* η βάση δεν άνοιξε: η εφαρμογή ξεκινά άδεια αντί να μείνει λευκή οθόνη */ });
   root.render(<StrictMode><Router><App /></Router></StrictMode>);
   startSync();
+  startSharedInbox();
   startPagesBackfill();
 })();

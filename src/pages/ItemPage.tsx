@@ -1,6 +1,6 @@
 /** Η καρτέλα ενός προϊόντος: εγχειρίδιο, σύνδεσμοι, εγγύηση, παραστατικό, στοιχεία, σημειώσεις. Κάθε αλλαγή αποθηκεύεται μόνη της. */
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { categoryById } from '@/domain/categories';
 import { coverOf, displayName } from '@/domain/model';
 import { deleteItem, useItem } from '@/data/library';
@@ -27,6 +27,7 @@ export default function ItemPage() {
   const nav = useNavigate();
   const wide = useWide();
   const [params, setParams] = useSearchParams();
+  const { state } = useLocation();
   // μετά τη σάρωση (?find=1) ανοίγει κατευθείαν η εύρεση του ψηφιακού
   const [find, setFind] = useState(() => params.get('find') === '1');
   // μόνο τότε: το εγχειρίδιο κατεβαίνει αυτόματα από το QR του εντύπου, αν υπάρχει
@@ -40,8 +41,8 @@ export default function ItemPage() {
   const cover = item ? coverOf(item) : undefined;
   const coverUrl = useBlobUrl(cover?.blobId);
 
-  // το ?find / ?edit φεύγει από τη διεύθυνση, για να μην ξανανοίξει με «πίσω» ή ανανέωση
-  useEffect(() => { if (params.size) setParams({}, { replace: true }); }, [params, setParams]);
+  // το ?find / ?edit φεύγει από τη διεύθυνση, για να μην ξανανοίξει με «πίσω» ή ανανέωση· το state μένει (κλειδί της καρτέλας στο App)
+  useEffect(() => { if (params.size) setParams({}, { replace: true, state }); }, [params, setParams, state]);
 
   if (!item) {
     return (

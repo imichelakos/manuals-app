@@ -13,31 +13,23 @@ import { classifyCode } from '@/domain/codes';
 import { ENGINES, localManualLanguage, manualQueries } from '@/domain/manualSearch';
 import { updateItem } from '@/data/library';
 import { useSettings } from '@/data/settings';
-import { downloadPdf, pageDownloadSupported, type DownloadFailure, type DownloadProgress } from '@/services/download';
+import { rememberSearch } from '@/data/sharedInbox';
+import { downloadPdf, pageDownloadSupported, type DownloadProgress } from '@/services/download';
 import type { PdfLink } from '@/domain/pdfLinks';
-import { prettySize } from '@/services/files';
 import { storeFile } from '@/services/files';
 import { manualBrowserAvailable, searchManual } from '@/services/manualBrowser';
-import { fmtPercent, languageName, t, userLanguages } from '@/i18n';
+import { languageName, t, userLanguages } from '@/i18n';
 import { Sheet } from '@/components/Sheet';
 import { ExternalLink } from '@/components/ExternalLink';
 import { DOC_TYPES, FilePick } from '@/components/controls';
 import { toast } from '@/components/Toast';
 import { addFiles } from './Documents';
+import { DownloadProgressBar, FoundPdfs, failText } from './DownloadStatus';
 import { IconCamera, IconCheck, IconDownload, IconExternal, IconQr, IconRecycle, IconSearch, IconUpload } from '@/components/icons';
 import { CameraPick } from '@/components/CameraPick';
 
 /** από ποιο βήμα ξεκίνησε το κατέβασμα: εκεί φαίνονται η πρόοδος και τα PDF της σελίδας */
 type Source = 'qr' | 'search';
-
-const failText = (r: DownloadFailure): string =>
-  r === 'bad-url' ? t('Αυτή δεν μοιάζει με διεύθυνση ιστοσελίδας.')
-    : r === 'insecure' ? t('Κατεβάζω μόνο από ασφαλείς διευθύνσεις (https).')
-    : r === 'not-pdf' ? t('Η διεύθυνση δεν δίνει αρχείο PDF — ίσως είναι η σελίδα που το περιέχει.')
-    : r === 'too-big' ? t('Το αρχείο είναι πολύ μεγάλο (όριο 200 MB).')
-    : r === 'http' ? t('Ο ιστότοπος απάντησε με σφάλμα — ίσως η διεύθυνση δεν ισχύει πια.')
-    : r === 'network' ? t('Το κατέβασμα απέτυχε. Έλεγξε τη σύνδεση και δοκίμασε ξανά.')
-    : t('Ο ιστότοπος δεν επιτρέπει απευθείας κατέβασμα από την εφαρμογή.');
 
 export function FindManualSheet({ item, autoQr = false, onClose }: { item: Item; autoQr?: boolean; onClose: () => void }) {
   const { engine } = useSettings();
@@ -102,6 +94,7 @@ export function FindManualSheet({ item, autoQr = false, onClose }: { item: Item;
 
   /** αναζήτηση στο Safari της εφαρμογής· ό,τι αποθηκεύσει ο χρήστης από την Κοινοποίηση κατεβαίνει εδώ */
   const search = async (target: string) => {
+    rememberSearch(item.id); // αν ο χρήστης βρει το εγχειρίδιο αργότερα, από το δικό του Safari
     let saved: string | null = null;
     try { saved = await searchManual(target, t('Αποθήκευση στο προϊόν')); }
     catch { toast(t('Η αναζήτηση δεν άνοιξε. Δοκίμασε ξανά.'), 'error'); }
@@ -145,8 +138,8 @@ export function FindManualSheet({ item, autoQr = false, onClose }: { item: Item;
               </div>
             </div>
           ))}
-          {progress?.from === 'qr' && <Progress p={progress.p} onCancel={() => abort.current?.abort()} />}
-          {found?.from === 'qr' && <FoundPdfs found={found} busy={busy} onPick={(u) => void fetchPdf(u, 'qr', true)} />}
+          {progress?.from === 'qr' && <DownloadProgressBar p={progress.p} onCancel={() => abort.current?.abort()} />}
+          {found?.from === 'qr' && <FoundPdfs links={found.links} busy={busy} onPick={(u) => void fetchPdf(u, 'qr', true)} />}
           {blocked?.from === 'qr' && <Blocked url={blocked.url} />}
         </Step>
       )}
@@ -170,8 +163,8 @@ export function FindManualSheet({ item, autoQr = false, onClose }: { item: Item;
             <p className="mt-2 text-[13px] leading-relaxed text-ink-3">{manualBrowserAvailable
               ? t('Προτίμησε τη σελίδα του κατασκευαστή. Όταν βρεις το εγχειρίδιο ή τη σελίδα του, πάτα Κοινοποίηση και «Αποθήκευση στο προϊόν».')
               : t('Ανοίγει στο {engine}. Προτίμησε τη σελίδα του κατασκευαστή. Αντίγραψε τη διεύθυνση του PDF και γύρνα εδώ.', { engine: ENGINES[engine].name })}</p>
-            {progress?.from === 'search' && <Progress p={progress.p} onCancel={() => abort.current?.abort()} />}
-            {found?.from === 'search' && <FoundPdfs found={found} busy={busy} onPick={(u) => void fetchPdf(u, 'search', true)} />}
+            {progress?.from === 'search' && <DownloadProgressBar p={progress.p} onCancel={() => abort.current?.abort()} />}
+            {found?.from === 'search' && <FoundPdfs links={found.links} busy={busy} onPick={(u) => void fetchPdf(u, 'search', true)} />}
             {blocked?.from === 'search' && <Blocked url={blocked.url} />}
           </>}
       </Step>
@@ -186,58 +179,12 @@ export function FindManualSheet({ item, autoQr = false, onClose }: { item: Item;
   );
 }
 
-/**
- * Πρόοδος κατεβάσματος: μπάρα και «Κατεβάζω… 42%», με «Άκυρο». Όταν ο ιστότοπος δεν δηλώνει μέγεθος: μπάρα που κινείται
- * και τα MB ως τώρα.
- */
-function Progress({ p, onCancel }: { p: DownloadProgress | null; onCancel: () => void }) {
-  const share = p?.total ? Math.min(1, p.bytes / p.total) : null;
-  const amount = share !== null ? fmtPercent(share) : p ? prettySize(p.bytes) : '';
-  return (
-    <div className="mt-2.5 rounded-2xl bg-surface-2 p-3" role="status">
-      <div className="flex items-center gap-3">
-        <span className="flex-1 text-[14px] font-semibold">{amount ? t('Κατεβάζω… {amount}', { amount }) : t('Κατεβάζω…')}</span>
-        <button type="button" className="btn btn-plain min-h-9 px-3 py-1 text-sm" onClick={onCancel}>{t('Άκυρο')}</button>
-      </div>
-      <div className="mt-2 h-2 overflow-hidden rounded-full bg-line" role="progressbar" aria-label={t('Πρόοδος κατεβάσματος')}
-        aria-valuemin={0} aria-valuemax={100} aria-valuenow={share !== null ? Math.round(share * 100) : undefined}>
-        {share !== null
-          ? <div className="h-full rounded-full bg-accent transition-[width] duration-200" style={{ width: `${share * 100}%` }} />
-          : <div className="h-full w-1/3 animate-pulse rounded-full bg-accent" />}
-      </div>
-    </div>
-  );
-}
-
 /** Ο ιστότοπος δεν άφησε το κατέβασμα: άνοιγμα της διεύθυνσης, αποθήκευση στα Αρχεία, εισαγωγή από κάτω. */
 function Blocked({ url }: { url: string }) {
   return (
     <div className="mt-2.5 rounded-2xl bg-warn-soft p-3.5 text-[14px] leading-relaxed text-warn">
       <p>{t('Άνοιξε τη διεύθυνση, αποθήκευσε το PDF στα Αρχεία σου και μετά κάνε «Εισαγωγή αρχείου» από κάτω.')}</p>
       <ExternalLink href={url} className="btn mt-2 min-h-9 bg-surface px-3 py-1 text-sm text-ink"><IconExternal className="text-base" />{t('Άνοιγμα')}</ExternalLink>
-    </div>
-  );
-}
-
-/** Η διεύθυνση ήταν ιστοσελίδα: τα PDF που βρέθηκαν σε αυτήν· πάτημα → κατέβασμα. */
-function FoundPdfs({ found, busy, onPick }: { found: { page: string; links: PdfLink[] }; busy: boolean; onPick: (url: string) => void }) {
-  return (
-    <div className="mt-2.5 rounded-2xl bg-surface-2 p-3">
-      <p className="text-[14px] leading-snug">{t('Η διεύθυνση είναι ιστοσελίδα. Βρήκα σε αυτήν αυτά τα PDF — διάλεξε το εγχειρίδιο:')}</p>
-      <ul className="mt-2 space-y-1.5">
-        {found.links.map((l) => (
-          <li key={l.url}>
-            <button type="button" disabled={busy} onClick={() => onPick(l.url)}
-              className="flex w-full items-center gap-2.5 rounded-xl bg-surface p-2.5 text-left disabled:opacity-50">
-              <IconDownload className="shrink-0 text-lg text-accent" />
-              <span className="min-w-0">
-                <span className="line-clamp-2 break-words text-[14px] font-semibold leading-snug">{l.title}</span>
-                <span className="block truncate text-[12px] text-ink-2">{l.url.replace(/^https:\/\//, '')}</span>
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }

@@ -42,7 +42,7 @@ export function BackupSettings() {
   const submit = async (password: string): Promise<string | null> => {
     if (!sheet) return null;
     try {
-      if (sheet.mode === 'export') await saveFile(await exportBackup(password), `manuals-backup-${today()}.${BACKUP_EXTENSION}`);
+      if (sheet.mode === 'export') await saveFile(await exportBackup(password), `manualex-backup-${today()}.${BACKUP_EXTENSION}`);
       else done(await importBackup(sheet.file, password));
       setSheet(null);
       return null;

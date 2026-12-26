@@ -19,6 +19,7 @@ import { FilterSheet } from '@/components/FilterSheet';
 import { RecyclingCard, type RecyclingFilter } from '@/components/RecyclingCard';
 import { InboxSheet } from '@/components/InboxSheet';
 import { useInbox } from '@/data/inbox';
+import { SharedInboxBanner } from '@/components/SharedInboxSheet';
 import { IconBell, IconClose, IconFilter, IconPlus, IconRecycle, IconScan, IconSearch, IconShield, IconFile } from '@/components/icons';
 
 export default function LibraryPanel() {
@@ -75,6 +76,7 @@ export default function LibraryPanel() {
         </button>
       </header>
 
+      <SharedInboxBanner />
       {items.length === 0 ? <Empty /> : (
         <>
           {!query && <RecyclingCard stats={recycling} active={recyclingOn} onPick={pickRecycling} />}

@@ -23,7 +23,7 @@
 
 Πηγή: [Enabling CloudKit in Your App](https://developer.apple.com/documentation/cloudkit/enabling-cloudkit-in-your-app).
 
-1. **Πρώτα οριστικοποίησε το bundle identifier** (`appId` στο `capacitor.config.ts`). Το container παίρνει το όνομα
+1. Bundle identifier: οριστικό `gr.yiami.manuals` (25/12/2026). Το container παίρνει το όνομα
    `iCloud.<bundle id>` και, κατά την Apple, «δεν μπορεί να διαγραφεί ή να μετονομαστεί» αφού δημιουργηθεί.
 2. Στόχος App → *Signing & Capabilities* → *Automatically manage signing* και ομάδα ανάπτυξης.
 3. *+ Capability* → **iCloud** → επίλεξε **CloudKit** → επίλεξε το container. (Το Xcode προσθέτει και τα Push Notifications.)

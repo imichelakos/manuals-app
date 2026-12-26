@@ -8,7 +8,7 @@ import { brandQueries, describesBrand, sameWord } from '@/domain/brandLookup';
 
 const API = 'https://www.wikidata.org/w/api.php';
 // ΕΚΚΡΕΜΕΙ (ROADMAP): email επικοινωνίας της εφαρμογής, πριν από το App Store
-const AGENT = 'Manuals/1.0 (contact pending)';
+const AGENT = 'Manualex/1.0 (contact pending)';
 /** όριο αιτημάτων ανά σάρωση και χρόνου ανά αίτημα */
 const MAX_REQUESTS = 15;
 const TIMEOUT_MS = 4000;

@@ -14,6 +14,7 @@ const ScanPage = lazy(() => import('@/pages/ScanPage'));
 const SettingsPage = lazy(() => import('@/pages/SettingsPage'));
 const SourcesPage = lazy(() => import('@/pages/SourcesPage'));
 import { Toasts } from '@/components/Toast';
+import { SharedInboxSheet } from '@/components/SharedInboxSheet';
 import { LockScreen } from '@/components/LockScreen';
 import { useLocked } from '@/data/appLock';
 import { IconLibrary, IconScan, IconSettings } from '@/components/icons';
@@ -31,7 +32,7 @@ export default function App() {
   const navigate = useNavigate();
   // υπενθυμίσεις εγγύησης: πάτημα στην ειδοποίηση → καρτέλα του προϊόντος
   useEffect(() => { startRemindersOnce((id) => navigate(`/item/${id}`)); }, [navigate]);
-  const { pathname } = useLocation();
+  const { pathname, state } = useLocation();
   // στη σάρωση η μπάρα καρτελών κρύβεται: μία δουλειά τη φορά
   const showTabs = !wide && !pathname.startsWith('/scan');
   return (
@@ -42,7 +43,8 @@ export default function App() {
         <Suspense fallback={null}>
         <Routes>
           <Route path="/" element={wide ? <Welcome /> : <LibraryPanel />} />
-          <Route path="/item/:id" element={<ItemPage />} />
+          {/* έγγραφο από την Κοινοποίηση: η καρτέλα ανοίγει από την αρχή, χωρίς φύλλα που είχαν μείνει ανοιχτά */}
+          <Route path="/item/:id" element={<ItemPage key={(state as { shared?: string } | null)?.shared} />} />
           <Route path="/scan" element={<ScanPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/sources" element={<SourcesPage />} />
@@ -51,6 +53,8 @@ export default function App() {
         </Suspense>
       </main>
       {showTabs && <Tabs />}
+      {/* ποτέ πάνω από το κλείδωμα ή στη μέση μιας σάρωσης */}
+      {!locked && !pathname.startsWith('/scan') && <SharedInboxSheet />}
       <Toasts />
       {locked && <LockScreen />}
     </div>
