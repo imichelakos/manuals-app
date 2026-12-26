@@ -12,6 +12,7 @@ import { ConfirmDelete } from '@/components/controls';
 import { WarrantyBadge } from '@/components/WarrantyBadge';
 import { ManualSection, OtherDocsSection, ReceiptSection } from '@/components/item/Documents';
 import { FindManualSheet } from '@/components/item/FindManualSheet';
+import { HistorySection } from '@/components/item/HistorySection';
 import { LinksSection } from '@/components/item/Links';
 import { WarrantySection } from '@/components/item/Warranty';
 import { DetailsSection, NotesSection } from '@/components/item/Details';
@@ -88,6 +89,7 @@ export default function ItemPage() {
         <div ref={purchaseRef} className="scroll-mt-4"><WarrantySection item={item} receipt={receipt} /></div>
         <ReceiptSection item={item} reading={receipt} onReading={(fields) => setReading(fields && { itemId: item.id, fields })}
           onSeeFields={() => purchaseRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
+        <HistorySection item={item} />
         <LinksSection item={item} />
         <OtherDocsSection item={item} />
         <NotesSection item={item} />

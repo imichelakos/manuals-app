@@ -15,12 +15,14 @@ const SettingsPage = lazy(() => import('@/pages/SettingsPage'));
 const ContentsPage = lazy(() => import('@/pages/ContentsPage'));
 const DamagePage = lazy(() => import('@/pages/DamagePage'));
 const InsurancePage = lazy(() => import('@/pages/InsurancePage'));
+const TasksPage = lazy(() => import('@/pages/TasksPage'));
+const TaskPage = lazy(() => import('@/pages/TaskPage'));
 const SourcesPage = lazy(() => import('@/pages/SourcesPage'));
 import { Toasts } from '@/components/Toast';
 import { SharedInboxSheet } from '@/components/SharedInboxSheet';
 import { LockScreen } from '@/components/LockScreen';
 import { useLocked } from '@/data/appLock';
-import { IconLibrary, IconScan, IconSettings } from '@/components/icons';
+import { IconLibrary, IconScan, IconSettings, IconTasks } from '@/components/icons';
 
 let remindersStarted = false;
 function startRemindersOnce(open: (path: string) => void) {
@@ -33,7 +35,7 @@ export default function App() {
   const wide = useWide();
   const locked = useLocked();
   const navigate = useNavigate();
-  // πάτημα σε ειδοποίηση λήξης → το προϊόν ή το ασφαλιστήριο
+  // πάτημα σε ειδοποίηση λήξης → το προϊόν, το ασφαλιστήριο ή η εργασία
   useEffect(() => { startRemindersOnce((path) => void navigate(path)); }, [navigate]);
   const { pathname, state } = useLocation();
   // στη σάρωση η μπάρα καρτελών κρύβεται: μία δουλειά τη φορά
@@ -53,6 +55,8 @@ export default function App() {
           <Route path="/insurance" element={<InsurancePage />} />
           <Route path="/insurance/damage/:id" element={<DamagePage />} />
           <Route path="/insurance/contents" element={<ContentsPage />} />
+          <Route path="/tasks" element={<TasksPage />} />
+          <Route path="/tasks/:id" element={<TaskPage />} />
           <Route path="/sources" element={<SourcesPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
@@ -75,7 +79,11 @@ function Tabs() {
   return (
     <nav aria-label={t('Κύρια πλοήγηση')} className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg/92 px-3 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg">
       <div className="mx-auto flex max-w-md items-center gap-2 py-1.5">
-        <NavLink to="/" end className={tab}><IconLibrary className="text-2xl" />{t('Βιβλιοθήκη')}</NavLink>
+        {/* δύο ίσες πλευρές: η Σάρωση μένει στη μέση της οθόνης */}
+        <div className="flex min-w-0 flex-1">
+          <NavLink to="/" end className={tab}><IconLibrary className="text-2xl" />{t('Βιβλιοθήκη')}</NavLink>
+          <NavLink to="/tasks" className={tab}><IconTasks className="text-2xl" />{t('Εργασίες')}</NavLink>
+        </div>
         <NavLink to="/scan" aria-label={t('Σάρωση εντύπου')} className="-mt-7 flex size-16 shrink-0 items-center justify-center rounded-full bg-accent text-3xl text-accent-ink shadow-[0_8px_24px_-6px_var(--accent)] ring-4 ring-bg transition active:scale-95">
           <IconScan />
         </NavLink>
@@ -96,6 +104,7 @@ function Rail() {
     <nav aria-label={t('Κύρια πλοήγηση')} className="flex h-dvh flex-col items-center gap-2 border-r border-line px-2 pb-4 pt-[calc(1rem+env(safe-area-inset-top))]">
       <NavLink to="/scan" aria-label={t('Σάρωση εντύπου')} className="mb-3 flex size-14 items-center justify-center rounded-2xl bg-accent text-3xl text-accent-ink shadow-[0_8px_24px_-8px_var(--accent)] transition active:scale-95"><IconScan /></NavLink>
       <NavLink to="/" end className={cls(inLibrary)}><IconLibrary className="text-2xl" />{t('Βιβλιοθήκη')}</NavLink>
+      <NavLink to="/tasks" className={({ isActive }) => cls(isActive)}><IconTasks className="text-2xl" />{t('Εργασίες')}</NavLink>
       <NavLink to="/settings" className={({ isActive }) => `${cls(isActive)} mt-auto`}><IconSettings className="text-2xl" />{t('Ρυθμίσεις')}</NavLink>
     </nav>
   );

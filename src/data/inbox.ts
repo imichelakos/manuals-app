@@ -7,6 +7,8 @@ import { dueReminders, type DueReminder } from '@/domain/reminders';
 import { today } from '@/domain/dates';
 import { useItems } from './library';
 import { usePolicies } from './policies';
+import { useTasks } from './tasks';
+import { remindable } from '@/domain/task';
 import { useSettings } from './settings';
 
 const KEY = 'manuals-inbox-dismissed-v1';
@@ -29,9 +31,10 @@ export function dismiss(keys: string[]): void { save(new Set([...dismissed, ...k
 export function useInbox(): DueReminder[] {
   const items = useItems();
   const policies = usePolicies();
+  const tasks = useTasks();
   const { reminderDays } = useSettings();
   const gone = useDismissed();
   const now = today();
-  return useMemo(() => dueReminders([...items, ...policies], { today: now, daysBefore: reminderDays, lookbackDays: LOOKBACK_DAYS }).filter((r) => !gone.has(r.key)),
-    [items, policies, reminderDays, gone, now]);
+  return useMemo(() => dueReminders([...items, ...policies, ...remindable(tasks, items)], { today: now, daysBefore: reminderDays, lookbackDays: LOOKBACK_DAYS }).filter((r) => !gone.has(r.key)),
+    [items, policies, tasks, reminderDays, gone, now]);
 }
