@@ -13,7 +13,12 @@ export type PdfBlock =
   | { type: 'title'; text: string; sub?: string }
   | { type: 'heading'; text: string }
   | { type: 'rows'; rows: [label: string, value: string][] }
-  | { type: 'text'; text: string };
+  | { type: 'text'; text: string }
+  | { type: 'note'; text: string }
+  | { type: 'gap' }
+  /** πλάτη ως μέρη του 1· κελί με «\n»: οι επόμενες γραμμές γράφονται μικρότερες */
+  | { type: 'table'; columns: readonly PdfColumn[]; rows: string[][]; total?: readonly string[] };
+export interface PdfColumn { title: string; width: number; right?: boolean }
 export interface PdfAppendix { caption: string; blob: Blob }
 export interface PdfSpec { title: string; lang: string; blocks: PdfBlock[]; appendix: PdfAppendix[]; footer: string }
 /** failed: λεζάντες αρχείων που δεν μπήκαν (π.χ. PDF με κωδικό) */
@@ -46,6 +51,8 @@ class Writer {
 
   newPage() { this.page = this.doc.addPage([A4.w, A4.h]); this.y = A4.h - MARGIN; }
   gap(h: number) { this.y -= h; }
+  /** Νέα σελίδα αν δεν χωρά αυτό το ύψος (επικεφαλίδα που θα έμενε μόνη στο τέλος). */
+  keep(h: number) { this.room(h); }
   private room(h: number) { if (this.y - h < BOTTOM) this.newPage(); }
 
   private known = (s: string) => [...s].every((c) => this.glyphs.has(c.codePointAt(0)!));
@@ -80,6 +87,33 @@ class Writer {
     }
     this.y -= 7;
     this.page.drawLine({ start: { x: MARGIN, y: this.y }, end: { x: A4.w - MARGIN, y: this.y }, thickness: 0.6, color: LINE });
+  }
+
+  async table(columns: readonly PdfColumn[], rows: string[][], total?: readonly string[]) {
+    const pad = 8;
+    const at = columns.map((_, i) => MARGIN + WIDTH * columns.slice(0, i).reduce((n, c) => n + c.width, 0));
+    const width = (i: number) => WIDTH * columns[i]!.width - pad;
+    const put = async (cells: readonly string[], style: (first: boolean) => { size: number; weight: Weight; color: typeof INK }) => {
+      const laid = columns.map((_, i) => (cells[i] ?? '').split('\n').flatMap((part, n) => { const s = style(n === 0); return this.lines(part, s.size, s.weight, width(i)).map((text) => ({ text, ...s })); }));
+      const height = Math.max(...laid.map((c) => c.reduce((n, l) => n + l.size * 1.4, 0))) + 8;
+      // μια γραμμή του πίνακα δεν χωρίζεται σε δύο σελίδες· στη νέα σελίδα ξαναγράφονται οι τίτλοι
+      if (this.y - height < BOTTOM) { this.newPage(); if (cells !== titles) await put(titles, titleStyle); }
+      const top = this.y;
+      for (const [i, cell] of laid.entries()) {
+        let y = top;
+        for (const l of cell) {
+          y -= l.size * 1.4;
+          await this.line(l.text, columns[i]!.right ? at[i]! + WIDTH * columns[i]!.width - this.widthOf(l.text, l.size, l.weight) : at[i]!, y, l.size, l.weight, l.color);
+        }
+      }
+      this.y = top - height;
+      this.page.drawLine({ start: { x: MARGIN, y: this.y + 2 }, end: { x: A4.w - MARGIN, y: this.y + 2 }, thickness: 0.6, color: LINE });
+    };
+    const titles = columns.map((c) => c.title);
+    const titleStyle = () => ({ size: 9, weight: 'regular' as const, color: MUTED });
+    await put(titles, titleStyle);
+    for (const r of rows) await put(r, (first) => (first ? { size: 10.5, weight: 'regular', color: INK } : { size: 9, weight: 'regular', color: MUTED }));
+    if (total) await put(total, () => ({ size: 10.5, weight: 'bold', color: INK }));
   }
 
   async image(caption: string, img: PDFImage) {
@@ -129,12 +163,16 @@ export async function writePdf(spec: PdfSpec): Promise<PdfResult> {
   w.doc.setProducer('Manualex');
   w.doc.setCreator('Manualex');
 
-  for (const b of spec.blocks) {
+  for (const [i, b] of spec.blocks.entries()) {
     if (b.type === 'title') {
       await w.paragraph(b.text, 22, 'bold');
       if (b.sub) await w.paragraph(b.sub, 12, 'regular', MUTED);
       w.gap(8);
-    } else if (b.type === 'heading') { w.gap(18); await w.paragraph(b.text, 13, 'bold'); w.gap(2); }
+    } else if (b.type === 'heading') { w.gap(18); w.keep(spec.blocks[i + 1]?.type === 'table' ? 64 : 36); // η επικεφαλίδα μένει μαζί με την αρχή όσων ακολουθούν
+      await w.paragraph(b.text, 13, 'bold'); w.gap(2); }
+    else if (b.type === 'table') await w.table(b.columns, b.rows, b.total);
+    else if (b.type === 'gap') w.gap(8);
+    else if (b.type === 'note') { w.gap(12); await w.paragraph(b.text, 9, 'regular', MUTED); }
     else if (b.type === 'rows') for (const [label, value] of b.rows) await w.row(label, value);
     else await w.paragraph(b.text, 11);
   }

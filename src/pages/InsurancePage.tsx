@@ -15,7 +15,8 @@ import { setSettings, useSettings } from '@/data/settings';
 import { useWide } from '@/hooks/useWide';
 import { fmtDate, fmtMoney, t, tn } from '@/i18n';
 import { AutoField, ConfirmDelete, DOC_TYPES, FilePick, Segmented } from '@/components/controls';
-import { CoverageCard } from '@/components/CoverageCard';
+import { CoverageCard } from '@/components/insurance/CoverageCard';
+import { DamageList } from '@/components/insurance/DamageList';
 import { CameraPick } from '@/components/CameraPick';
 import { FileRow, storeFiles } from '@/components/FileRow';
 import { useFileViewer } from '@/components/FileViewer';
@@ -46,6 +47,7 @@ export default function InsurancePage() {
           </section>
         ))}
         {policies.length > 0 && !editing && <CoverageCard />}
+        {policies.length > 0 && !editing && <DamageList />}
         <button type="button" className={`btn w-full ${policies.length ? 'btn-plain' : 'btn-primary'}`} onClick={() => void add()}>
           <IconPlus className="text-xl" />{policies.length ? t('Άλλο ασφαλιστήριο') : t('Προσθήκη ασφαλιστηρίου')}
         </button>

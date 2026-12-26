@@ -2,14 +2,16 @@
  * «Αξία και κεφάλαιο»: όσα έχει καταγράψει ο χρήστης απέναντι στο ασφαλισμένο κεφάλαιο (domain/coverage). Δείχνει
  * αριθμούς και τι λείπει για να είναι σωστοί· για το πόσο να ασφαλιστεί, τον παραπέμπει στον ασφαλιστή του.
  */
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { coverageOf, proportionalApplies, type Coverage } from '@/domain/coverage';
+import { coverageOf, type Coverage } from '@/domain/coverage';
+import { rulesFor } from '@/domain/insuranceRules';
 import { today } from '@/domain/dates';
 import { useItems } from '@/data/library';
 import { useEstimates } from '@/data/estimates';
 import { usePolicies } from '@/data/policies';
 import { fmtMoney, t, tn, userLanguages } from '@/i18n';
+import { DossierSheet } from './DossierSheet';
 
 export function useCoverage(): Coverage {
   const items = useItems(), estimates = useEstimates(), policies = usePolicies();
@@ -22,6 +24,7 @@ const EXAMPLE = 1000;
 
 export function CoverageCard() {
   const c = useCoverage();
+  const [dossier, setDossier] = useState(false);
   const money = (n: number) => fmtMoney(n, c.currency);
   // η μπάρα δείχνει την αξία· το χρωματισμένο μέρος είναι όσο χωρά στο κεφάλαιο
   const covered = c.capital === null || c.total === 0 ? 0 : Math.min(1, c.capital / c.total);
@@ -54,6 +57,8 @@ export function CoverageCard() {
       )}
       {gaps.length > 0 && <p className="mt-3 text-[13px] leading-relaxed text-ink-2">{gaps.join(' · ')}</p>}
       <Link to="/insurance/contents" className="btn btn-plain mt-4 w-full">{t('Αξίες και τι μετράει')}</Link>
+      <button type="button" className="btn btn-soft mt-2.5 w-full" onClick={() => setDossier(true)}>{t('Φάκελος για τον ασφαλιστή')}</button>
+      {dossier && <DossierSheet onClose={() => setDossier(false)} />}
     </section>
   );
 }
@@ -69,7 +74,7 @@ function Verdict({ c, money }: { c: Coverage; money: (n: number) => string }) {
   if (c.over === 0) {
     return <p className="mt-3 rounded-2xl bg-ok-soft p-3.5 text-[14px] leading-relaxed text-ok">{t('Όσα έχεις καταγράψει χωρούν στο κεφάλαιο. Μέτρησε και όσα λείπουν.')}</p>;
   }
-  const proportional = proportionalApplies(userLanguages());
+  const proportional = rulesFor(userLanguages()).proportional;
   return (
     <div className="mt-3 rounded-2xl bg-warn-soft p-3.5 text-[14px] leading-relaxed text-warn">
       <p className="font-bold">{t('{x} πάνω από το κεφάλαιο', { x: money(c.over) })}</p>
