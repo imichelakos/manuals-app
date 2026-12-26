@@ -5,6 +5,7 @@
  * `loadLanguage()` πριν από την πρώτη οθόνη. Αν λείπει μετάφραση εμφανίζεται το ελληνικό (ποτέ κενό)· το CI ελέγχει ότι
  * δεν λείπει καμία (`npm run test:i18n`). Η αλλαγή γλώσσας ξαναφορτώνει την εφαρμογή.
  */
+import { deviceLanguages } from '@/services/region';
 import { LANG_INFO, RELEASED, startLang, type Lang } from './languages';
 
 export { HIDDEN, LANG_INFO, RELEASED, type Lang } from './languages';
@@ -80,7 +81,7 @@ export const fmtPercent = (v: number) => new Intl.NumberFormat(locale(), { style
 /** Οι γλώσσες του χρήστη κατά σειρά προτίμησης: της συσκευής, και στο τέλος της εφαρμογής. */
 export function userLanguages(): string[] {
   const nav = typeof navigator !== 'undefined' ? [...(navigator.languages ?? []), navigator.language].filter(Boolean) : [];
-  return [...nav, lang];
+  return [...(deviceLanguages() ?? nav), lang];
 }
 /** Όνομα γλώσσας στη γλώσσα της εφαρμογής: 'de' → «Γερμανικά» / «German». */
 export function languageName(code: string): string {

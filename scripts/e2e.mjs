@@ -839,7 +839,7 @@ async function iosFlow(files) {
           localStorage.setItem('mock-shared', JSON.stringify(method === 'clear' ? [] : all.filter((e) => e.id !== o.id)));
           return {};
         }
-        if (plugin === 'Region' && method === 'info') return { currency: 'PLN' };
+        if (plugin === 'Region' && method === 'info') return { currency: 'PLN', languages: JSON.parse(localStorage.getItem('mock-languages') ?? 'null') ?? undefined };
         if (plugin === 'Biometric' && method === 'info') return { available: true, type: 'faceID' };
         if (plugin === 'Biometric' && method === 'authenticate') { window.__faceId = (window.__faceId ?? 0) + 1; return { ok: true }; }
         if (plugin === 'FilePreview' && method === 'preview') { (window.__previews ??= []).push(o); return { edited: window.__mockEdited ?? null }; }
@@ -1270,6 +1270,14 @@ async function iosFlow(files) {
   assert.deepEqual(await lp.evaluate(() => window.__downloads), ['https://www.acme.com/d/02.pdf']);
   await lp.getByRole('button', { name: 'Όχι ακόμη' }).click();
   await lp.unroute('https://mock.local/**');
+
+  step('iOS: γλώσσα συσκευής που δεν έχει η εφαρμογή (γαλλικά) → αναζήτηση εγχειριδίου και σε αυτήν');
+  await lp.evaluate(() => localStorage.setItem('mock-languages', JSON.stringify(['fr-FR', 'el-GR'])));
+  await lp.reload();
+  await setModel('WM5678X');                                                                   // άλλο μοντέλο: το ψηφιακό του προηγούμενου υπάρχει ήδη
+  await lp.getByRole('button', { name: /^(Βρες το ψηφιακό εγχειρίδιο|Προσθήκη ή αναζήτηση άλλου)$/ }).click();
+  await lp.getByRole('button', { name: 'Εγχειρίδιο στα Γαλλικά' }).waitFor();
+  await lp.evaluate(() => localStorage.removeItem('mock-languages'));
 
   step('εισαγωγή PDF στη σάρωση — web (χωρίς PDFKit): από το όνομα του αρχείου');
   const pc = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'el-GR' });

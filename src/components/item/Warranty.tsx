@@ -108,9 +108,9 @@ export function WarrantySection({ item, receipt }: { item: Item; receipt?: Recei
         <div>
           <label className="label" htmlFor="w-price">{t('Τιμή')}</label>
           <div className="flex gap-1.5">
-            <AutoField id="w-price" inputMode="decimal" className="input min-w-0" value={amountInput(item.purchase.price)}
+            <AutoField id="w-price" inputMode="decimal" className="input min-w-0 px-2.5" value={amountInput(item.purchase.price)}
               onCommit={(v) => { const price = parseAmount(v) ?? undefined; patch((c) => ({ ...c, purchase: { ...c.purchase, price, currency: price === undefined ? undefined : currency } })); }} />
-            <select aria-label={t('Νόμισμα')} className="input w-[4.75rem] shrink-0 px-2" value={currency}
+            <select aria-label={t('Νόμισμα')} className="input w-[4.25rem] shrink-0 px-1.5" value={currency}
               onChange={(e) => { const cur = e.target.value; setSettings({ currency: cur }); patch((c) => ({ ...c, purchase: { ...c.purchase, currency: c.purchase.price !== undefined ? cur : undefined } })); }}>
               {currencies.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
