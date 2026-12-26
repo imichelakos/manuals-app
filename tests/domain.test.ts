@@ -11,7 +11,7 @@ import { brandQueries, describesBrand, sameWord } from '@/domain/brandLookup';
 import { localManualLanguage, manualQueries } from '@/domain/manualSearch';
 import { suggestCategory } from '@/domain/categorySuggest';
 import { recyclingStats } from '@/domain/recycling';
-import { mergeItems, referencedBlobs } from '@/domain/merge';
+import { mergeRecords, referencedBlobs } from '@/domain/merge';
 import { checkReceipt, extractDates } from '@/domain/receiptHints';
 import { fileNameOf, pdfLinksFromHtml } from '@/domain/pdfLinks';
 import { emptyItem, itemSchema, newId, displayName, type Item } from '@/domain/model';
@@ -112,13 +112,13 @@ test('merge: κερδίζει η νεότερη αλλαγή, οι διαγρα�
   const bOld: Item = { ...b, name: 'B0', updatedAt: 500 };
   const bDeleted: Item = { ...b, deleted: true, updatedAt: 3000 };
   const c: Item = { ...emptyItem(1500), name: 'C' };
-  const r = mergeItems([a, b], [aNew, bOld, c]);
+  const r = mergeRecords([a, b], [aNew, bOld, c]);
   assert.deepEqual([r.added, r.updated, r.kept], [1, 1, 1]);
-  assert.equal(r.items.find((i) => i.id === a.id)!.name, 'A2');
-  assert.equal(r.items.find((i) => i.id === b.id)!.name, 'B');
+  assert.equal(r.records.find((i) => i.id === a.id)!.name, 'A2');
+  assert.equal(r.records.find((i) => i.id === b.id)!.name, 'B');
   // διαγραφή σε άλλη συσκευή → περνά· παλιότερο αντίγραφο δεν την αναιρεί
-  const r2 = mergeItems(mergeItems([a, b], [bDeleted]).items, [b]);
-  assert.equal(r2.items.find((i) => i.id === b.id)!.deleted, true);
+  const r2 = mergeRecords(mergeRecords([a, b], [bDeleted]).records, [b]);
+  assert.equal(r2.records.find((i) => i.id === b.id)!.deleted, true);
   const withFile: Item = { ...a, attachments: [{ id: newId(), kind: 'manual', name: 'm.pdf', mime: 'application/pdf', size: 1, blobId: 'blob-aaaaaaaa', thumbId: 'thumb-aaaaaaa', addedAt: 1, origin: 'import' }] };
   assert.deepEqual([...referencedBlobs([withFile, { ...withFile, id: newId(), deleted: true }])].sort(), ['blob-aaaaaaaa', 'thumb-aaaaaaa']);
 });

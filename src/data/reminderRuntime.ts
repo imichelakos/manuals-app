@@ -7,7 +7,8 @@ import { planReminders, REMINDER_HOUR, type Reminder } from '@/domain/reminders'
 import { parseIso, today } from '@/domain/dates';
 import { cancelAllScheduled, notificationsSupported, onNotificationTap, replaceScheduled, requestNotificationPermission, type DeviceNotification } from '@/services/notifications';
 import { fmtDate, t, tn } from '@/i18n';
-import { allItems, onLibraryChange } from './library';
+import { liveItems } from './library';
+import { onRecordsChange } from './records';
 import { getSettings, setSettings } from './settings';
 
 /** Όριο πλήθους: το iOS κρατά περιορισμένο αριθμό προγραμματισμένων ειδοποιήσεων ανά εφαρμογή· μένουμε με περιθώριο. */
@@ -43,7 +44,7 @@ export function rescheduleReminders(): Promise<void> {
   const run = async () => {
     const s = getSettings();
     if (!s.reminders) { await cancelAllScheduled(); return; }
-    const list = planReminders(allItems(), { today: today(), daysBefore: s.reminderDays, limit: LIMIT }).flatMap((r) => toNotification(r) ?? []);
+    const list = planReminders(liveItems(), { today: today(), daysBefore: s.reminderDays, limit: LIMIT }).flatMap((r) => toNotification(r) ?? []);
     await replaceScheduled(list).catch(() => { /* αποτυχία: ξαναδοκιμάζεται στην επόμενη αλλαγή */ });
   };
   running = running.then(run, run);
@@ -63,6 +64,6 @@ export function startReminders(openItem: (id: string) => void): void {
   if (!remindersSupported) return;
   void onNotificationTap((extra) => { if (typeof extra.itemId === 'string') openItem(extra.itemId); });
   void rescheduleReminders();
-  onLibraryChange(() => { clearTimeout(timer); timer = setTimeout(() => void rescheduleReminders(), 3000); });
+  onRecordsChange(() => { clearTimeout(timer); timer = setTimeout(() => void rescheduleReminders(), 3000); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void rescheduleReminders(); });
 }

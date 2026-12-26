@@ -473,6 +473,9 @@ async function iosFlow(files) {
     const tx = db.transaction(['items', 'blobs'], 'readwrite');
     tx.objectStore('items').put(item);
     tx.objectStore('blobs').put({ mime: 'application/pdf', data: new TextEncoder().encode('%PDF-1.4').buffer }, 'legacyBlob00000000001');
+    // είδος εγγραφής που αυτή η έκδοση δεν γνωρίζει (από νεότερη), με δικό του αρχείο
+    tx.objectStore('items').put({ id: 'foreignRecord000000001', type: 'from-the-future', updatedAt: now, secret: 'μυστικό', attachments: [{ blobId: 'foreignBlob0000000001', mime: 'application/pdf' }] });
+    tx.objectStore('blobs').put({ mime: 'application/pdf', data: new TextEncoder().encode('%PDF-1.4').buffer }, 'foreignBlob0000000001');
     await new Promise((res) => { tx.oncomplete = res; });
     db.close();
   });
@@ -487,6 +490,48 @@ async function iosFlow(files) {
     return { itemKeys: Object.keys(it).sort().join(',') };
   });
   assert.equal(after.itemKeys, 'ct,id,iv');
+
+  step('άγνωστο είδος εγγραφής: διατηρείται, ταξιδεύει στο αντίγραφο, το αρχείο του δεν σβήνεται ως ορφανό');
+  const newer = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'el-GR' });
+  const np = await newer.newPage();
+  watch(np);
+  const password = 'Πορτοκαλί-ποδήλατο 42';
+  await lp.goto(`${BASE}#/settings`);
+  await lp.getByRole('button', { name: 'Εξαγωγή' }).click();
+  await lp.getByLabel('Κωδικός', { exact: true }).fill(password);
+  await lp.getByLabel('Ξανά ο κωδικός').fill(password);
+  const [saved] = await Promise.all([lp.waitForEvent('download'), lp.locator('button[form="backup-pw"]').click()]);
+  const foreignBackup = path.join(OUT, 'foreign.mbackup');
+  await saved.saveAs(foreignBackup);
+  const importInto = async (toastText) => {
+    await np.locator('label:has-text("Εισαγωγή") input[type=file]').setInputFiles(foreignBackup);
+    await np.getByLabel('Κωδικός', { exact: true }).fill(password);
+    await np.locator('button[form="backup-pw"]').click();
+    await np.getByText(toastText).waitFor({ timeout: 30_000 });
+    await np.getByText(toastText).waitFor({ state: 'detached', timeout: 30_000 });
+  };
+  const disk = (put) => np.evaluate(async (put) => {
+    const db = await new Promise((res) => { const r = indexedDB.open('manuals-v1'); r.onsuccess = () => res(r.result); });
+    const tx = db.transaction(['items', 'blobs'], 'readwrite');
+    if (put?.item) tx.objectStore('items').put(put.item);
+    if (put?.blob) tx.objectStore('blobs').put({ iv: new Uint8Array(12), ct: new ArrayBuffer(16) }, put.blob);
+    const all = (store) => new Promise((res) => { const r = tx.objectStore(store).getAllKeys(); r.onsuccess = () => res(r.result); });
+    const out = { items: await all('items'), blobs: await all('blobs') };
+    db.close();
+    return out;
+  }, put);
+  await np.goto(`${BASE}#/settings`);
+  await importInto('1 νέο προϊόν');                                              // μετρά μόνο το προϊόν
+  assert.deepEqual((await disk()).items, ['foreignRecord000000001', 'legacyItem000000000001']);
+  assert.deepEqual((await disk({ blob: 'orphanBlob00000000001' })).blobs, ['foreignBlob0000000001', 'legacyBlob00000000001', 'orphanBlob00000000001']);
+  await importInto('0 νέα προϊόντα');                                            // καθαρισμός: φεύγει μόνο το ορφανό
+  assert.deepEqual((await disk()).blobs, ['foreignBlob0000000001', 'legacyBlob00000000001']);
+  // εγγραφή που δεν διαβάζεται: άγνωστο ποια αρχεία είναι δικά της → κανένας καθαρισμός
+  await disk({ item: { id: 'unreadable00000000001', iv: new Uint8Array(12), ct: new ArrayBuffer(32) }, blob: 'maybeItsBlob000000001' });
+  await np.reload();
+  await importInto('0 νέα προϊόντα');
+  assert.ok((await disk()).blobs.includes('maybeItsBlob000000001'));
+  await newer.close();
 
   // ---------- κλειδί web → Keychain (εφαρμογή iOS όπου τα plugins Swift εμφανίζονται αργότερα) ----------
   step('μετάβαση κλειδιού: δεδομένα με κλειδί web, μετά εμφανίζεται Keychain (προσομοίωση iOS)');

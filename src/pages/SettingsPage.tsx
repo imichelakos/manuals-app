@@ -2,7 +2,8 @@
 import { makerSearchSupported } from '@/services/makerSearch';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { useItems, wipeAll } from '@/data/library';
+import { useItems } from '@/data/library';
+import { wipeAll } from '@/data/records';
 import { setSettings, useSettings, type Theme } from '@/data/settings';
 import { resetSync } from '@/data/syncRuntime';
 import { confirmIdentity } from '@/data/appLock';

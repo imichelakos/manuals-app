@@ -1,0 +1,32 @@
+/**
+ * Εγγραφές της βιβλιοθήκης: ό,τι αποθηκεύεται, κρυπτογραφείται, μπαίνει στο αντίγραφο ασφαλείας και συγχρονίζεται με τους
+ * ΙΔΙΟΥΣ κανόνες, όποιο κι αν είναι το είδος του. Κάθε είδος έχει `id`, `updatedAt`, `deleted` (ταφόπλακα) και κρατά τα
+ * αρχεία του στο `attachments` — από εκεί μαθαίνει το καθάρισμα ποια αρχεία χρησιμοποιούνται.
+ *
+ * Το προϊόν (Item) δεν έχει πεδίο `type`: έτσι τα δεδομένα και τα αντίγραφα από πριν μένουν όπως είναι. Κάθε άλλο είδος
+ * έχει. Είδος που αυτή η έκδοση δεν γνωρίζει (από νεότερη) διατηρείται ακέραιο αντί να χαθεί, μαζί με τα αρχεία του.
+ *
+ * Νέο είδος: σχήμα με σταθερό `type` στο SCHEMAS, και όψη στο data (όπως το data/library για τα προϊόντα).
+ */
+import { z } from 'zod';
+import { idSchema, itemSchema, type Item } from './model';
+
+const foreignSchema = z.looseObject({
+  id: idSchema,
+  type: z.string().min(1).max(40),
+  updatedAt: z.number().int(),
+  deleted: z.boolean().optional(),
+  attachments: z.array(z.looseObject({ blobId: idSchema, thumbId: idSchema.optional(), mime: z.string().max(100) })).max(500).optional(),
+});
+/** Εγγραφή άγνωστου είδους: μόνο ό,τι χρειάζονται οι κοινοί κανόνες, τα υπόλοιπα πεδία περνούν όπως ήρθαν. */
+export type ForeignRecord = z.infer<typeof foreignSchema>;
+export type LibraryRecord = Item | ForeignRecord;
+
+export const isItem = (r: LibraryRecord): r is Item => !('type' in r);
+
+/** Έλεγχος εγγραφής που έρχεται από δίσκο, αντίγραφο ή συγχρονισμό. null: άκυρη. */
+export function parseRecord(raw: unknown): LibraryRecord | null {
+  const typed = typeof raw === 'object' && raw !== null && 'type' in raw;
+  const p = (typed ? foreignSchema : itemSchema).safeParse(raw);
+  return p.success ? p.data : null;
+}

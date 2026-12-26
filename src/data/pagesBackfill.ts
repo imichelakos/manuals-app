@@ -3,7 +3,7 @@
  * (Attachment.pages), για τους δείκτες ανακύκλωσης. Ένα αρχείο τη φορά, λίγα δευτερόλεπτα μετά την εκκίνηση.
  * Αρχεία όπου η μέτρηση απέτυχε σημειώνονται (localStorage) ώστε να μην ξαναδοκιμάζονται σε κάθε εκκίνηση.
  */
-import { allItems, updateItem } from './library';
+import { liveItems, updateItem } from './library';
 import { blobStore } from './blobs';
 import { pdfPageCount } from '@/services/pdfPages';
 
@@ -17,7 +17,7 @@ export function startPagesBackfill(delayMs = 4000): void {
 
 async function run(): Promise<void> {
   const skip = tried();
-  for (const item of allItems()) {
+  for (const item of liveItems()) {
     for (const a of item.attachments) {
       if (a.kind !== 'manual' || a.mime !== 'application/pdf' || a.pages || skip.has(a.id)) continue;
       const blob = await blobStore.get(a.blobId).catch(() => null);

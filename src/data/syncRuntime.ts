@@ -8,7 +8,7 @@ import { useSyncExternalStore } from 'react';
 import { icloudProvider, ICLOUD_MAX_BLOB_BYTES, recreateICloudZones } from '@/services/icloud';
 import * as idb from './idb';
 import { blobStore } from './blobs';
-import { allItems, mergeIn, onLibraryChange } from './library';
+import { allRecords, mergeRecords, onRecordsChange } from './records';
 import { EMPTY_MEMO, SyncError, type SyncMemo, type SyncStatus } from './sync';
 import { syncOnce, type MemoStore, type SyncReport } from './syncEngine';
 
@@ -42,7 +42,7 @@ export async function syncNow(): Promise<void> {
   try {
     lastReport = await syncOnce({
       provider: icloudProvider,
-      library: { items: allItems, merge: mergeIn },
+      library: { records: allRecords, merge: mergeRecords },
       blobs: blobStore,
       memo: memoStore,
       maxBlobBytes: ICLOUD_MAX_BLOB_BYTES,
@@ -88,7 +88,7 @@ export async function resetSync(): Promise<void> {
 export function startSync(): void {
   if (!icloudProvider) return;
   void syncNow();
-  onLibraryChange(() => schedule(4000)); // λίγο μετά την τελευταία αλλαγή, όχι σε κάθε πλήκτρο
+  onRecordsChange(() => schedule(4000)); // λίγο μετά την τελευταία αλλαγή, όχι σε κάθε πλήκτρο
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') schedule(500); });
   window.addEventListener('online', () => schedule(500));
 }
