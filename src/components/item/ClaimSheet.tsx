@@ -15,6 +15,8 @@ import { prepareImage } from '@/services/image';
 import { buildPdf, pdfName } from '@/services/pdf/build';
 import { AutoField, FilePick, IMAGE_TYPES, Segmented } from '@/components/controls';
 import { IconCamera, IconCheck, IconClose, IconImage } from '@/components/icons';
+import { historyOf } from '@/domain/task';
+import { useTasks } from '@/data/tasks';
 import { PdfReady, type ReadyPdf } from '@/components/PdfReady';
 import { Sheet } from '@/components/Sheet';
 import { toast } from '@/components/Toast';
@@ -30,6 +32,8 @@ export function ClaimSheet({ item, onClose }: { item: Item; onClose: () => void 
   const [busy, setBusy] = useState(false);
   const [made, setMade] = useState<(ReadyPdf & { saved: boolean }) | null>(null);
   const day = today();
+  const tasks = useTasks();
+  const history = useMemo(() => historyOf(tasks.filter((x) => x.itemId === item.id)), [tasks, item.id]);
   const claim = useMemo(() => claimFor(item, kind, day), [item, kind, day]);
 
   const addPhotos = async (files: File[]) => {
@@ -52,7 +56,7 @@ export function ClaimSheet({ item, onClose }: { item: Item; onClose: () => void 
     try {
       const fresh = photos.map((p, i) => ({ caption: t('Φωτογραφία βλάβης {n}', { n: i + 1 }), blob: p.blob }));
       const receipts = claim.receipts.map((attachment, i) => ({ caption: claim.receipts.length > 1 ? t('Παραστατικό αγοράς {n}', { n: i + 1 }) : t('Παραστατικό αγοράς'), attachment }));
-      const pdf = await buildPdf((files) => claimSpec({ item, kind, claim, problem, today: day, files }), receipts, fresh);
+      const pdf = await buildPdf((files) => claimSpec({ item, kind, claim, problem, today: day, files, history }), receipts, fresh);
       setMade({ pdf, title: claimTitle(kind), name: pdfName(`${claimTitle(kind)} ${displayName(item)}`), saved: false });
     } catch { toast(t('Το PDF δεν δημιουργήθηκε. Δοκίμασε ξανά.'), 'error'); } finally { setBusy(false); }
   };

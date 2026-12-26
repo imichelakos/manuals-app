@@ -469,6 +469,59 @@ async function webFlow(page, files) {
   await page.getByText(/^Ειδοποιήθηκε η ασφαλιστική /).waitFor();
   assert.equal(await page.getByText(/^Απομένουν/).count(), 0);
   await page.getByRole('button', { name: 'Πίσω στην ασφάλεια σπιτιού' }).click();
+
+  step('εργασίες: επανάληψη, εκπρόθεσμη, «Έγινε» με απόδειξη, επισκευή στο προϊόν, ιστορικό στο PDF');
+  await page.goto(`${BASE}#/tasks`);
+  await page.getByText('Ό,τι θέλει φροντίδα, στην ώρα του').waitFor();
+  await page.getByRole('button', { name: 'Νέα εργασία' }).click();
+  const form = page.getByRole('dialog', { name: 'Νέα εργασία' });
+  assert.ok(await form.getByRole('button', { name: 'Αποθήκευση' }).isDisabled());
+  await form.getByLabel('Τι', { exact: true }).fill('Καθάρισμα φίλτρου');
+  await form.getByLabel('Προϊόν ή χώρος').selectOption({ label: 'Πλυντήριο ρούχων' });
+  await form.getByRole('button', { name: 'Κάθε 3 μήνες' }).click();
+  await form.getByLabel('Επόμενη φορά').fill(inDays(-5));
+  await form.getByRole('button', { name: 'Αποθήκευση' }).click();
+  await page.getByText('1 εκπρόθεσμη').waitFor();
+  await page.getByRole('link', { name: /^Καθάρισμα φίλτρου.*πριν 5 ημέρες/ }).click();
+  await page.getByRole('button', { name: 'Έγινε' }).click();
+  const doneSheet = page.getByRole('dialog', { name: 'Καθάρισμα φίλτρου' });
+  await doneSheet.getByLabel('Κόστος (προαιρετικά)').fill('12,5');
+  await doneSheet.locator('label:has-text("Αρχείο") input[type=file]').setInputFiles(files.cover);
+  await doneSheet.getByRole('button', { name: 'Αποθήκευση' }).click();
+  await page.getByRole('button', { name: /^Άνοιγμα test-cover/ }).waitFor();
+  await page.getByText(/12,50\s€/).first().waitFor();
+  assert.equal(await page.getByText(/πριν \d+ ημέρ/).count(), 0);                                   // η επόμενη φορά μετακινήθηκε
+
+  // χωρίς απόδειξη και χωρίς κόστος: αρκεί ο τίτλος
+  await page.getByRole('link', { name: 'Πλυντήριο ρούχων' }).last().click();
+  const itemTasks = page.getByRole('region', { name: 'Εργασίες' });
+  await itemTasks.getByRole('button', { name: 'Επισκευή' }).click();
+  await form.getByLabel('Τι', { exact: true }).fill('Αλλαγή αντλίας');
+  await form.getByRole('switch', { name: 'Έχει ήδη γίνει' }).click();
+  await form.getByLabel('Πότε έγινε').fill(inDays(-8));
+  await form.getByLabel('Κόστος (προαιρετικά)').fill('85');
+  await form.getByLabel('Τεχνικός').fill('Νίκος');
+  await form.getByRole('button', { name: 'Αποθήκευση' }).click();
+  await itemTasks.getByText('Αλλαγή αντλίας').waitFor();
+  await itemTasks.getByText('Έξοδα συνολικά').waitFor();
+  await itemTasks.scrollIntoViewIfNeeded();
+  await itemTasks.screenshot({ path: path.join(OUT, '36-item-tasks.png') });
+  await page.getByRole('button', { name: 'Κάτι χάλασε;' }).click();
+  await claim.getByRole('button', { name: 'Δημιουργία PDF' }).click();
+  writeFileSync(path.join(OUT, 'claim-history.pdf'), await openedPdf());
+  await ready.getByRole('button', { name: 'Κλείσιμο' }).click();
+
+  await page.goto(`${BASE}#/tasks`);
+  await page.getByRole('button', { name: 'Νέα εργασία' }).click();
+  await form.getByLabel('Τι', { exact: true }).fill('Σέρβις λέβητα');
+  await form.getByRole('button', { name: 'Κάθε χρόνο' }).click();
+  await form.getByLabel('Επόμενη φορά').fill(inDays(17));
+  await page.screenshot({ path: path.join(OUT, '37-task-form.png') });
+  await form.getByRole('button', { name: 'Αποθήκευση' }).click();
+  await page.getByText('Σέρβις λέβητα').waitFor();
+  await page.getByRole('region', { name: 'Έγιναν' }).waitFor();
+  await page.screenshot({ path: path.join(OUT, '35-tasks.png') });
+  await page.goto(`${BASE}#/insurance`);
   await page.getByRole('button', { name: 'Πίσω στη βιβλιοθήκη' }).click();
   await page.getByText(/^Το ασφαλιστήριο λήγει /).waitFor();
   await shot('30-library-insurance', page);

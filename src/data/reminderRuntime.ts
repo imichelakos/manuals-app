@@ -9,6 +9,8 @@ import { cancelAllScheduled, notificationsSupported, onNotificationTap, replaceS
 import { fmtDate, t, tn } from '@/i18n';
 import { liveItems } from './library';
 import { livePolicies } from './policies';
+import { liveTasks } from './tasks';
+import { remindable } from '@/domain/task';
 import { onRecordsChange } from './records';
 import { getSettings, setSettings } from './settings';
 
@@ -19,6 +21,7 @@ export const remindersSupported = notificationsSupported;
 
 /** Τίτλος και κείμενο μιας υπενθύμισης — ίδια στην ειδοποίηση της συσκευής και στη λίστα ειδοποιήσεων της εφαρμογής. */
 export function reminderMessage(r: Reminder): { title: string; body: string } {
+  if (r.about === 'task') return { title: r.name, body: t('Προγραμματίστηκε για {date}. Πάτησε για να τη σημειώσεις ως έγινε.', { date: fmtDate(r.until) }) };
   if (r.about === 'policy') {
     return {
       title: r.kind === 'day' ? t('Το ασφαλιστήριο λήγει σήμερα') : tn(r.daysLeft, 'Το ασφαλιστήριο λήγει σε {n} ημέρα', 'Το ασφαλιστήριο λήγει σε {n} ημέρες'),
@@ -33,7 +36,7 @@ export function reminderMessage(r: Reminder): { title: string; body: string } {
 }
 
 /** Η οθόνη που ανοίγει μια υπενθύμιση. */
-export const reminderPath = (r: Reminder): string => (r.about === 'policy' ? '/insurance' : `/item/${r.recordId}`);
+export const reminderPath = (r: Reminder): string => (r.about === 'policy' ? '/insurance' : r.about === 'task' ? `/tasks/${r.recordId}` : `/item/${r.recordId}`);
 
 function toNotification(r: Reminder): DeviceNotification | null {
   const d = parseIso(r.date);
@@ -54,7 +57,7 @@ export function rescheduleReminders(): Promise<void> {
   const run = async () => {
     const s = getSettings();
     if (!s.reminders) { await cancelAllScheduled(); return; }
-    const list = planReminders([...liveItems(), ...livePolicies()], { today: today(), daysBefore: s.reminderDays, limit: LIMIT }).flatMap((r) => toNotification(r) ?? []);
+    const list = planReminders([...liveItems(), ...livePolicies(), ...remindable(liveTasks(), liveItems())], { today: today(), daysBefore: s.reminderDays, limit: LIMIT }).flatMap((r) => toNotification(r) ?? []);
     await replaceScheduled(list).catch(() => { /* αποτυχία: ξαναδοκιμάζεται στην επόμενη αλλαγή */ });
   };
   running = running.then(run, run);

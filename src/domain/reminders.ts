@@ -1,5 +1,5 @@
 /**
- * Υπενθυμίσεις λήξης (εγγυήσεις και ασφαλιστήρια): ΠΟΙΕΣ και ΠΟΤΕ. Καθαρός υπολογισμός από τις εγγραφές — το προγραμματισμό στη συσκευή τον
+ * Υπενθυμίσεις (λήξη εγγυήσεων και ασφαλιστηρίων, εργασίες): ΠΟΙΕΣ και ΠΟΤΕ. Καθαρός υπολογισμός από τις εγγραφές — το προγραμματισμό στη συσκευή τον
  * κάνει το services/notifications.
  *
  * Για κάθε ζωντανό προϊόν με εγγύηση που δεν έχει λήξει: μία υπενθύμιση για κάθε τιμή του `daysBefore` (έως
@@ -10,14 +10,15 @@
 import { displayName, type Item } from './model';
 import { addDays, type IsoDate } from './dates';
 import type { Policy } from './policy';
+import { isOpen, type Task } from './task';
 import { partUntil, warrantyUntil } from './warranty';
 
 export interface Reminder {
   /** σταθερό θετικό ακέραιο id (ίδιο για την ίδια εγγραφή και είδος) */
   id: number;
-  /** τι λήγει: εγγύηση προϊόντος ή ασφαλιστήριο */
-  about: 'warranty' | 'policy';
-  /** η εγγραφή που ανοίγει με το πάτημα: προϊόν ή ασφαλιστήριο, ανάλογα με το `about` */
+  /** τι αφορά: λήξη εγγύησης ή ασφαλιστηρίου, ή εργασία που πρέπει να γίνει */
+  about: 'warranty' | 'policy' | 'task';
+  /** η εγγραφή που ανοίγει με το πάτημα: προϊόν, ασφαλιστήριο ή εργασία, ανάλογα με το `about` */
   recordId: string;
   kind: 'before' | 'day';
   /** ημερομηνία ειδοποίησης (ΕΕΕΕ-ΜΜ-ΗΗ, ώρα 10:00 τοπική) */
@@ -52,12 +53,13 @@ export function reminderId(recordId: string, kind: Reminder['kind'], days = 0, p
   return (h % 0x7ffffffe) + 1;
 }
 
-export type ReminderSource = Item | Policy;
-const aboutOf = (r: ReminderSource): Reminder['about'] => ('type' in r ? 'policy' : 'warranty');
+export type ReminderSource = Item | Policy | Task;
+const aboutOf = (r: ReminderSource): Reminder['about'] => ('type' in r ? r.type : 'warranty');
 
-/** Ό,τι λήγει σε μια εγγραφή: η κύρια εγγύηση και όσες έχουν τα μέρη του προϊόντος, ή το ασφαλιστήριο. */
-interface Coverage { until: IsoDate; name: string; partId?: string; part?: string }
+/** Ό,τι λήγει σε μια εγγραφή: η κύρια εγγύηση και όσες έχουν τα μέρη του προϊόντος, ή το ασφαλιστήριο. Η εργασία υπενθυμίζεται μόνο την ημέρα της (`dayOnly`). */
+interface Coverage { until: IsoDate; name: string; dayOnly?: boolean; partId?: string; part?: string }
 function coverages(i: ReminderSource): Coverage[] {
+  if ('type' in i && i.type === 'task') return isOpen(i) && i.due ? [{ until: i.due, name: i.title, dayOnly: true }] : [];
   if ('type' in i) return i.until ? [{ until: i.until, name: i.company.trim() || i.number.trim() }] : [];
   const name = displayName(i);
   const out: Coverage[] = [];
@@ -77,7 +79,7 @@ export function planReminders(items: ReminderSource[], o: { today: IsoDate; days
     for (const c of coverages(i)) {
       const { until, name, partId, part } = c;
       if (until < o.today) continue;
-      for (const days of normalizeOffsets(o.daysBefore)) {
+      for (const days of c.dayOnly ? [] : normalizeOffsets(o.daysBefore)) {
         const before = addDays(until, -days);
         // «πριν»: μόνο αν είναι αυστηρά μετά από σήμερα (σήμερα στις 10:00 μπορεί να έχει ήδη περάσει)
         if (before && before > o.today) out.push({ id: reminderId(i.id, 'before', days, partId), about: aboutOf(i), recordId: i.id, kind: 'before', date: before, name, until, daysLeft: days, partId, part });
@@ -101,7 +103,7 @@ export function dueReminders(items: ReminderSource[], o: { today: IsoDate; daysB
   const out: DueReminder[] = [];
   for (const i of items) {
     if (i.deleted) continue;
-    for (const { until, name, partId, part } of coverages(i)) {
+    for (const { until, name, partId, part, dayOnly } of coverages(i)) {
       const scope = partId ? `${i.id}:part:${partId}` : i.id;
       const add = (kind: Reminder['kind'], date: IsoDate | null, daysLeft: number) => {
         if (!date || date > o.today || date < oldest) return;
@@ -109,7 +111,7 @@ export function dueReminders(items: ReminderSource[], o: { today: IsoDate; daysB
       };
       // οι «νωρίτερες» έχουν νόημα μόνο μέχρι να λήξει η εγγύηση· μετά μένει μόνο αυτή της ημέρας λήξης. Από τις «πριν»
       // που έχουν ήδη χτυπήσει κρατιέται μόνο η πιο πρόσφατη: οι παλαιότερες λένε το ίδιο με λιγότερη ακρίβεια.
-      if (until > o.today) {
+      if (until > o.today && !dayOnly) {
         const fired = normalizeOffsets(o.daysBefore).filter((d) => { const b = addDays(until, -d); return !!b && b <= o.today; });
         const latest = fired.length ? Math.min(...fired) : null;
         if (latest !== null) add('before', addDays(until, -latest), latest);
