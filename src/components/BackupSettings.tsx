@@ -4,7 +4,7 @@
  */
 import { useState } from 'react';
 import { BACKUP_EXTENSION, BackupError, backupNeedsPassword, exportBackup, importBackup, type ImportResult } from '@/data/backup';
-import { useItems } from '@/data/library';
+import { useHasRecords } from '@/data/records';
 import { confirmIdentity } from '@/data/appLock';
 import { today } from '@/domain/dates';
 import { saveFile } from '@/services/platform';
@@ -23,7 +23,7 @@ const errorText = (code: BackupError['code']): string =>
 const done = (r: ImportResult) => toast(`${tn(r.added, '{n} νέο προϊόν', '{n} νέα προϊόντα')} · ${tn(r.updated, '{n} ενημερώθηκε', '{n} ενημερώθηκαν')}`);
 
 export function BackupSettings() {
-  const items = useItems();
+  const hasRecords = useHasRecords();
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState<{ mode: 'export' } | { mode: 'import'; file: File } | null>(null);
 
@@ -57,7 +57,7 @@ export function BackupSettings() {
   return (
     <>
       <div className="grid grid-cols-2 gap-2.5">
-        <button type="button" className="btn btn-plain" disabled={busy || items.length === 0} onClick={() => void startExport()}><IconDownload className="text-xl" />{t('Εξαγωγή')}</button>
+        <button type="button" className="btn btn-plain" disabled={busy || !hasRecords} onClick={() => void startExport()}><IconDownload className="text-xl" />{t('Εξαγωγή')}</button>
         <FilePick accept={`.${BACKUP_EXTENSION},.zip,application/zip,application/octet-stream`} disabled={busy} onFiles={(f) => void startImport(f[0]!)} className="btn btn-plain"><IconUpload className="text-xl" />{t('Εισαγωγή')}</FilePick>
       </div>
       {sheet && <BackupPasswordSheet mode={sheet.mode} onSubmit={submit} onClose={() => setSheet(null)} />}

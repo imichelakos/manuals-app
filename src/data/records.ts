@@ -5,6 +5,7 @@
  * Οι αλλαγές εκτελούνται μία-μία (data/serial): η εγγραφή είναι ασύγχρονη, και μια δεύτερη αλλαγή που ξεκινούσε πριν
  * τελειώσει η πρώτη την έσβηνε (χανόταν π.χ. η σημείωση όταν άλλαζε αμέσως μετά ο χώρος — 25/12/2026).
  */
+import { useSyncExternalStore } from 'react';
 import { isItem, parseRecord, type LibraryRecord } from '@/domain/records';
 import { mergeRecords as merge, referencedBlobs, type MergeResult } from '@/domain/merge';
 import * as idb from './idb';
@@ -23,6 +24,9 @@ function set(next: LibraryRecord[]) { all = next; listeners.forEach((l) => l());
 /** Ειδοποίηση σε κάθε αλλαγή, οποιουδήποτε είδους (π.χ. για να ξεκινήσει συγχρονισμός). */
 export const onRecordsChange = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
 export const allRecords = (): LibraryRecord[] => all;
+/** Υπάρχει οτιδήποτε αποθηκευμένο, όποιου είδους; (εξαγωγή, διαγραφή όλων) */
+const hasLive = () => all.some((r) => !r.deleted);
+export const useHasRecords = (): boolean => useSyncExternalStore(onRecordsChange, hasLive);
 
 /** Όψη ενός μέρους των εγγραφών για useSyncExternalStore: ο ίδιος πίνακας όσο δεν αλλάζει κάποιο από τα μέλη του. */
 export function recordView<T extends LibraryRecord>(match: (r: LibraryRecord) => r is T, o: { deleted: boolean }): () => T[] {

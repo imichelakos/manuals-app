@@ -1301,6 +1301,22 @@ try {
   stepOf('web')('κενή βιβλιοθήκη');
   await page.getByRole('heading', { name: 'Ξεκίνα με το πρώτο σου έντυπο' }).waitFor();
   await shot('01-empty', page);
+  // αντίγραφο χωρίς κανένα προϊόν: αρκεί μια εργασία
+  const canExport = async () => { await page.goto(`${BASE}#/settings`); return page.getByRole('button', { name: 'Εξαγωγή' }).isEnabled(); };
+  assert.equal(await canExport(), false);
+  await page.goto(`${BASE}#/tasks`);
+  await page.getByRole('button', { name: 'Νέα εργασία' }).click();
+  await page.getByLabel('Τι', { exact: true }).fill('Δοκιμή');
+  await page.getByRole('button', { name: 'Αποθήκευση' }).click();
+  await page.getByRole('link', { name: /^Δοκιμή/ }).waitFor();
+  assert.equal(await canExport(), true);
+  await page.goto(`${BASE}#/tasks`);
+  await page.getByRole('link', { name: /^Δοκιμή/ }).click();
+  await page.getByRole('button', { name: 'Διαγραφή εργασίας' }).click();
+  await page.getByRole('button', { name: 'Σίγουρα;' }).click();
+  await page.getByRole('heading', { name: 'Εργασίες' }).waitFor();
+  assert.equal(await canExport(), false);
+  await page.goto(`${BASE}#/`);
   const files = await makeImages(page);
   await Promise.all([webFlow(page, files), iosFlow(files)]);
 
