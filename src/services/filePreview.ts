@@ -7,6 +7,7 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { fromBase64, toBase64 } from './base64';
 import { closeScreensOnBackground } from './nativeScreens';
+import { openFile } from './platform';
 
 interface FilePreviewPlugin {
   preview(o: { path: string; title?: string; editable: boolean; closeOnBackground: boolean }): Promise<{ edited: string | null }>;
@@ -37,3 +38,10 @@ export async function previewFile(blob: Blob, name: string, o: PreviewOptions = 
   }
 }
 
+
+/** Εμφάνιση αρχείου με ό,τι διαθέτει η συσκευή: QuickLook στο iOS, αλλιώς άνοιγμα έξω από την εφαρμογή. */
+export async function showFile(blob: Blob, name: string, o: PreviewOptions = {}): Promise<Blob | null> {
+  if (previewAvailable) return previewFile(blob, name, o);
+  await openFile(blob, name);
+  return null;
+}

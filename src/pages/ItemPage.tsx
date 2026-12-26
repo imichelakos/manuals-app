@@ -17,8 +17,9 @@ import { WarrantySection } from '@/components/item/Warranty';
 import { DetailsSection, NotesSection } from '@/components/item/Details';
 import { RecyclingTipsSection } from '@/components/item/RecyclingTips';
 import { toast } from '@/components/Toast';
-import { IconBack } from '@/components/icons';
+import { IconBack, IconWarn } from '@/components/icons';
 import type { ReceiptReading } from '@/components/item/ReceiptReading';
+import { ClaimSheet } from '@/components/item/ClaimSheet';
 import { CoverPhoto } from '@/components/item/CoverPhoto';
 
 export default function ItemPage() {
@@ -37,6 +38,7 @@ export default function ItemPage() {
   // ό,τι διαβάστηκε από το παραστατικό: μόνο για το προϊόν του, και μόνο όσο είναι ανοιχτή η καρτέλα
   const [reading, setReading] = useState<ReceiptReading | null>(null);
   const receipt = reading && reading.itemId === id ? reading.fields : undefined;
+  const [claiming, setClaiming] = useState(false);
   const purchaseRef = useRef<HTMLDivElement>(null);
   const cover = item ? coverOf(item) : undefined;
   const coverUrl = useBlobUrl(cover?.blobId);
@@ -77,6 +79,8 @@ export default function ItemPage() {
         </div>
       </header>
 
+      <button type="button" className="btn btn-soft mb-4 w-full" onClick={() => setClaiming(true)}><IconWarn className="text-xl" />{t('Κάτι χάλασε;')}</button>
+
       <div className="flex flex-col gap-4">
         {/* διάταξη «Ταυτότητα πρώτα» (23/11/2026) */}
         <DetailsSection item={item} startEditing={startEditing || (!item.name && !item.brand && !item.model)} serials={receipt?.serials} />
@@ -90,6 +94,7 @@ export default function ItemPage() {
         <RecyclingTipsSection item={item} />
       </div>
 
+      {claiming && <ClaimSheet item={item} onClose={() => setClaiming(false)} />}
       {find && <FindManualSheet item={item} autoQr={autoQr} onClose={() => setFind(false)} />}
     </article>
   );
