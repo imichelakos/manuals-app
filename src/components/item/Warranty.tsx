@@ -27,6 +27,7 @@ export function WarrantySection({ item, receipt }: { item: Item; receipt?: Recei
   const tone = w.state === 'active' ? 'bg-ok-soft text-ok' : w.state === 'expiring' ? 'bg-warn-soft text-warn' : w.state === 'expired' ? 'bg-bad-soft text-bad' : 'bg-surface-2 text-ink-2';
   const months = item.warranty.months;
   const currency = purchaseCurrency(item.purchase, lastCurrency);
+  const valueCurrency = item.insurance?.currency ?? currency;
   const currencies = [...new Set([currency, ...COMMON_CURRENCIES])];
   const label = (m: number) => (m % 12 === 0 ? (m === 12 ? t('1 χρόνος') : t('{n} χρόνια', { n: m / 12 })) : tn(m, '{n} μήνας', '{n} μήνες'));
   // chips: οι συνηθισμένες + η διάρκεια του προϊόντος (μια «Άλλη» γίνεται chip μόλις αποθηκευτεί)
@@ -116,6 +117,11 @@ export function WarrantySection({ item, receipt }: { item: Item; receipt?: Recei
           <FieldSuggestions field={t('Τιμή')} values={receipt?.prices} current={item.purchase.price} text={amountText}
             onPick={(price) => patch((c) => ({ ...c, purchase: { ...c.purchase, price, currency } }))} />
         </div>
+      </div>
+      <div className="mt-3">
+        <label className="label" htmlFor="w-value">{t('Αξία αντικατάστασης σήμερα ({c})', { c: valueCurrency })}</label>
+        <AutoField id="w-value" inputMode="decimal" value={amountInput(item.insurance?.value)} placeholder={t('Πόσο κοστίζει σήμερα ένα αντίστοιχο καινούργιο')}
+          onCommit={(v) => { const value = parseAmount(v) ?? undefined; patch((c) => ({ ...c, insurance: { ...c.insurance, value, currency: value === undefined ? undefined : valueCurrency } })); }} />
       </div>
       <div className="mt-3">
         <label className="label" htmlFor="w-note">{t('Σημείωση εγγύησης')}</label>
