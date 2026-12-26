@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { coverageOf, proportionalApplies } from '@/domain/coverage';
+import { coverageOf } from '@/domain/coverage';
+import { rulesFor } from '@/domain/insuranceRules';
 import { emptyEstimate, type Estimate } from '@/domain/estimate';
 import { emptyItem, itemSchema, type Item } from '@/domain/model';
 import { emptyPolicy, type Policy } from '@/domain/policy';
@@ -42,7 +43,7 @@ test('κάλυψη: πολλά ασφαλιστήρια, λήξη, πρώτος 
 });
 
 test('κάλυψη: παράδειγμα μείωσης μόνο όπου έχει ελεγχθεί ο νόμος· η εκτίμηση είναι εγγραφή', () => {
-  assert.deepEqual([['el-GR'], ['el', 'en-GR'], ['en-US', 'el-GR'], ['el'], ['zh-Hant-TW'], []].map(proportionalApplies), [true, true, false, false, false, false]);
+  assert.deepEqual([['el-GR'], ['el', 'en-GR'], ['en-US', 'el-GR'], ['el'], ['zh-Hant-TW'], []].map((l) => rulesFor(l).proportional), [true, true, false, false, false, false]);
   const e = estimate({ name: 'Βιβλία', amount: 300 });
   assert.ok(isEstimate(parseRecord(e)!));
   assert.equal(parseRecord({ ...e, amount: -1 }), null);

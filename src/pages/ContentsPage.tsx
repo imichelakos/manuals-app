@@ -8,7 +8,7 @@ import type { ValueLine } from '@/domain/coverage';
 import { amountInput, parseAmount } from '@/domain/currency';
 import { updateItem } from '@/data/library';
 import { addEstimate, deleteEstimate, updateEstimate, useEstimates } from '@/data/estimates';
-import { useCoverage } from '@/components/CoverageCard';
+import { useCoverage } from '@/components/insurance/CoverageCard';
 import { AutoField, ConfirmDelete, Switch } from '@/components/controls';
 import { IconBack, IconPlus } from '@/components/icons';
 import { fmtMoney, locale, t } from '@/i18n';

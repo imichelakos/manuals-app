@@ -7,16 +7,15 @@ import { useEffect, useMemo, useState } from 'react';
 import { claimFor, type ClaimField, type ClaimKind } from '@/domain/claim';
 import { today } from '@/domain/dates';
 import { displayName, type Item } from '@/domain/model';
-import { blobStore } from '@/data/blobs';
 import { updateItem } from '@/data/library';
 import { useLatest } from '@/hooks/useLatest';
 import { fmtDate, t, tn } from '@/i18n';
-import { showFile } from '@/services/filePreview';
 import { storeFile } from '@/services/files';
 import { prepareImage } from '@/services/image';
-import type { PdfAppendix, PdfResult } from '@/services/pdf/writer';
+import { buildPdf, pdfName } from '@/services/pdf/build';
 import { AutoField, FilePick, IMAGE_TYPES, Segmented } from '@/components/controls';
-import { IconCamera, IconCheck, IconClose, IconFile, IconImage } from '@/components/icons';
+import { IconCamera, IconCheck, IconClose, IconImage } from '@/components/icons';
+import { PdfReady, type ReadyPdf } from '@/components/PdfReady';
 import { Sheet } from '@/components/Sheet';
 import { toast } from '@/components/Toast';
 import { claimSpec, claimTitle, priceText } from './claimDoc';
@@ -29,7 +28,7 @@ export function ClaimSheet({ item, onClose }: { item: Item; onClose: () => void 
   const [problem, setProblem] = useState('');
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [busy, setBusy] = useState(false);
-  const [made, setMade] = useState<{ pdf: PdfResult; name: string; saved: boolean } | null>(null);
+  const [made, setMade] = useState<(ReadyPdf & { saved: boolean }) | null>(null);
   const day = today();
   const claim = useMemo(() => claimFor(item, kind, day), [item, kind, day]);
 
@@ -51,26 +50,13 @@ export function ClaimSheet({ item, onClose }: { item: Item; onClose: () => void 
   const create = async () => {
     setBusy(true);
     try {
-      const files: PdfAppendix[] = photos.map((p, i) => ({ caption: t('Φωτογραφία βλάβης {n}', { n: i + 1 }), blob: p.blob }));
-      const lost: string[] = [];
-      for (const [i, a] of claim.receipts.entries()) {
-        const caption = claim.receipts.length > 1 ? t('Παραστατικό αγοράς {n}', { n: i + 1 }) : t('Παραστατικό αγοράς');
-        const blob = await blobStore.get(a.blobId);
-        if (blob) files.push({ caption, blob: new Blob([blob], { type: a.mime }) }); else lost.push(caption);
-      }
-      const { writePdf } = await import('@/services/pdf/writer');
-      const spec = (list: PdfAppendix[]) => claimSpec({ item, kind, claim, problem, today: day, files: list });
-      let pdf = await writePdf(spec(files));
-      // αρχείο που δεν ενσωματώνεται (π.χ. PDF με κωδικό) δεν πρέπει να αναφέρεται ως συνημμένο
-      if (pdf.failed.length) pdf = { ...(await writePdf(spec(files.filter((f) => !pdf.failed.includes(f.caption))))), failed: pdf.failed };
-      setMade({ pdf: { ...pdf, failed: [...lost, ...pdf.failed] }, name: `${claimTitle(kind)} ${displayName(item)}`.replace(/[\\/:*?"<>|]/g, ' ').trim().slice(0, 100) + '.pdf', saved: false });
+      const fresh = photos.map((p, i) => ({ caption: t('Φωτογραφία βλάβης {n}', { n: i + 1 }), blob: p.blob }));
+      const receipts = claim.receipts.map((attachment, i) => ({ caption: claim.receipts.length > 1 ? t('Παραστατικό αγοράς {n}', { n: i + 1 }) : t('Παραστατικό αγοράς'), attachment }));
+      const pdf = await buildPdf((files) => claimSpec({ item, kind, claim, problem, today: day, files }), receipts, fresh);
+      setMade({ pdf, title: claimTitle(kind), name: pdfName(`${claimTitle(kind)} ${displayName(item)}`), saved: false });
     } catch { toast(t('Το PDF δεν δημιουργήθηκε. Δοκίμασε ξανά.'), 'error'); } finally { setBusy(false); }
   };
 
-  const open = async () => {
-    if (!made) return;
-    try { await showFile(made.pdf.blob, made.name, { title: claimTitle(kind) }); } catch { toast(t('Το αρχείο δεν μπόρεσε να ανοίξει εδώ.'), 'error'); }
-  };
   const keep = async () => {
     if (!made) return;
     setBusy(true);
@@ -84,20 +70,12 @@ export function ClaimSheet({ item, onClose }: { item: Item; onClose: () => void 
 
   if (made) {
     return (
-      <Sheet title={t('Το PDF είναι έτοιμο')} onClose={onClose}
-        footer={<button type="button" className="btn btn-primary w-full" onClick={() => void open()}>{t('Άνοιγμα και αποστολή')}</button>}>
-        <p className="flex items-center gap-3 rounded-2xl bg-ok-soft p-3.5 text-[15px] font-semibold text-ok"><IconFile className="shrink-0 text-2xl" /><span className="min-w-0 break-words">{made.name}</span></p>
-        {made.pdf.failed.length > 0 && (
-          <p role="alert" className="mt-3 rounded-2xl bg-warn-soft p-3.5 text-[14px] text-warn">
-            {t('Δεν μπήκαν στο PDF: {list}. Στείλε τα χωριστά.', { list: made.pdf.failed.join(', ') })}
-          </p>
-        )}
+      <PdfReady made={made} onBack={() => setMade(null)} onClose={onClose}>
         {claim.receipts.length > 0 && <p className="mt-3 text-[14px] leading-relaxed text-ink-2">{t('Κράτα και την πρωτότυπη απόδειξη: μπορεί να σου ζητηθεί.')}</p>}
         <button type="button" className="btn btn-plain mt-4 w-full" disabled={busy || made.saved} onClick={() => void keep()}>
           {made.saved ? <><IconCheck className="text-xl" />{t('Αποθηκεύτηκε')}</> : t('Αποθήκευση στα έγγραφα του προϊόντος')}
         </button>
-        <button type="button" className="btn btn-ghost mt-1 w-full" disabled={busy} onClick={() => setMade(null)}>{t('Αλλαγές')}</button>
-      </Sheet>
+      </PdfReady>
     );
   }
 

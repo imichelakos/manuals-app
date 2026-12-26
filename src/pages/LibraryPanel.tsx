@@ -17,7 +17,7 @@ import { SwipeRow } from '@/components/SwipeRow';
 import { toast } from '@/components/Toast';
 import { FilterSheet } from '@/components/FilterSheet';
 import { RecyclingCard, type RecyclingFilter } from '@/components/RecyclingCard';
-import { InsuranceLink } from '@/components/InsuranceLink';
+import { InsuranceLink } from '@/components/insurance/InsuranceLink';
 import { InboxSheet } from '@/components/InboxSheet';
 import { useInbox } from '@/data/inbox';
 import { SharedInboxBanner } from '@/components/SharedInboxSheet';

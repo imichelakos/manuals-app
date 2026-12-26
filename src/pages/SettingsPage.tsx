@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import { useItems } from '@/data/library';
 import { usePolicies } from '@/data/policies';
 import { useEstimates } from '@/data/estimates';
+import { useDamages } from '@/data/damages';
 import { wipeAll } from '@/data/records';
 import { setSettings, useSettings, type Theme } from '@/data/settings';
 import { resetSync } from '@/data/syncRuntime';
@@ -60,7 +61,7 @@ export default function SettingsPage() {
   const s = useSettings();
   const prefersDark = usePrefersDark();
   const items = useItems();
-  const others = usePolicies().length + useEstimates().length;
+  const others = usePolicies().length + useEstimates().length + useDamages().length;
   const [storage, setStorage] = useState<{ used: number; persisted: boolean | null } | null>(null);
   const [wipe, setWipe] = useState(false);
 

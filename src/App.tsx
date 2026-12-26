@@ -13,6 +13,7 @@ const ItemPage = lazy(() => import('@/pages/ItemPage'));
 const ScanPage = lazy(() => import('@/pages/ScanPage'));
 const SettingsPage = lazy(() => import('@/pages/SettingsPage'));
 const ContentsPage = lazy(() => import('@/pages/ContentsPage'));
+const DamagePage = lazy(() => import('@/pages/DamagePage'));
 const InsurancePage = lazy(() => import('@/pages/InsurancePage'));
 const SourcesPage = lazy(() => import('@/pages/SourcesPage'));
 import { Toasts } from '@/components/Toast';
@@ -50,6 +51,7 @@ export default function App() {
           <Route path="/scan" element={<ScanPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/insurance" element={<InsurancePage />} />
+          <Route path="/insurance/damage/:id" element={<DamagePage />} />
           <Route path="/insurance/contents" element={<ContentsPage />} />
           <Route path="/sources" element={<SourcesPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />

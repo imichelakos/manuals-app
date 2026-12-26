@@ -26,6 +26,7 @@ const stop = () => server.kill();
 process.on('exit', stop);
 for (let i = 0; i < 50; i++) { try { await fetch(BASE); break; } catch { await new Promise((r) => setTimeout(r, 200)); } }
 
+process.env.LC_ALL ||= 'C.UTF-8'; // αλλιώς ο Chromium σε Linux αλλάζει τα ελληνικά ονόματα αρχείων σε «download»
 const browser = await chromium.launch();
 const errors = [];
 const watch = (page) => {
@@ -248,13 +249,18 @@ async function webFlow(page, files) {
   await claim.getByRole('img', { name: 'Φωτογραφία βλάβης 1' }).waitFor();
   await page.waitForTimeout(300);                                                                   // μόνο για το στιγμιότυπο
   await shot('25-claim', page);
-  // το PDF όπως θα το πάρει ο χρήστης: πιάνεται τη στιγμή που ανοίγει
-  await page.evaluate(() => { window.__realOpen = window.open; window.open = (u) => { window.__opened = u; return window; }; });
   await claim.getByRole('button', { name: 'Δημιουργία PDF' }).click();
   const ready = page.getByRole('dialog', { name: 'Το PDF είναι έτοιμο' });
-  await ready.getByRole('button', { name: 'Άνοιγμα και αποστολή' }).click();
-  const claimPdf = Buffer.from(await page.evaluate(async () => [...new Uint8Array(await (await fetch(window.__opened)).arrayBuffer())]));
-  await page.evaluate(() => { window.open = window.__realOpen; });
+  // το PDF όπως θα το πάρει ο χρήστης: πιάνεται τη στιγμή που ανοίγει
+  const openedPdf = async () => {
+    await page.evaluate(() => { window.__realOpen = window.open; window.open = (u) => { window.__opened = u; return window; }; window.__opened = null; });
+    await ready.getByRole('button', { name: 'Άνοιγμα και αποστολή' }).click();
+    await page.waitForFunction(() => window.__opened);
+    const bytes = Buffer.from(await page.evaluate(async () => [...new Uint8Array(await (await fetch(window.__opened)).arrayBuffer())]));
+    await page.evaluate(() => { window.open = window.__realOpen; });
+    return bytes;
+  };
+  const claimPdf = await openedPdf();
   writeFileSync(path.join(OUT, 'claim.pdf'), claimPdf);
   const claimDoc = await PDFDocument.load(claimPdf);
   assert.equal(claimDoc.getPageCount(), 3);                                                         // στοιχεία, φωτογραφία, παραστατικό
@@ -416,6 +422,53 @@ async function webFlow(page, files) {
   await coverage.getByText('σε ζημιά 1.000 €, περίπου 800 €', { exact: false }).waitFor();             // 20.000 / 25.000
   await coverage.scrollIntoViewIfNeeded();
   await page.screenshot({ path: path.join(OUT, '33-coverage.png'), fullPage: true });
+
+  step('φάκελος για τον ασφαλιστή και δήλωση ζημιάς: PDF με παραστατικά, κατάλογος CSV, προθεσμία');
+  await coverage.getByRole('button', { name: 'Φάκελος για τον ασφαλιστή' }).click();
+  const dossier = page.getByRole('dialog', { name: 'Φάκελος για τον ασφαλιστή' });
+  await dossier.getByRole('switch', { name: 'Μαζί με τα παραστατικά' }).click();
+  const [csv] = await Promise.all([page.waitForEvent('download'), dossier.getByRole('button', { name: 'Κατάλογος για Excel (CSV)' }).click()]);
+  assert.match(csv.suggestedFilename(), /^Περιεχόμενο κατοικίας .*\.csv$/);
+  const csvText = readFileSync(await csv.path(), 'utf8');
+  assert.match(csvText, /^\uFEFFΧώρος;Προϊόν;/);
+  assert.match(csvText, /;FD9912 00123;2025-03-14;.*;Ναι;900;EUR;Αντικατάσταση\r\n/);
+  await dossier.getByRole('button', { name: 'Δημιουργία PDF' }).click();
+  const dossierPdf = await openedPdf();
+  writeFileSync(path.join(OUT, 'dossier.pdf'), dossierPdf);
+  assert.equal((await PDFDocument.load(dossierPdf)).getPageCount(), 2);                              // στοιχεία + ένα παραστατικό
+  await ready.getByRole('button', { name: 'Κλείσιμο' }).click();
+
+  await page.getByRole('button', { name: 'Καταγραφή ζημιάς' }).click();
+  await page.getByText('Απομένουν 8 ημέρες για να ειδοποιήσεις την ασφαλιστική.').waitFor();
+  await page.getByLabel('Πότε το έμαθες').fill(inDays(-2));
+  await page.getByText('Απομένουν 6 ημέρες για να ειδοποιήσεις την ασφαλιστική.').waitFor();
+  await page.getByLabel('Τι συνέβη;').fill('Έσπασε σωλήνας στο μπάνιο.');
+  await page.getByRole('button', { name: 'Προϊόντα' }).click();
+  await page.getByRole('dialog', { name: 'Ποια προϊόντα;' }).getByRole('checkbox', { name: 'Πλυντήριο ρούχων' }).check();
+  await page.getByRole('button', { name: 'Προσθήκη 1 προϊόντος' }).click();
+  await page.getByText('1 παραστατικό, μπαίνει στο PDF').waitFor();
+  assert.equal(await page.getByLabel('Αξία: Πλυντήριο ρούχων').inputValue(), '900');
+  await page.getByRole('button', { name: 'Κάτι άλλο' }).click();
+  await page.getByLabel('Περιγραφή').nth(1).fill('Χαλί σαλονιού');
+  await page.getByLabel('Περιγραφή').nth(1).blur();
+  await page.getByLabel('Αξία: Χαλί σαλονιού').fill('300');
+  await page.getByLabel('Αξία: Χαλί σαλονιού').blur();
+  await page.getByText('1.200 €').waitFor();
+  await page.locator('section:has-text("Φωτογραφίες και έγγραφα") label:has-text("Αρχείο") input[type=file]').setInputFiles(files.cover);
+  await page.getByRole('button', { name: /^Άνοιγμα test-cover/ }).waitFor();
+  await page.screenshot({ path: path.join(OUT, '34-damage.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Δημιουργία PDF' }).click();
+  const damagePdf = await openedPdf();
+  writeFileSync(path.join(OUT, 'damage.pdf'), damagePdf);
+  assert.equal((await PDFDocument.load(damagePdf)).getPageCount(), 3);                               // στοιχεία, φωτογραφία, παραστατικό
+  await ready.getByRole('button', { name: 'Κλείσιμο' }).click();
+  await page.goto(`${BASE}#/`);
+  await page.getByText('Απομένουν 6 ημέρες για να ειδοποιήσεις την ασφαλιστική.').click();           // φαίνεται και στη Βιβλιοθήκη
+  await page.getByRole('link', { name: /^Νερό/ }).click();
+  await page.getByRole('button', { name: 'Την ειδοποίησα σήμερα' }).click();
+  await page.getByText(/^Ειδοποιήθηκε η ασφαλιστική /).waitFor();
+  assert.equal(await page.getByText(/^Απομένουν/).count(), 0);
+  await page.getByRole('button', { name: 'Πίσω στην ασφάλεια σπιτιού' }).click();
   await page.getByRole('button', { name: 'Πίσω στη βιβλιοθήκη' }).click();
   await page.getByText(/^Το ασφαλιστήριο λήγει /).waitFor();
   await shot('30-library-insurance', page);

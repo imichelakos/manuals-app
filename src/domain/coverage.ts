@@ -84,13 +84,3 @@ export function coverageOf(items: Item[], estimates: Estimate[], policies: Polic
     noReceipt: counted.filter((l) => !hasReceipt(l.item)).length,
   };
 }
-
-/**
- * Χώρες όπου έχει ελεγχθεί στον νόμο ότι η αποζημίωση μειώνεται αναλογικά σε υπασφάλιση. Ελλάδα: Ν. 2496/1997, άρθρο 17
- * παρ. 1. Αλλού η εφαρμογή δείχνει μόνο τη διαφορά, χωρίς παράδειγμα μείωσης.
- */
-const PROPORTIONAL = new Set(['GR']);
-export const proportionalApplies = (languages: readonly string[]): boolean => {
-  const region = languages.map((l) => l.split('-').find((p, i) => i > 0 && /^[A-Z]{2}$/i.test(p))?.toUpperCase()).find(Boolean);
-  return !!region && PROPORTIONAL.has(region);
-};
