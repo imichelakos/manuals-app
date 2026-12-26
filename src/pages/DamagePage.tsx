@@ -10,7 +10,7 @@ import { deleteDamage, updateDamage, useDamages } from '@/data/damages';
 import { blobStore } from '@/data/blobs';
 import { usePolicies } from '@/data/policies';
 import { useItems } from '@/data/library';
-import { fmtDate, fmtMoney, locale, t, tn } from '@/i18n';
+import { compareText, fmtDate, fmtMoney, t, tn } from '@/i18n';
 import { saveFile } from '@/services/platform';
 import { buildPdf, pdfName } from '@/services/pdf/build';
 import { AutoField, ConfirmDelete, DOC_TYPES, FilePick, IMAGE_TYPES, Segmented } from '@/components/controls';
@@ -151,7 +151,7 @@ function PickItems({ d, items, onClose }: { d: Damage; items: Item[]; onClose: (
   const already = new Set(d.lines.map((l) => l.itemId));
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const toggle = (id: string) => setPicked((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; });
-  const rooms = [...new Set(items.map((i) => i.room.trim()))].sort((a, b) => (a === '' ? 1 : b === '' ? -1 : a.localeCompare(b, locale())));
+  const rooms = [...new Set(items.map((i) => i.room.trim()))].sort((a, b) => (a === '' ? 1 : b === '' ? -1 : compareText(a, b)));
   const add = () => {
     const currency = d.currency ?? DEFAULT_CURRENCY;
     const lines = items.filter((i) => picked.has(i.id)).map((i): DamageLine => {

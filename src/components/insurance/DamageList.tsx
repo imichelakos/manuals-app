@@ -7,6 +7,7 @@ import { rulesFor } from '@/domain/insuranceRules';
 import { policyState } from '@/domain/policy';
 import { addDamage, useDamages } from '@/data/damages';
 import { usePolicies } from '@/data/policies';
+import { getSettings, lastCurrency } from '@/data/settings';
 import { fmtDate, fmtMoney, t, tn, userLanguages } from '@/i18n';
 import { IconPlus } from '@/components/icons';
 import { damageKindLabel } from './insuranceDoc';
@@ -26,7 +27,7 @@ export function DamageList() {
   const add = async () => {
     const day = today();
     const policy = policies.find((p) => policyState(p, day).state !== 'expired') ?? policies[0];
-    void nav(`/insurance/damage/${(await addDamage({ policyId: policy?.id, currency: policy?.currency })).id}`);
+    void nav(`/insurance/damage/${(await addDamage({ policyId: policy?.id, currency: policy?.currency ?? lastCurrency(getSettings()) })).id}`);
   };
   return (
     <section className="card p-5" aria-label={t('Ζημιές')}>

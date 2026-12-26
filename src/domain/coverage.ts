@@ -51,11 +51,12 @@ function valueOf(i: Item, currency: string): Pick<ValueLine, 'source' | 'amount'
 
 const cents = (n: number) => Math.round(n * 100) / 100;
 
-export function coverageOf(items: Item[], estimates: Estimate[], policies: Policy[], today: IsoDate): Coverage {
+export function coverageOf(items: Item[], estimates: Estimate[], policies: Policy[], today: IsoDate, own = DEFAULT_CURRENCY): Coverage {
   const withCapital = policies.filter((p) => p.contents !== undefined);
   const insured = withCapital.filter((p) => policyState(p, today).state !== 'expired');
-  // νόμισμα της σύγκρισης: του πρώτου ασφαλιστηρίου με κεφάλαιο· ό,τι είναι σε άλλο δεν προστίθεται
-  const currency = (insured[0] ?? withCapital[0] ?? policies[0])?.currency ?? DEFAULT_CURRENCY;
+  // νόμισμα της σύγκρισης: του πρώτου ασφαλιστηρίου με κεφάλαιο, αλλιώς του χρήστη (own)· ό,τι είναι σε άλλο δεν προστίθεται
+  const lead = insured[0] ?? withCapital[0];
+  const currency = lead ? lead.currency ?? DEFAULT_CURRENCY : policies[0]?.currency ?? own;
   const same = insured.filter((p) => (p.currency ?? DEFAULT_CURRENCY) === currency);
   const lines = items.map((item): ValueLine => { const v = valueOf(item, currency); return { item, included: isIncluded(item), source: v.source, amount: v.amount }; });
   const counted = lines.filter((l) => l.included);

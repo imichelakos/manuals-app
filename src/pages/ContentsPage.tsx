@@ -11,7 +11,7 @@ import { addEstimate, deleteEstimate, updateEstimate, useEstimates } from '@/dat
 import { useCoverage } from '@/components/insurance/CoverageCard';
 import { AutoField, ConfirmDelete, Switch } from '@/components/controls';
 import { IconBack, IconPlus } from '@/components/icons';
-import { fmtMoney, locale, t } from '@/i18n';
+import { compareText, fmtMoney, t } from '@/i18n';
 
 const suggestions = () => [t('Ρούχα και παπούτσια'), t('Έπιπλα'), t('Σκεύη κουζίνας'), t('Βιβλία'), t('Λευκά είδη')];
 
@@ -20,7 +20,7 @@ export default function ContentsPage() {
   const c = useCoverage();
   const estimates = useEstimates();
   const money = (n: number) => fmtMoney(n, c.currency);
-  const rooms = [...new Set(c.lines.map((l) => l.item.room.trim()))].sort((a, b) => (a === '' ? 1 : b === '' ? -1 : a.localeCompare(b, locale())));
+  const rooms = [...new Set(c.lines.map((l) => l.item.room.trim()))].sort((a, b) => (a === '' ? 1 : b === '' ? -1 : compareText(a, b)));
   const unused = suggestions().filter((s) => !estimates.some((e) => e.name === s));
   return (
     <div className="mx-auto max-w-2xl px-4 pb-10 pt-[calc(0.5rem+env(safe-area-inset-top))]">

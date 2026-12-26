@@ -4,6 +4,7 @@
  */
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
+import { lastCurrency, useSettings } from '@/data/settings';
 import { coverageOf, type Coverage } from '@/domain/coverage';
 import { rulesFor } from '@/domain/insuranceRules';
 import { today } from '@/domain/dates';
@@ -16,7 +17,8 @@ import { DossierSheet } from './DossierSheet';
 export function useCoverage(): Coverage {
   const items = useItems(), estimates = useEstimates(), policies = usePolicies();
   const day = today();
-  return useMemo(() => coverageOf(items, estimates, policies, day), [items, estimates, policies, day]);
+  const own = lastCurrency(useSettings());
+  return useMemo(() => coverageOf(items, estimates, policies, day, own), [items, estimates, policies, day, own]);
 }
 
 const ROOMS = 5;
