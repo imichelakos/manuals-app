@@ -4,7 +4,8 @@ import { gzipSync } from 'fflate';
 import { modelMatcher, modelVariants } from '@/domain/manualFinder/modelMatch';
 import { parseRobots } from '@/domain/manualFinder/robots';
 import { parseSitemap, sitemapScore } from '@/domain/manualFinder/sitemap';
-import { localeOf, localeScore } from '@/domain/manualFinder/locale';
+import { domainEnding, localeOf, localeScore } from '@/domain/manualFinder/locale';
+import { siblingUrl } from '@/domain/manualFinder/siblingUrl';
 import { readPage } from '@/domain/manualFinder/pageManuals';
 import { SiteQueue, hostHasBrand, mainDomain } from '@/services/manualFinder/sites';
 import { findManual } from '@/services/manualFinder';
@@ -150,6 +151,44 @@ test('findManual: εταιρικός ιστότοπος → ιστότοπος �
   assert.ok(!asked.some((u) => u.includes('wm1235x')), 'όχι άλλο μοντέλο');
 });
 
+test('SiteQueue: για τον ίδιο ιστότοπο μένει η σελίδα της χώρας του χρήστη', () => {
+  const q = new SiteQueue('Acme', EL);
+  q.add('https://www.acme-home.com/ae', 'linked');
+  q.add('https://www.acme-home.com/de/', 'linked');
+  q.add('https://www.acme-home.com/cz', 'linked');
+  assert.equal(q.next()?.url, 'https://www.acme-home.com/de/');
+  assert.equal(q.next(), null);
+});
+
+test('findManual: ο ιστότοπος των συσκευών σε κουμπί της σελίδας «At home» (bosch.com → bosch-home)', async () => {
+  const { fetcher } = web({
+    ...WIKI,
+    'https://www.acme.com/': '<a href="/jobs/">Jobs</a><a href="/products/at-home/">At home</a><a href="https://jobs.acme.com/">Careers</a><a href="https://acme-api.cloudhost.com/x"></a><a href="https://assets.acme.de/"></a>',
+    'https://www.acme.com/products/at-home/': '<button data-url="https://www.acme-home.cz/">CZ</button><script>{"u":"https:\\/\\/www.acme-home.gr\\/"}</script>',
+    'https://www.acme-home.gr/sitemap.xml': '<urlset><url><loc>https://www.acme-home.gr/p/wm1234x</loc></url></urlset>',
+    'https://www.acme-home.gr/p/wm1234x': '<a href="/m.pdf">Οδηγίες χρήσης</a>',
+    'https://www.acme-home.gr/m.pdf': '%PDF-1.7',
+  });
+  const r = await findManual({ brand: 'Acme', model: 'WM1234X', locale: EL }, fetcher);
+  assert.ok(r.ok, r.log.join('\n'));
+  assert.equal(r.manuals[0]!.url, 'https://www.acme-home.gr/m.pdf');
+});
+
+test('findManual: άλλη εταιρεία κατασκευάζει τις συσκευές της μάρκας (Siemens → BSH)', async () => {
+  const { fetcher } = web({
+    'https://www.wikidata.org/w/api.php?format=json&origin=*&action=query*': JSON.stringify({ query: { search: [{ title: 'Q9' }, { title: 'Q8' }] } }),
+    'https://www.wikidata.org/w/api.php?format=json&origin=*&action=wbgetentities*': JSON.stringify({ entities: { Q8: { descriptions: { en: { value: 'home appliance repair website' } }, claims: { P856: [{ mainsnak: { datavalue: { value: 'https://repair.example/' } } }] } }, Q9: { descriptions: { en: { value: 'German manufacturer of home appliances' } }, claims: { P856: [{ mainsnak: { datavalue: { value: 'https://www.maker-group.com/' } } }] } } } }),
+    'https://www.maker-group.com/': '<i data-u="https://press.acme-home.maker-group.com/"></i><a href="/career/">Career</a><a href="/products-brands/appliance-brands/#section_Acme">Acme</a>',
+    'https://www.maker-group.com/products-brands/appliance-brands/': '<button data-url="https://www.acme-home.maker-group.com/">Acme</button><button data-url="https://www.other.com/">Other</button>',
+    'https://www.acme-home.maker-group.com/sitemap.xml': '<urlset><url><loc>https://www.acme-home.maker-group.com/gr/p/wm1234x</loc></url></urlset>',
+    'https://www.acme-home.maker-group.com/gr/p/wm1234x': '<a href="/m.pdf">User manual</a>',
+    'https://www.acme-home.maker-group.com/m.pdf': '%PDF-1.7',
+  });
+  const r = await findManual({ brand: 'Acme', model: 'WM1234X', locale: EL }, fetcher);
+  assert.ok(r.ok, r.log.join('\n'));
+  assert.equal(r.site.source, 'linked');
+});
+
 test('findManual: το QR του εντύπου προηγείται, τηρείται το robots.txt, «.pdf» που δεν είναι PDF απορρίπτεται', async () => {
   const pages = {
     'https://support.acme.eu/robots.txt': 'User-agent: *\nDisallow: /*.pdf$',
@@ -193,6 +232,49 @@ test('findManual: μάρκα με δύο γράμματα, όταν το Wikidat
   const { fetcher, asked } = web({});
   await findManual({ brand: 'LG', model: 'F4Y510GBLN1', locale: EL }, fetcher);
   assert.ok(asked.includes('https://www.lg.com/robots.txt'), asked.join('\n'));
+});
+
+test('readPage: το όνομα του αρχείου ανάμεσα στην ετικέτα και στη διεύθυνση (BSH)', () => {
+  const doc = (key: string, f: string) => `{\\"titleKey\\":\\"${key}\\",\\"filename\\":\\"${f}\\",\\"url\\":\\"https://m.x.com/Documents/${f}\\"}`;
+  const html = `<script>"[${doc('user-manuals', '900_C.pdf')},${doc('repair-hints', '800_H.pdf')}]"</script>`;
+  assert.deepEqual(readPage(html, 'https://www.x.com/p', () => 'none', EL).manuals.map((m) => m.url), ['https://m.x.com/Documents/900_C.pdf']);
+});
+
+test('siblingUrl: διεύθυνση από συγγενικό μοντέλο', () => {
+  assert.deepEqual(siblingUrl('https://x.com/de/p/WGG244120', 'WGG244F40'), { url: 'https://x.com/de/p/WGG244F40', shared: 6 });
+  assert.equal(siblingUrl('https://x.com/p/wgg244120', 'WGG244F40')?.url, 'https://x.com/p/wgg244f40');
+  assert.equal(siblingUrl('https://x.com/p/KGN39', 'WGG244F40'), null);
+  assert.equal(siblingUrl('https://x.com/p/washing-machines', 'WGG244F40'), null);
+  assert.equal(siblingUrl('https://x.com/p/HD9285_93', 'HD9285/90'), null);
+});
+
+test('findManual: μοντέλο που έφυγε από το sitemap αλλά έχει ακόμη σελίδα', async () => {
+  const site = (title: string) => web({
+    ...WIKI,
+    'https://www.acme.com/sitemap.xml': '<urlset><url><loc>https://www.acme.com/de/p/WM1234A</loc></url><url><loc>https://www.acme.com/de/p/WM1239Z</loc></url></urlset>',
+    'https://www.acme.com/de/p/WM1234X': `<title>${title}</title><a href="/m.pdf">User manual</a>`,
+    'https://www.acme.com/m.pdf': '%PDF-1.7',
+  }).fetcher;
+  const r = await findManual({ brand: 'Acme', model: 'WM1234X', locale: EL }, site('WM1234X Waschmaschine'));
+  assert.ok(r.ok, r.log.join('\n'));
+  const soft404 = await findManual({ brand: 'Acme', model: 'WM1234X', locale: EL }, site('Seite nicht gefunden'));
+  assert.equal(soft404.ok, false);
+});
+
+test('χώρες εκτός Ευρώπης: καταλήξεις, κοντινές αγορές, .co.id', () => {
+  assert.deepEqual(['gr', 'gb', 'us', 'jp', 'au', 'BR'].map(domainEnding), ['gr', 'co.uk', 'com', 'co.jp', 'com.au', 'com.br']);
+  assert.deepEqual(localeOf(['ja-JP']), { countries: ['jp', 'us', 'gb'], languages: ['ja', 'en'] });
+  assert.deepEqual(localeOf(['en-US']), { countries: ['us', 'gb'], languages: ['en'] });
+  assert.ok(localeScore('https://www.x.co.id/p', EL) < 0);
+  assert.equal(localeScore('https://www.x.io/p', EL), 0);
+});
+
+test('readPage: «εγχειρίδιο» και «εγγύηση» σε άλλα αλφάβητα', () => {
+  const locale = localeOf(['ja-JP']);
+  for (const [manual, other] of [['取扱説明書', '保証書'], ['使用说明书', '保修'], ['사용 설명서', '보증서'], ['Руководство пользователя', 'Гарантия'], ['دليل المستخدم', 'ضمان'], ['คู่มือการใช้งาน', 'รับประกัน']]) {
+    const r = readPage(`<a href="/a.pdf">${other}</a> <a href="/b.pdf">${manual}</a>`, 'https://www.x.com/p', () => 'none', locale);
+    assert.deepEqual(r.manuals.map((m) => m.url), ['https://www.x.com/b.pdf'], manual);
+  }
 });
 
 test('localeOf: γλώσσες της συσκευής → χώρες και γλώσσες', () => {

@@ -248,7 +248,8 @@ async function webFlow(page, files) {
 
   step('δεύτερο προϊόν χωρίς σάρωση');
   await page.getByRole('button', { name: 'Πίσω στη βιβλιοθήκη' }).click();
-  await page.goto(`${BASE}#/scan?manual=1`);
+  await page.goto(`${BASE}#/scan`);
+  await page.getByRole('link', { name: 'Προσθήκη χωρίς σάρωση' }).click();                    // και όταν υπάρχουν ήδη προϊόντα
   await page.locator('#d-name').waitFor();
   await page.locator('#d-name').fill('Ψυγειοκαταψύκτης');
   await page.locator('#d-brand').fill('Samsung');

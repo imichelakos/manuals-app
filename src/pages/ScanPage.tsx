@@ -4,7 +4,7 @@
  * εύρεση του ψηφιακού (φωτογραφία) ή κατευθείαν (PDF: το ψηφιακό υπάρχει ήδη).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { CATEGORIES, type CategoryId } from '@/domain/categories';
 import { newProduct, newId, type Item, type LinkRef } from '@/domain/model';
 import type { CodePayload } from '@/domain/codes';
@@ -133,6 +133,7 @@ function Start({ onPhoto }: { onPhoto: (f: File) => void }) {
           <IconFile className="text-xl" />{t('Εισαγωγή PDF')}
         </FilePick>
       </div>
+      <Link to="/scan?manual=1" replace className="btn btn-ghost mt-1.5 w-full"><IconPlus className="text-lg" />{t('Προσθήκη χωρίς σάρωση')}</Link>
       <p className="mt-4 text-center text-[13px] leading-relaxed text-ink-3">{t('Η ανάλυση γίνεται στη συσκευή σου. Η φωτογραφία ή το PDF δεν στέλνονται πουθενά.')}</p>
     </div>
   );

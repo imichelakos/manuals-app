@@ -2,8 +2,8 @@
  * Έτοιμες αναζητήσεις για το ψηφιακό εγχειρίδιο ενός προϊόντος. Η εφαρμογή ΔΕΝ ψάχνει μόνη της στο διαδίκτυο:
  * φτιάχνει την ερώτηση και την ανοίγει στη μηχανή αναζήτησης που διάλεξε ο χρήστης.
  *
- * Σειρά: πρώτα στα αγγλικά (η κύρια γλώσσα των εγχειριδίων — εκεί βρίσκεται συνήθως το PDF του κατασκευαστή), μετά στη
- * γλώσσα του χρήστη, αν δεν είναι τα αγγλικά και ξέρουμε πώς λέγεται «εγχειρίδιο χρήσης» σε αυτήν.
+ * Σειρά: πρώτα στη γλώσσα του χρήστη, αν δεν είναι τα αγγλικά και ξέρουμε πώς λέγεται «εγχειρίδιο χρήσης» σε αυτήν, μετά
+ * στα αγγλικά (εκεί βρίσκεται συνήθως το PDF του κατασκευαστή όταν λείπει από τη γλώσσα του).
  */
 export const SEARCH_ENGINES = ['duckduckgo', 'qwant', 'startpage', 'brave', 'mojeek', 'ecosia', 'google'] as const;
 export type SearchEngine = (typeof SEARCH_ENGINES)[number];
@@ -60,8 +60,8 @@ export function manualQueries(p: { brand: string; model: string; name: string },
   const mk = (id: ManualQuery['id'], query: string, lang: string): ManualQuery => ({ id, query, lang, url: ENGINES[engine].url + encodeURIComponent(query) });
   const term = localLang ? MANUAL_TERMS[localLang] : undefined;
   return [
+    ...(term ? [mk('local', `${subject} ${term}`, localLang!)] : []),
     mk('pdf', `${subject} user manual filetype:pdf`, 'en'),
     mk('support', `${subject} support manual download`, 'en'),
-    ...(term ? [mk('local', `${subject} ${term}`, localLang!)] : []),
   ];
 }
