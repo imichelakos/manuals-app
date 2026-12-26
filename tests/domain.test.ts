@@ -265,6 +265,8 @@ test('pdfLinks: τα PDF μιας σελίδας υποστήριξης — απ
     { url: 'https://cdn.example.com/files/R&D.pdf', title: 'R&D notes' },
   ]);
   assert.deepEqual(pdfLinksFromHtml('<p>Χωρίς συνδέσμους</p>', 'https://example.com/'), []);
+  const long = `https://example.com/${'d'.repeat(300)}/manual.pdf`;                       // δεν κόβεται
+  assert.equal(pdfLinksFromHtml(`<a href="${long}">Manual</a>`, 'https://example.com/')[0]?.url, long);
   assert.equal(fileNameOf('https://example.com/a/b/Manual%20X7.pdf?x=1'), 'Manual X7.pdf');
   assert.equal(fileNameOf('https://example.com/'), 'example.com');
   assert.equal(fileNameOf('https://example.com/bad%E0.pdf'), 'bad%E0.pdf');   // λάθος κωδικοποίηση: ως έχει

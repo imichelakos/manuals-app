@@ -1,4 +1,5 @@
 /** Ρυθμίσεις σε ομάδες: Γενικά, Υπενθυμίσεις, Ασφάλεια, Δεδομένα — γραμμές με τίτλο αριστερά και τη ρύθμιση δεξιά. */
+import { makerSearchSupported } from '@/services/makerSearch';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useItems, wipeAll } from '@/data/library';
@@ -82,6 +83,11 @@ export default function SettingsPage() {
           <Row title={t('Μάρκα από το διαδίκτυο')} hint={t('Στη σάρωση, λέξεις του εξωφύλλου (όχι η φωτογραφία) αναζητούνται στο Wikidata για να βρεθεί η μάρκα.')}>
             <Switch label={t('Μάρκα από το διαδίκτυο')} on={s.webBrand} onChange={(webBrand) => setSettings({ webBrand })} />
           </Row>
+          {makerSearchSupported && (
+            <Row title={t('Αυτόματη εύρεση εγχειριδίου')} hint={t('Στο «Βρες το ψηφιακό», η εφαρμογή ψάχνει μόνη της στον ιστότοπο του κατασκευαστή.')}>
+              <Switch label={t('Αυτόματη εύρεση εγχειριδίου')} on={s.makerSearch} onChange={(makerSearch) => setSettings({ makerSearch })} />
+            </Row>
+          )}
         </Group>
 
         <Group title={t('Υπενθυμίσεις')}>
@@ -135,7 +141,7 @@ export default function SettingsPage() {
         </Group>
 
         <p className="px-2 text-center text-[13px] leading-relaxed text-ink-3">
-          {t('Η αναγνώριση κειμένου και η ανάγνωση QR γίνονται στη συσκευή. Η εφαρμογή συνδέεται στο διαδίκτυο μόνο για να κατεβάσει ένα PDF που ζήτησες, να ανοίξει έναν σύνδεσμο, να φέρει τον τίτλο και το εικονίδιο των συνδέσμων ενός εντύπου και — αν είναι ενεργό — για να βρει τη μάρκα στο Wikidata.')}
+          {t('Η αναγνώριση κειμένου και η ανάγνωση QR γίνονται στη συσκευή. Η εφαρμογή συνδέεται στο διαδίκτυο μόνο για να κατεβάσει ένα PDF που ζήτησες, να ανοίξει έναν σύνδεσμο, να φέρει τον τίτλο και το εικονίδιο των συνδέσμων ενός εντύπου και — αν είναι ενεργά — για να βρει τη μάρκα στο Wikidata και το εγχειρίδιο στον ιστότοπο του κατασκευαστή.')}
           <br />{t('Έκδοση {v}', { v: __APP_VERSION__ })}
         </p>
       </div>

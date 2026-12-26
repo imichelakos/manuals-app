@@ -3,7 +3,7 @@ import UIKit
 import Vision
 import VisionKit
 
-/// Ζωντανή σάρωση QR με την κάμερα (VisionKit DataScannerViewController, iOS 16+, συσκευές με A12 ή νεότερο): το QR
+/// Ζωντανή σάρωση QR με την κάμερα (VisionKit DataScannerViewController, συσκευές με A12 ή νεότερο): το QR
 /// αναγνωρίζεται μόλις φανεί, χωρίς φωτογράφιση. Επιστρέφει το περιεχόμενο του πρώτου QR· η εφαρμογή αποφασίζει τι είναι.
 /// APIs: DataScannerViewController(recognizedDataTypes:…), isSupported, isAvailable, startScanning(), stopScanning(),
 /// DataScannerViewControllerDelegate.dataScanner(_:didAdd:allItems:), RecognizedItem.barcode, payloadStringValue.
@@ -24,11 +24,7 @@ public class QrScannerPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func isSupported(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
-            if #available(iOS 16.0, *) {
-                call.resolve(["supported": DataScannerViewController.isSupported && DataScannerViewController.isAvailable])
-            } else {
-                call.resolve(["supported": false])
-            }
+            call.resolve(["supported": DataScannerViewController.isSupported && DataScannerViewController.isAvailable])
         }
     }
 
@@ -37,7 +33,7 @@ public class QrScannerPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func scan(_ call: CAPPluginCall) {
         guard pending == nil else { call.reject("Ο σαρωτής είναι ήδη ανοιχτός", "busy"); return }
         DispatchQueue.main.async {
-            guard #available(iOS 16.0, *), DataScannerViewController.isSupported, DataScannerViewController.isAvailable else {
+            guard DataScannerViewController.isSupported, DataScannerViewController.isAvailable else {
                 call.reject("Η ζωντανή σάρωση δεν υποστηρίζεται εδώ", "unsupported")
                 return
             }
@@ -64,7 +60,7 @@ public class QrScannerPlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async {
             guard let call = self.pending else { return }
             self.pending = nil
-            if #available(iOS 16.0, *), let nav = self.host as? UINavigationController, let scanner = nav.viewControllers.first as? DataScannerViewController {
+            if let nav = self.host as? UINavigationController, let scanner = nav.viewControllers.first as? DataScannerViewController {
                 scanner.stopScanning()
             }
             self.host?.dismiss(animated: animated)
@@ -77,7 +73,6 @@ public class QrScannerPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 }
 
-@available(iOS 16.0, *)
 private final class ScannerDelegate: NSObject, DataScannerViewControllerDelegate {
     private let onValue: (String) -> Void
     init(onValue: @escaping (String) -> Void) { self.onValue = onValue }

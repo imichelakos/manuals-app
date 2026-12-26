@@ -1,6 +1,6 @@
 /**
  * «Βρες το ψηφιακό εγχειρίδιο»: τέσσερις δρόμοι, από τον πιο εύκολο —
- *  1. σύνδεσμος από το QR του εντύπου, 2. έτοιμη αναζήτηση στο διαδίκτυο, 3. εισαγωγή αρχείου ή φωτογράφιση των σελίδων.
+ *  1. σύνδεσμος από το QR του εντύπου, 2. αυτόματη εύρεση στον κατασκευαστή (iOS), 3. έτοιμη αναζήτηση στο διαδίκτυο, 4. εισαγωγή αρχείου ή φωτογράφιση των σελίδων.
  *  (Η επικόλληση διεύθυνσης PDF αφαιρέθηκε, 25/11/2026: όποιος την έχει, έχει ήδη και το αρχείο.)
  * `autoQr` (αμέσως μετά τη σάρωση): αν ένα QR του εντύπου οδηγεί στο εγχειρίδιο, το κατέβασμα ξεκινά μόνο του —
  * πρώτα όσα είναι PDF· αν η σελίδα έχει πολλά PDF, ο χρήστης διαλέγει. Όταν αποθηκευτεί, προτείνεται η ανακύκλωση του εντύπου.
@@ -17,6 +17,7 @@ import { rememberSearch } from '@/data/sharedInbox';
 import { downloadPdf, pageDownloadSupported, type DownloadProgress } from '@/services/download';
 import type { PdfLink } from '@/domain/pdfLinks';
 import { storeFile } from '@/services/files';
+import { makerSearchSupported } from '@/services/makerSearch';
 import { manualBrowserAvailable, searchManual } from '@/services/manualBrowser';
 import { languageName, t, userLanguages } from '@/i18n';
 import { Sheet } from '@/components/Sheet';
@@ -24,15 +25,17 @@ import { ExternalLink } from '@/components/ExternalLink';
 import { DOC_TYPES, FilePick } from '@/components/controls';
 import { toast } from '@/components/Toast';
 import { addFiles } from './Documents';
+import { MakerStep } from './MakerStep';
+import { Step } from './FindStep';
 import { DownloadProgressBar, FoundPdfs, failText } from './DownloadStatus';
 import { IconCamera, IconCheck, IconDownload, IconExternal, IconQr, IconRecycle, IconSearch, IconUpload } from '@/components/icons';
 import { CameraPick } from '@/components/CameraPick';
 
 /** από ποιο βήμα ξεκίνησε το κατέβασμα: εκεί φαίνονται η πρόοδος και τα PDF της σελίδας */
-type Source = 'qr' | 'search';
+type Source = 'qr' | 'maker' | 'search';
 
 export function FindManualSheet({ item, autoQr = false, onClose }: { item: Item; autoQr?: boolean; onClose: () => void }) {
-  const { engine } = useSettings();
+  const { engine, makerSearch } = useSettings();
   // σύνδεσμοι από QR που μοιάζουν να οδηγούν στο εγχειρίδιο· όσοι κατεβαίνουν εδώ (PDF, ή σελίδα μέσω iOS)
   const fromQr = item.links.filter((l) => { const c = classifyCode(l.url); return c.type === 'link' && c.manualHint; });
   const downloadable = fromQr.filter((l) => l.kind === 'pdf' || pageDownloadSupported);
@@ -93,12 +96,12 @@ export function FindManualSheet({ item, autoQr = false, onClose }: { item: Item;
   });
 
   /** αναζήτηση στο Safari της εφαρμογής· ό,τι αποθηκεύσει ο χρήστης από την Κοινοποίηση κατεβαίνει εδώ */
-  const search = async (target: string) => {
+  const search = async (target: string, from: Source) => {
     rememberSearch(item.id); // αν ο χρήστης βρει το εγχειρίδιο αργότερα, από το δικό του Safari
     let saved: string | null = null;
     try { saved = await searchManual(target, t('Αποθήκευση στο προϊόν')); }
     catch { toast(t('Η αναζήτηση δεν άνοιξε. Δοκίμασε ξανά.'), 'error'); }
-    if (saved) await fetchPdf(saved, 'search');
+    if (saved) await fetchPdf(saved, from);
   };
   const addLocal = async (files: File[], origin: 'scan' | 'import') => {
     setBusy(true);
@@ -123,6 +126,17 @@ export function FindManualSheet({ item, autoQr = false, onClose }: { item: Item;
     );
   }
 
+  /** πρόοδος, PDF της σελίδας ή οδηγία, μέσα στο βήμα από το οποίο ξεκίνησε το κατέβασμα */
+  const status = (from: Source) => (
+    <>
+      {progress?.from === from && <DownloadProgressBar p={progress.p} onCancel={() => abort.current?.abort()} />}
+      {found?.from === from && <FoundPdfs links={found.links} busy={busy} onPick={(u) => void fetchPdf(u, from, true)} />}
+      {blocked?.from === from && <Blocked url={blocked.url} />}
+    </>
+  );
+  const withMaker = makerSearchSupported && makerSearch;
+  const steps = Number(fromQr.length > 0) + Number(withMaker);
+
   return (
     <Sheet title={t('Βρες το ψηφιακό')} onClose={onClose}>
       <p className="text-[15px] text-ink-2">{displayName(item) || t('Συμπλήρωσε μάρκα και μοντέλο για καλύτερη αναζήτηση.')}{item.name && item.model ? <> · {item.model}</> : null}</p>
@@ -138,20 +152,23 @@ export function FindManualSheet({ item, autoQr = false, onClose }: { item: Item;
               </div>
             </div>
           ))}
-          {progress?.from === 'qr' && <DownloadProgressBar p={progress.p} onCancel={() => abort.current?.abort()} />}
-          {found?.from === 'qr' && <FoundPdfs links={found.links} busy={busy} onPick={(u) => void fetchPdf(u, 'qr', true)} />}
-          {blocked?.from === 'qr' && <Blocked url={blocked.url} />}
+          {status('qr')}
         </Step>
       )}
 
-      <Step n={fromQr.length ? 2 : 1} title={t('Αναζήτηση στο διαδίκτυο')} icon={<IconSearch />}>
+      {withMaker && (
+        <MakerStep n={steps} item={item} printed={fromQr.map((l) => l.url)} auto={!autoTarget && !hasDigitalManual(item)} busy={busy}
+          onPick={(u) => void fetchPdf(u, 'maker', true)} onOpen={(u) => void search(u, 'maker')}>{status('maker')}</MakerStep>
+      )}
+
+      <Step n={steps + 1} title={t('Αναζήτηση στο διαδίκτυο')} icon={<IconSearch />}>
         {queries.length === 0
           ? <p className="text-sm text-ink-2">{t('Συμπλήρωσε πρώτα μάρκα, μοντέλο ή όνομα στην καρτέλα του προϊόντος.')}</p>
           : <>
             <div className="flex flex-col gap-2">
               {queries.map((q) => manualBrowserAvailable
                 ? (
-                  <button key={q.id} type="button" disabled={busy} className="btn btn-soft justify-between text-left" onClick={() => void search(q.url)}>
+                  <button key={q.id} type="button" disabled={busy} className="btn btn-soft justify-between text-left" onClick={() => void search(q.url, 'search')}>
                     <span>{labelOf(q)}</span><IconSearch className="shrink-0 text-lg" />
                   </button>
                 ) : (
@@ -163,13 +180,11 @@ export function FindManualSheet({ item, autoQr = false, onClose }: { item: Item;
             <p className="mt-2 text-[13px] leading-relaxed text-ink-3">{manualBrowserAvailable
               ? t('Προτίμησε τη σελίδα του κατασκευαστή. Όταν βρεις το εγχειρίδιο ή τη σελίδα του, πάτα Κοινοποίηση και «Αποθήκευση στο προϊόν».')
               : t('Ανοίγει στο {engine}. Προτίμησε τη σελίδα του κατασκευαστή. Αντίγραψε τη διεύθυνση του PDF και γύρνα εδώ.', { engine: ENGINES[engine].name })}</p>
-            {progress?.from === 'search' && <DownloadProgressBar p={progress.p} onCancel={() => abort.current?.abort()} />}
-            {found?.from === 'search' && <FoundPdfs links={found.links} busy={busy} onPick={(u) => void fetchPdf(u, 'search', true)} />}
-            {blocked?.from === 'search' && <Blocked url={blocked.url} />}
+            {status('search')}
           </>}
       </Step>
 
-      <Step n={fromQr.length ? 3 : 2} title={t('Το έχεις ήδη ή δεν υπάρχει ψηφιακό;')} icon={<IconUpload />}>
+      <Step n={steps + 2} title={t('Το έχεις ήδη ή δεν υπάρχει ψηφιακό;')} icon={<IconUpload />}>
         <div className="flex flex-col gap-2.5">
           <FilePick accept={DOC_TYPES} multiple disabled={busy} onFiles={(f) => void addLocal(f, 'import')} className="btn btn-plain"><IconUpload className="text-xl" />{t('Εισαγωγή αρχείου')}</FilePick>
           <CameraPick mode="document" disabled={busy} onCapture={(c) => void addLocal(c.files, 'scan')} className="btn btn-plain"><IconCamera className="text-xl" />{t('Φωτογράφιση σελίδας')}</CameraPick>
@@ -186,17 +201,5 @@ function Blocked({ url }: { url: string }) {
       <p>{t('Άνοιξε τη διεύθυνση, αποθήκευσε το PDF στα Αρχεία σου και μετά κάνε «Εισαγωγή αρχείου» από κάτω.')}</p>
       <ExternalLink href={url} className="btn mt-2 min-h-9 bg-surface px-3 py-1 text-sm text-ink"><IconExternal className="text-base" />{t('Άνοιγμα')}</ExternalLink>
     </div>
-  );
-}
-
-function Step({ n, title, icon, children }: { n: number; title: string; icon: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <section className="card mt-4 p-4">
-      <h3 className="mb-3 flex items-center gap-2.5 text-[15px] font-bold">
-        <span className="flex size-7 items-center justify-center rounded-full bg-accent-soft text-[13px] font-extrabold text-accent" aria-hidden="true">{n}</span>
-        {title}<span className="ml-auto text-xl text-ink-3">{icon}</span>
-      </h3>
-      <div className="space-y-2">{children}</div>
-    </section>
   );
 }
