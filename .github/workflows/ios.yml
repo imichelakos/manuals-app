@@ -7,16 +7,19 @@ on:
     branches: [main]
     paths: ["ios/**", "package.json", "package-lock.json", "capacitor.config.ts", ".github/workflows/ios.yml"]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]   # draft: δεν τρέχει (λεπτά Actions)· τρέχει μόλις γίνει ready
     paths: ["ios/**", "package.json", "package-lock.json", "capacitor.config.ts", ".github/workflows/ios.yml"]
   schedule:
     - cron: "0 5 * * 1"
 permissions:
   contents: read
 concurrency:
-  group: ios-${{ github.ref }}
+  # draft: δική του ομάδα, ώστε ένα run draft που παραλείπεται να μην ακυρώνει το κανονικό (push και αμέσως ready)
+  group: ios-${{ github.ref }}${{ github.event.pull_request.draft && '-draft' || '' }}
   cancel-in-progress: true
 jobs:
   build:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
