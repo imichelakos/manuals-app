@@ -22,6 +22,8 @@ export const IconLink = (p: P) => <I {...p}><path d="M10 14a4 4 0 0 0 5.7 0l3-3a
 export const IconVideo = (p: P) => <I {...p}><rect x="3" y="6" width="18" height="12" rx="3" /><path d="m10.5 9.5 4 2.5-4 2.5z" fill="currentColor" /></I>;
 export const IconQr = (p: P) => <I {...p}><rect x="4" y="4" width="6" height="6" rx="1" /><rect x="14" y="4" width="6" height="6" rx="1" /><rect x="4" y="14" width="6" height="6" rx="1" /><path d="M14 14h2v2h-2zM18 14h2M14 18v2M18 18h2v2h-2z" /></I>;
 export const IconHome = (p: P) => <I {...p}><path d="m4 11 8-7 8 7" /><path d="M6 9.5V19a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V9.5" /><path d="M10 20v-5.5h4V20" /></I>;
+export const IconPin = (p: P) => <I {...p}><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" /><circle cx="12" cy="10" r="2.3" /></I>;
+export const IconMap = (p: P) => <I {...p}><rect x="3.5" y="4.5" width="17" height="15" rx="1.5" /><path d="M11 4.5v6.5h9.5M3.5 14H11v5.5" /></I>;
 export const IconPhone = (p: P) => <I {...p}><path d="M6.5 4h3l1.5 4-2 1.5a11 11 0 0 0 5.5 5.5l1.5-2 4 1.5v3a2 2 0 0 1-2 2A15.5 15.5 0 0 1 4.5 6a2 2 0 0 1 2-2z" /></I>;
 export const IconShield = (p: P) => <I {...p}><path d="M12 3 5 6v5.5c0 4.3 2.9 7.8 7 9.5 4.1-1.7 7-5.2 7-9.5V6z" /><path d="m9 12 2.2 2.2L15.2 10" /></I>;
 export const IconRecycle = (p: P) => <I {...p}><path d="m7.5 9.5 2-3.5a2.9 2.9 0 0 1 5 0l1.2 2.1" /><path d="m13.5 7.6 2.4.7.7-2.4" /><path d="M17.8 12.2 19.6 15a2.9 2.9 0 0 1-2.5 4.4H14" /><path d="m15.7 17.3-1.8 2.1 1.8 2.1" /><path d="M10 19.4H6.9A2.9 2.9 0 0 1 4.4 15l1.4-2.3" /><path d="m3.6 14.1 2.3-1.3 1.3 2.3" /></I>;

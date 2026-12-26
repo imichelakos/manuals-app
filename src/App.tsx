@@ -14,6 +14,7 @@ const ScanPage = lazy(() => import('@/pages/ScanPage'));
 const SettingsPage = lazy(() => import('@/pages/SettingsPage'));
 const ContentsPage = lazy(() => import('@/pages/ContentsPage'));
 const DamagePage = lazy(() => import('@/pages/DamagePage'));
+const HomePage = lazy(() => import('@/pages/HomePage'));
 const InsurancePage = lazy(() => import('@/pages/InsurancePage'));
 const TasksPage = lazy(() => import('@/pages/TasksPage'));
 const TaskPage = lazy(() => import('@/pages/TaskPage'));
@@ -52,6 +53,7 @@ export default function App() {
           <Route path="/item/:id" element={<ItemPage key={(state as { shared?: string } | null)?.shared} />} />
           <Route path="/scan" element={<ScanPage />} />
           <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/home" element={<HomePage />} />
           <Route path="/insurance" element={<InsurancePage />} />
           <Route path="/insurance/damage/:id" element={<DamagePage />} />
           <Route path="/insurance/contents" element={<ContentsPage />} />
@@ -98,8 +100,8 @@ function Rail() {
   const { pathname } = useLocation();
   const cls = (on: boolean) =>
     `flex w-full flex-col items-center gap-1 rounded-2xl py-2.5 text-[11px] font-semibold transition ${on ? 'bg-accent-soft text-accent' : 'text-ink-3 hover:bg-surface-2'}`;
-  // η καρτέλα ενός προϊόντος και η ασφάλεια σπιτιού ανήκουν στη Βιβλιοθήκη
-  const inLibrary = pathname === '/' || pathname.startsWith('/item/') || pathname.startsWith('/insurance');
+  // η καρτέλα ενός προϊόντος και το σπίτι (ασφάλεια, χάρτης) ανήκουν στη Βιβλιοθήκη
+  const inLibrary = pathname === '/' || pathname.startsWith('/item/') || pathname.startsWith('/insurance') || pathname === '/home';
   return (
     <nav aria-label={t('Κύρια πλοήγηση')} className="flex h-dvh flex-col items-center gap-2 border-r border-line px-2 pb-4 pt-[calc(1rem+env(safe-area-inset-top))]">
       <NavLink to="/scan" aria-label={t('Σάρωση εντύπου')} className="mb-3 flex size-14 items-center justify-center rounded-2xl bg-accent text-3xl text-accent-ink shadow-[0_8px_24px_-8px_var(--accent)] transition active:scale-95"><IconScan /></NavLink>
