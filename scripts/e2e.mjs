@@ -768,6 +768,7 @@ async function iosFlow(files) {
       PluginHeaders: [
         { name: 'SecureKey', methods: [{ name: 'storageKey', rtype: 'promise' }, { name: 'deleteStorageKey', rtype: 'promise' }] },
         { name: 'PdfReader', methods: [{ name: 'read', rtype: 'promise' }] },
+        { name: 'Region', methods: [{ name: 'info', rtype: 'promise' }] },
         { name: 'DocumentScanner', methods: [{ name: 'isSupported', rtype: 'promise' }, { name: 'scan', rtype: 'promise' }] },
         { name: 'ProductReader', methods: [{ name: 'status', rtype: 'promise' }, { name: 'read', rtype: 'promise' }] },
         { name: 'CapacitorHttp', methods: ['request', 'get'].map((name) => ({ name, rtype: 'promise' })) },
@@ -838,6 +839,7 @@ async function iosFlow(files) {
           localStorage.setItem('mock-shared', JSON.stringify(method === 'clear' ? [] : all.filter((e) => e.id !== o.id)));
           return {};
         }
+        if (plugin === 'Region' && method === 'info') return { currency: 'PLN', languages: JSON.parse(localStorage.getItem('mock-languages') ?? 'null') ?? undefined };
         if (plugin === 'Biometric' && method === 'info') return { available: true, type: 'faceID' };
         if (plugin === 'Biometric' && method === 'authenticate') { window.__faceId = (window.__faceId ?? 0) + 1; return { ok: true }; }
         if (plugin === 'FilePreview' && method === 'preview') { (window.__previews ??= []).push(o); return { edited: window.__mockEdited ?? null }; }
@@ -868,6 +870,7 @@ async function iosFlow(files) {
   await lp.getByText('Παλιό τοστιέρα').click();
   await lp.getByText('old.pdf').waitFor();                    // ξανακρυπτογραφήθηκαν με το νέο κλειδί χωρίς απώλεια
   assert.equal(await webKeyCount(), 0);                         // το κλειδί web σβήστηκε
+  assert.equal(await lp.getByRole('combobox', { name: 'Νόμισμα' }).inputValue(), 'PLN'); // δεν έχει διαλέξει ποτέ νόμισμα: της περιοχής της συσκευής
   assert.ok(await lp.evaluate(() => !!localStorage.getItem('mock-keychain')));
   await lp.goto(`${BASE}#/settings`);
   await lp.getByText('Τεχνικά στοιχεία').click();
@@ -1267,6 +1270,14 @@ async function iosFlow(files) {
   assert.deepEqual(await lp.evaluate(() => window.__downloads), ['https://www.acme.com/d/02.pdf']);
   await lp.getByRole('button', { name: 'Όχι ακόμη' }).click();
   await lp.unroute('https://mock.local/**');
+
+  step('iOS: γλώσσα συσκευής που δεν έχει η εφαρμογή (γαλλικά) → αναζήτηση εγχειριδίου και σε αυτήν');
+  await lp.evaluate(() => localStorage.setItem('mock-languages', JSON.stringify(['fr-FR', 'el-GR'])));
+  await lp.reload();
+  await setModel('WM5678X');                                                                   // άλλο μοντέλο: το ψηφιακό του προηγούμενου υπάρχει ήδη
+  await lp.getByRole('button', { name: /^(Βρες το ψηφιακό εγχειρίδιο|Προσθήκη ή αναζήτηση άλλου)$/ }).click();
+  await lp.getByRole('button', { name: 'Εγχειρίδιο στα Γαλλικά' }).waitFor();
+  await lp.evaluate(() => localStorage.removeItem('mock-languages'));
 
   step('εισαγωγή PDF στη σάρωση — web (χωρίς PDFKit): από το όνομα του αρχείου');
   const pc = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'el-GR' });

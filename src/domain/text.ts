@@ -6,6 +6,14 @@ export function norm(s: string): string {
   return s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/ς/g, 'σ');
 }
 
+/** Λατινικά γράμματα που δεν είναι «γράμμα + τόνος» και γι' αυτό δεν τα απλοποιεί η norm(). */
+const LETTERS: Record<string, string> = { ł: 'l', ß: 'ss', ø: 'o', đ: 'd', æ: 'ae', œ: 'oe' };
+/**
+ * Κανονικοποίηση για αναζήτηση: norm() και απλά λατινικά («Żelazko do włosów» → «zelazko do wlosow», «Gießkanne» →
+ * «giesskanne»). Χωριστά από τη norm(), γιατί αλλάζει το μήκος και η αναγνώριση (identify) βασίζεται σε ίδιες θέσεις.
+ */
+export const fold = (s: string): string => norm(s).replace(/[łßøđæœ]/g, (c) => LETTERS[c]!);
+
 const GR: Record<string, string> = {
   α: 'a', β: 'v', γ: 'g', δ: 'd', ε: 'e', ζ: 'z', η: 'i', θ: 'th', ι: 'i', κ: 'k', λ: 'l', μ: 'm', ν: 'n', ξ: 'x',
   ο: 'o', π: 'p', ρ: 'r', σ: 's', τ: 't', υ: 'y', φ: 'f', χ: 'ch', ψ: 'ps', ω: 'o',

@@ -11,7 +11,7 @@ import { amountInput, COMMON_CURRENCIES, DEFAULT_CURRENCY, parseAmount } from '@
 import { addPolicy, deletePolicy, updatePolicy, usePolicies } from '@/data/policies';
 import { blobStore } from '@/data/blobs';
 import { remindersSupported } from '@/data/reminderRuntime';
-import { setSettings, useSettings } from '@/data/settings';
+import { lastCurrency, setSettings, useSettings } from '@/data/settings';
 import { useWide } from '@/hooks/useWide';
 import { fmtDate, fmtMoney, t, tn } from '@/i18n';
 import { AutoField, ConfirmDelete, DOC_TYPES, FilePick, Segmented } from '@/components/controls';
@@ -94,9 +94,9 @@ function PolicySummary({ p, onEdit }: { p: Policy; onEdit: () => void }) {
 
 function PolicyForm({ p, onDone }: { p: Policy; onDone: () => void }) {
   const id = useId();
-  const { currency: lastCurrency } = useSettings();
+  const settings = useSettings();
   const set = (patch: Partial<Policy>) => void updatePolicy(p.id, (c) => ({ ...c, ...patch }));
-  const currency = p.currency ?? lastCurrency;
+  const currency = p.currency ?? lastCurrency(settings);
   const text = (key: 'company' | 'number' | 'phone', label: string, extra?: { inputMode?: 'tel'; placeholder?: string }) => (
     <div>
       <label className="label" htmlFor={`${id}-${key}`}>{label}</label>

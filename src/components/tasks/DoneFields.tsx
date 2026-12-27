@@ -4,7 +4,7 @@ import { newId, type Attachment } from '@/domain/model';
 import { amountInput, COMMON_CURRENCIES, parseAmount } from '@/domain/currency';
 import { today } from '@/domain/dates';
 import type { TaskDone } from '@/domain/task';
-import { getSettings, setSettings } from '@/data/settings';
+import { getSettings, lastCurrency, setSettings } from '@/data/settings';
 import { t } from '@/i18n';
 import { CameraPick } from '@/components/CameraPick';
 import { DOC_TYPES, FilePick } from '@/components/controls';
@@ -15,7 +15,7 @@ interface NewFile { file: File; origin: Attachment['origin'] }
 export interface DoneDraft { id: string; date: string; cost: string; currency: string; note: string; kept: string[]; files: NewFile[] }
 
 export const doneDraft = (e?: TaskDone): DoneDraft =>
-  ({ id: e?.id ?? newId(), date: e?.date ?? today(), cost: amountInput(e?.cost), currency: e?.currency ?? getSettings().currency, note: e?.note ?? '', kept: e?.files ?? [], files: [] });
+  ({ id: e?.id ?? newId(), date: e?.date ?? today(), cost: amountInput(e?.cost), currency: e?.currency ?? lastCurrency(getSettings()), note: e?.note ?? '', kept: e?.files ?? [], files: [] });
 
 /** Αποθηκεύει τα νέα αρχεία και δίνει την καταχώριση μαζί με τα συνημμένα που πρέπει να μπουν στην εργασία. */
 export async function commitDone(d: DoneDraft): Promise<{ entry: TaskDone; added: Attachment[] }> {

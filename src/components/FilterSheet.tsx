@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { CATEGORIES, type CategoryId } from '@/domain/categories';
 import { NO_FILTERS, type Facets, type Filters, type Sort, type YesNo } from '@/domain/search';
 import type { WarrantyState } from '@/domain/warranty';
-import { t, tn } from '@/i18n';
+import { compareText, t, tn } from '@/i18n';
 import { Sheet } from './Sheet';
 
 const toggle = <T,>(list: T[], v: T): T[] => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
@@ -33,9 +33,9 @@ export function FilterSheet({ filters: f, sort, counts, onChange, onSort, onClos
   const sorts: [Sort, string][] = [['relevance', t('Συνάφεια / πρόσφατα')], ['recent', t('Τελευταία αλλαγή')], ['name', t('Όνομα')], ['warranty', t('Λήξη εγγύησης')]];
   const warranty: [WarrantyState, string][] = [['active', t('Ενεργή')], ['expiring', t('Λήγει σύντομα')], ['expired', t('Έχει λήξει')], ['none', t('Χωρίς στοιχεία')]];
   const brands = [...new Set([...counts.brands.keys(), ...f.brands])].map((k) => ({ k, label: counts.brands.get(k)?.label ?? k, n: counts.brands.get(k)?.n ?? 0 }))
-    .sort((a, b) => a.label.localeCompare(b.label, 'el'));
-  const rooms = [...new Set([...counts.rooms.keys(), ...f.rooms])].sort((a, b) => a.localeCompare(b, 'el'));
-  const tags = [...new Set([...counts.tags.keys(), ...f.tags])].sort((a, b) => a.localeCompare(b, 'el'));
+    .sort((a, b) => compareText(a.label, b.label));
+  const rooms = [...new Set([...counts.rooms.keys(), ...f.rooms])].sort(compareText);
+  const tags = [...new Set([...counts.tags.keys(), ...f.tags])].sort(compareText);
   const cats = CATEGORIES.filter((c) => counts.categories.has(c.id) || f.categories.includes(c.id));
 
   return (

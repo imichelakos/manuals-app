@@ -21,6 +21,7 @@ import { IconCamera, IconCheck, IconPencil, IconRecycle, IconSearch, IconUpload 
 import { FileRow, storeFiles } from '@/components/FileRow';
 import { CameraPick } from '@/components/CameraPick';
 import { ReceiptLines } from './ReceiptReading';
+import { getSettings, lastCurrency } from '@/data/settings';
 
 /** Αποθηκεύει αρχεία ως συνημμένα του προϊόντος· επιστρέφει όσα μπήκαν. Τα σφάλματα εμφανίζονται ως μήνυμα. */
 export async function addFiles(itemId: string, files: File[], kind: AttachmentKind, origin: Attachment['origin'], sourceUrl?: string): Promise<Attachment[]> {
@@ -172,7 +173,7 @@ export function ReceiptSection({ item, reading, onReading, onSeeFields }: {
       const r = await readReceipt(files, firstPage);
       const found = r && receiptFields(r, {
         today: today(), name: item.name, brand: item.brand, model: item.model,
-        knownStores: items.flatMap((i) => i.purchase.store ?? []),
+        knownStores: items.flatMap((i) => i.purchase.store ?? []), currency: lastCurrency(getSettings()),
       });
       // δεν μοιάζει με παραστατικό → ερώτηση πριν από την αποθήκευση· χωρίς κείμενο (π.χ. PDF στο web) δεν ρωτάμε
       if (r && !checkReceipt(`${r.main}\n${r.digits}`, today()).likely) { setDoubt({ files, origin, found, sharedId }); return; }

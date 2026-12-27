@@ -1,14 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LANGS, LANG_INFO, pickLang } from '@/i18n/languages';
+import { readFileSync } from 'node:fs';
+import { HIDDEN, LANGS, LANG_INFO, RELEASED, pickLang, startLang } from '@/i18n/languages';
 import { sourceUrl } from '@/domain/recyclingTips';
 
-test('pickLang: πρώτη υποστηριζόμενη γλώσσα της συσκευής, αλλιώς αγγλικά', () => {
-  assert.equal(pickLang(['de-AT', 'en-US']), 'de');
-  assert.equal(pickLang(['ja-JP', 'it-IT']), 'it');
+test('pickLang: πρώτη διαθέσιμη γλώσσα της συσκευής, αλλιώς αγγλικά· οι κρυφές δεν επιλέγονται μόνες τους', () => {
+  assert.equal(pickLang(['en-US', 'el-GR']), 'en');
+  assert.equal(pickLang(['ja-JP', 'el-GR']), 'el');
+  for (const l of HIDDEN) assert.equal(pickLang([l]), 'en', l);
   assert.equal(pickLang(['el']), 'el');
   assert.equal(pickLang(['ja-JP']), 'en');
   assert.equal(pickLang([]), 'en');
+});
+
+test('startLang: γλώσσα υπό έλεγχο, μετά η επιλογή του χρήστη, μετά της συσκευής', () => {
+  assert.equal(startLang({ preview: 'fr', saved: 'el', device: ['en-GB'] }), 'fr');
+  assert.equal(startLang({ preview: null, saved: 'el', device: ['en-GB'] }), 'el');
+  assert.equal(startLang({ preview: 'xx', saved: null, device: ['el-GR'] }), 'el');
+  // παλιά επιλογή γλώσσας που τώρα είναι κρυφή
+  for (const l of HIDDEN) assert.equal(startLang({ preview: null, saved: l, device: ['el-GR'] }), 'el', l);
+});
+
+test('iOS: το Info.plist και το Xcode δηλώνουν ακριβώς τις διαθέσιμες γλώσσες', () => {
+  const plist = readFileSync('ios/App/App/Info.plist', 'utf8');
+  const declared = [...plist.match(/CFBundleLocalizations<\/key>\s*<array>([\s\S]*?)<\/array>/)![1]!.matchAll(/<string>(.+?)<\/string>/g)].map((m) => m[1]);
+  assert.deepEqual(declared.sort(), [...RELEASED].sort());
+  const project = readFileSync('ios/App/App.xcodeproj/project.pbxproj', 'utf8');
+  const strings = [...project.matchAll(/path = (\w+)\.lproj\/\w+\.strings/g)].map((m) => m[1]);
+  assert.deepEqual([...new Set(strings)].sort(), [...RELEASED].sort());
 });
 
 test('κάθε γλώσσα έχει όνομα και locale που δέχεται το Intl', () => {
