@@ -871,6 +871,9 @@ async function iosFlow(files) {
   await lp.getByText('old.pdf').waitFor();                    // ξανακρυπτογραφήθηκαν με το νέο κλειδί χωρίς απώλεια
   assert.equal(await webKeyCount(), 0);                         // το κλειδί web σβήστηκε
   assert.equal(await lp.getByRole('combobox', { name: 'Νόμισμα' }).inputValue(), 'PLN'); // δεν έχει διαλέξει ποτέ νόμισμα: της περιοχής της συσκευής
+  // χωρίς ασφαλιστήριο: και η σύγκριση αξίας στο νόμισμα της περιοχής, όχι σιωπηλά σε ευρώ
+  await lp.goto(`${BASE}#/insurance/contents`);
+  await lp.getByText('PLN').first().waitFor();
   assert.ok(await lp.evaluate(() => !!localStorage.getItem('mock-keychain')));
   await lp.goto(`${BASE}#/settings`);
   await lp.getByText('Τεχνικά στοιχεία').click();

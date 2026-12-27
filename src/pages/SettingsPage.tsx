@@ -139,7 +139,7 @@ export default function SettingsPage() {
             {HIDDEN.length > 0 && (
               <Row title={t('Γλώσσα υπό έλεγχο')} hint={t('Δεν τη βλέπουν οι χρήστες μέχρι να ελεγχθεί η μετάφραση.')}>
                 <Choice<Lang | ''> label={t('Γλώσσα υπό έλεγχο')} value={previewLang() ?? ''} onChange={(l) => setPreviewLang(l || null)}
-                  options={[['', t('Καμία')], ...HIDDEN.map((l): [Lang, string] => [l, LANG_INFO[l].name])]} />
+                  options={[['', t('Καμία γλώσσα')], ...HIDDEN.map((l): [Lang, string] => [l, LANG_INFO[l].name])]} />
               </Row>
             )}
             <Row title={t('Μηχανή αναζήτησης')}>

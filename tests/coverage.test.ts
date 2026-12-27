@@ -42,6 +42,12 @@ test('κάλυψη: πολλά ασφαλιστήρια, λήξη, πρώτος 
   assert.equal(run({ contents: 100 }).over, 0);
 });
 
+test('κάλυψη: χωρίς ποσό σε ασφαλιστήριο, το νόμισμα είναι του χρήστη· κεφάλαιο χωρίς νόμισμα σημαίνει ευρώ', () => {
+  const one = [item({ insurance: { value: 100, currency: 'PLN' } })];
+  const run = (...p: Partial<Policy>[]) => { const c = coverageOf(one, [], p.map(policy), TODAY, 'PLN'); return [c.currency, c.total]; };
+  assert.deepEqual([run(), run({}), run({ contents: 40 }), run({ currency: 'PLN', contents: 40 })], [['PLN', 100], ['PLN', 100], ['EUR', 0], ['PLN', 100]]);
+});
+
 test('κάλυψη: παράδειγμα μείωσης μόνο όπου έχει ελεγχθεί ο νόμος· η εκτίμηση είναι εγγραφή', () => {
   assert.deepEqual([['el-GR'], ['el', 'en-GR'], ['en-US', 'el-GR'], ['el'], ['zh-Hant-TW'], []].map((l) => rulesFor(l).proportional), [true, true, false, false, false, false]);
   const e = estimate({ name: 'Βιβλία', amount: 300 });

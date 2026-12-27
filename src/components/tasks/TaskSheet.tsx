@@ -5,7 +5,7 @@ import { saveTask, updateTask } from '@/data/tasks';
 import { addMonths, today } from '@/domain/dates';
 import { displayName } from '@/domain/model';
 import { emptyTask, MAX_REPEAT_MONTHS, withDone, type Task, type TaskKind } from '@/domain/task';
-import { locale, t } from '@/i18n';
+import { compareText, t } from '@/i18n';
 import { OtherNumber, Segmented, Switch } from '@/components/controls';
 import { Sheet } from '@/components/Sheet';
 import { toast } from '@/components/Toast';
@@ -23,9 +23,8 @@ export function TaskSheet({ task, preset, onClose }: { task?: Task; preset?: Par
   const [done, setDone] = useState(() => doneDraft());
   const [busy, setBusy] = useState(false);
   const set = (p: Partial<Task>) => setF((c) => ({ ...c, ...p }));
-  const byName = (a: string, b: string) => a.localeCompare(b, locale());
-  const rooms = [...new Set([...items.map((i) => i.room.trim()), f.room].filter(Boolean))].sort(byName);
-  const names = items.map((i) => ({ id: i.id, name: displayName(i) || t('Χωρίς όνομα') })).sort((a, b) => byName(a.name, b.name));
+  const rooms = [...new Set([...items.map((i) => i.room.trim()), f.room].filter(Boolean))].sort(compareText);
+  const names = items.map((i) => ({ id: i.id, name: displayName(i) || t('Χωρίς όνομα') })).sort((a, b) => compareText(a.name, b.name));
   const orphan = f.itemId && !items.some((i) => i.id === f.itemId);
 
   const save = async () => {
