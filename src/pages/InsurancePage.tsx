@@ -12,7 +12,6 @@ import { addPolicy, deletePolicy, updatePolicy, usePolicies } from '@/data/polic
 import { blobStore } from '@/data/blobs';
 import { remindersSupported } from '@/data/reminderRuntime';
 import { lastCurrency, setSettings, useSettings } from '@/data/settings';
-import { useWide } from '@/hooks/useWide';
 import { fmtDate, fmtMoney, t, tn } from '@/i18n';
 import { AutoField, ConfirmDelete, DOC_TYPES, FilePick, Segmented } from '@/components/controls';
 import { CoverageCard } from '@/components/insurance/CoverageCard';
@@ -21,17 +20,17 @@ import { CameraPick } from '@/components/CameraPick';
 import { FileRow, storeFiles } from '@/components/FileRow';
 import { useFileViewer } from '@/components/FileViewer';
 import { toastDeleted } from '@/components/undoDelete';
-import { IconBack, IconCamera, IconPhone, IconPlus, IconShield, IconUpload } from '@/components/icons';
+import { PageBack } from '@/components/PageBack';
+import { IconCamera, IconPhone, IconPlus, IconShield, IconUpload } from '@/components/icons';
 
 export default function InsurancePage() {
   const policies = usePolicies();
   const nav = useNavigate();
-  const wide = useWide();
   const [editing, setEditing] = useState<string | null>(null);
   const add = async () => setEditing((await addPolicy()).id);
   return (
     <div className="mx-auto max-w-2xl px-4 pb-10 pt-[calc(0.5rem+env(safe-area-inset-top))]">
-      {!wide && <button type="button" className="icon-btn -ml-2" onClick={() => void nav('/')} aria-label={t('Πίσω στη βιβλιοθήκη')}><IconBack className="text-2xl" /></button>}
+      <PageBack label={t('Πίσω στο σπίτι')} onBack={() => void nav('/home')} />
       <h1 className="pb-4 pt-1 text-[28px] font-extrabold leading-tight">{t('Ασφάλεια σπιτιού')}</h1>
       <div className="flex flex-col gap-4">
         {policies.length === 0 && (

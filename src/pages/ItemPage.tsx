@@ -18,7 +18,8 @@ import { WarrantySection } from '@/components/item/Warranty';
 import { DetailsSection, NotesSection } from '@/components/item/Details';
 import { RecyclingTipsSection } from '@/components/item/RecyclingTips';
 import { toastDeleted } from '@/components/undoDelete';
-import { IconBack, IconWarn } from '@/components/icons';
+import { PageBack } from '@/components/PageBack';
+import { IconWarn } from '@/components/icons';
 import type { ReceiptReading } from '@/components/item/ReceiptReading';
 import { ClaimSheet } from '@/components/item/ClaimSheet';
 import { CoverPhoto } from '@/components/item/CoverPhoto';
@@ -62,7 +63,7 @@ export default function ItemPage() {
   return (
     <article className="mx-auto max-w-2xl px-4 pb-10 pt-[calc(0.5rem+env(safe-area-inset-top))]">
       <div className="flex items-center justify-between">
-        {wide ? <span /> : <button type="button" className="icon-btn -ml-2" onClick={() => nav('/')} aria-label={t('Πίσω στη βιβλιοθήκη')}><IconBack className="text-2xl" /></button>}
+        {wide ? <span /> : <PageBack label={t('Πίσω στη βιβλιοθήκη')} onBack={() => nav('/')} />}
         <ConfirmDelete label={t('Διαγραφή προϊόντος')} onConfirm={() => void remove()} className="icon-btn -mr-2" />
       </div>
 

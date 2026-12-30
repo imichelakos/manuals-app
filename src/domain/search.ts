@@ -8,7 +8,8 @@
 import { groupOf, type GroupId } from './groups';
 import { categoryById, type CategoryId } from './categories';
 import { displayName, hasDigitalManual, hasReceipt, type Item } from './model';
-import { fold, hasGreek, latin, within1, words } from './text';
+import { field as f, matchFields, queryWords, type Field } from './match';
+import { fold } from './text';
 import { warrantyInfo, type WarrantyState } from './warranty';
 import type { IsoDate } from './dates';
 
@@ -33,20 +34,14 @@ export const NO_FILTERS: Filters = { categories: [], warranty: [], manual: 'any'
 export const activeFilterCount = (f: Filters): number =>
   f.categories.length + f.groups.length + f.warranty.length + f.brands.length + f.rooms.length + f.tags.length + +(f.manual !== 'any') + +(f.receipt !== 'any') + +(f.paper !== 'any');
 
-export type Sort = 'relevance' | 'recent' | 'name' | 'warranty';
+export const sorts = ['relevance', 'recent', 'name', 'brand', 'bought', 'warranty'] as const;
+export type Sort = (typeof sorts)[number];
 
-interface Field { tokens: string[]; weight: number }
 interface Entry { item: Item; fields: Field[]; compact: string; name: string }
 export interface SearchIndex { entries: Entry[]; compare: (a: string, b: string) => number }
 /** Η γλώσσα του χρήστη: σειρά των ονομάτων και ετικέτες κατηγοριών όπως τις βλέπει στην οθόνη. */
 export interface SearchLanguage { compare: (a: string, b: string) => number; label: (text: string) => string }
 
-const tokensOf = (text: string): string[] => {
-  const base = words(fold(text));
-  const out = new Set(base);
-  for (const w of base) if (hasGreek(w)) out.add(latin(w));
-  return [...out];
-};
 const compactOf = (s: string) => fold(s).replace(/[^\p{L}\p{N}]+/gu, '');
 
 /** Ευρετήριο: φτιάχνεται μία φορά ανά αλλαγή της βιβλιοθήκης, όχι σε κάθε πλήκτρο. */
@@ -54,7 +49,6 @@ export function buildIndex(items: Item[], language: SearchLanguage): SearchIndex
   return {
     compare: language.compare,
     entries: items.filter((i) => !i.deleted).map((item) => {
-      const f = (text: string, weight: number): Field => ({ tokens: tokensOf(text), weight });
       return {
         item,
         name: displayName(item),
@@ -72,27 +66,9 @@ export function buildIndex(items: Item[], language: SearchLanguage): SearchIndex
   };
 }
 
-function tokenMatch(q: string, token: string): number {
-  if (token === q) return 1;
-  if (token.startsWith(q)) return 0.7;
-  if (q.length >= 3 && token.includes(q)) return 0.4;
-  // ένα λάθος: απέναντι σε ολόκληρη τη λέξη ή στην αρχή της (ο χρήστης γράφει ακόμη)
-  if (q.length >= 5 && (within1(q, token) || within1(q, token.slice(0, q.length)))) return 0.3;
-  return 0;
-}
-
 /** Βαθμός συνάφειας ενός προϊόντος για την αναζήτηση· 0 = δεν ταιριάζει. */
 function score(e: Entry, qTokens: string[], qCompact: string): number {
-  let total = 0;
-  for (const q of qTokens) {
-    let best = 0;
-    for (const f of e.fields) for (const t of f.tokens) {
-      const m = tokenMatch(q, t) * f.weight;
-      if (m > best) best = m;
-    }
-    if (best === 0) { total = 0; break; }
-    total += best;
-  }
+  let total = matchFields(e.fields, qTokens);
   // κωδικός γραμμένος με άλλα διαχωριστικά: «rb 34 t» ↔ «RB34T»
   if (total === 0 && qCompact.length >= 3 && e.compact.includes(qCompact)) total = 3;
   return total;
@@ -115,7 +91,7 @@ function passes(i: Item, f: Filters, todayIso: IsoDate, skip?: keyof Filters): b
 }
 
 function matching(index: SearchIndex, query: string): { e: Entry; s: number }[] {
-  const qTokens = words(fold(query));
+  const qTokens = queryWords(query);
   if (!qTokens.length) return index.entries.map((e) => ({ e, s: 0 }));
   const qCompact = compactOf(query);
   const out: { e: Entry; s: number }[] = [];
@@ -132,6 +108,9 @@ export function search(index: SearchIndex, p: SearchParams): Item[] {
   hits.sort((a, b) => {
     if (sort === 'relevance') return b.s - a.s || recent(a.e, b.e);
     if (sort === 'name') return index.compare(a.e.name, b.e.name) || recent(a.e, b.e);
+    // χωρίς μάρκα ή ημερομηνία: στο τέλος
+    if (sort === 'brand') { const x = a.e.item.brand.trim(), y = b.e.item.brand.trim(); return Number(!x) - Number(!y) || index.compare(x, y) || index.compare(a.e.name, b.e.name); }
+    if (sort === 'bought') return (b.e.item.purchase.date ?? '').localeCompare(a.e.item.purchase.date ?? '') || recent(a.e, b.e);
     if (sort === 'warranty') {
       // πρώτα όσα λήγουν νωρίτερα (και δεν έχουν λήξει), μετά τα ληγμένα, τελευταία όσα δεν έχουν εγγύηση
       const key = (e: Entry) => { const w = warrantyInfo(e.item, p.today); return w.daysLeft === null ? Infinity : w.daysLeft < 0 ? 1e9 - w.daysLeft : w.daysLeft; };

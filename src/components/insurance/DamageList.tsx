@@ -1,25 +1,16 @@
 /** «Ζημιές» στην ασφάλεια σπιτιού: όσες έχουν καταγραφεί, με την προθεσμία ειδοποίησης, και νέα καταγραφή. */
 import { Link, useNavigate } from 'react-router';
-import { damageTotal, noticeLeft, type Damage } from '@/domain/damage';
+import { damageTotal } from '@/domain/damage';
 import { DEFAULT_CURRENCY } from '@/domain/currency';
 import { today } from '@/domain/dates';
-import { rulesFor } from '@/domain/insuranceRules';
 import { policyState } from '@/domain/policy';
 import { addDamage, useDamages } from '@/data/damages';
 import { usePolicies } from '@/data/policies';
 import { getSettings, lastCurrency } from '@/data/settings';
-import { fmtDate, fmtMoney, t, tn, userLanguages } from '@/i18n';
+import { fmtDate, fmtMoney, t } from '@/i18n';
 import { IconPlus } from '@/components/icons';
 import { damageKindLabel } from './insuranceDoc';
-
-/** Η προθεσμία με λόγια, ή null όταν δεν υπάρχει τίποτα να ειπωθεί. */
-export function noticeText(d: Damage): string | null {
-  const left = noticeLeft(d, rulesFor(userLanguages()), today());
-  if (left === null) return null;
-  return left < 0 ? t('Πέρασε η προθεσμία ειδοποίησης: επικοινώνησε αμέσως με την ασφαλιστική.')
-    : left === 0 ? t('Σήμερα είναι η τελευταία ημέρα για να ειδοποιήσεις την ασφαλιστική.')
-      : tn(left, 'Απομένει {n} ημέρα για να ειδοποιήσεις την ασφαλιστική.', 'Απομένουν {n} ημέρες για να ειδοποιήσεις την ασφαλιστική.');
-}
+import { noticeText } from './noticeText';
 
 export function DamageList() {
   const damages = useDamages(), policies = usePolicies();

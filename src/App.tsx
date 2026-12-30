@@ -3,7 +3,7 @@
  * η βιβλιοθήκη μόνιμα στα αριστερά και η τρέχουσα οθόνη (καρτέλα προϊόντος, σάρωση, ρυθμίσεις) δεξιά.
  */
 import { lazy, Suspense, useEffect } from 'react';
-import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router';
+import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { startReminders } from '@/data/reminderRuntime';
 import { useWide } from '@/hooks/useWide';
 import { t } from '@/i18n';
@@ -16,6 +16,7 @@ const ContentsPage = lazy(() => import('@/pages/ContentsPage'));
 const DeletedPage = lazy(() => import('@/pages/DeletedPage'));
 const DamagePage = lazy(() => import('@/pages/DamagePage'));
 const HomePage = lazy(() => import('@/pages/HomePage'));
+const MapPage = lazy(() => import('@/pages/MapPage'));
 const InsurancePage = lazy(() => import('@/pages/InsurancePage'));
 const TasksPage = lazy(() => import('@/pages/TasksPage'));
 const TaskPage = lazy(() => import('@/pages/TaskPage'));
@@ -24,7 +25,9 @@ import { Toasts } from '@/components/Toast';
 import { SharedInboxSheet } from '@/components/SharedInboxSheet';
 import { LockScreen } from '@/components/LockScreen';
 import { useLocked } from '@/data/appLock';
-import { IconLibrary, IconScan, IconSettings, IconTasks } from '@/components/icons';
+import { useDamages } from '@/data/damages';
+import { noticeText } from '@/components/insurance/noticeText';
+import { IconHome, IconLibrary, IconScan, IconSettings, IconTasks } from '@/components/icons';
 
 let remindersStarted = false;
 function startRemindersOnce(open: (path: string) => void) {
@@ -56,6 +59,7 @@ export default function App() {
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/deleted" element={<DeletedPage />} />
           <Route path="/home" element={<HomePage />} />
+          <Route path="/home/map" element={<MapPage />} />
           <Route path="/insurance" element={<InsurancePage />} />
           <Route path="/insurance/damage/:id" element={<DamagePage />} />
           <Route path="/insurance/contents" element={<ContentsPage />} />
@@ -78,20 +82,32 @@ export default function App() {
 const tab = ({ isActive }: { isActive: boolean }) =>
   `flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl text-[11px] font-semibold transition ${isActive ? 'text-accent' : 'text-ink-3'}`;
 
+/** ασφάλεια, ζημιές και χάρτης ανήκουν στο «Σπίτι» */
+const inHome = (pathname: string) => pathname.startsWith('/home') || pathname.startsWith('/insurance');
+/** κουκκίδα όταν μια ζημιά περιμένει ειδοποίηση της ασφαλιστικής: έχει προθεσμία και δεν φαίνεται αλλού */
+function HomeIcon() {
+  const urgent = useDamages().some((d) => noticeText(d) !== null);
+  return <span className="relative"><IconHome className="text-2xl" />{urgent && <span role="img" aria-label={t('Θέλει προσοχή')} className="absolute -right-1 -top-0.5 size-2.5 rounded-full bg-warn ring-2 ring-bg" />}</span>;
+}
+
 /** Κινητό: μπάρα κάτω, με τη Σάρωση ως κύρια ενέργεια στο κέντρο. */
 function Tabs() {
+  const { pathname } = useLocation();
   return (
     <nav aria-label={t('Κύρια πλοήγηση')} className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg/92 px-3 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg">
       <div className="mx-auto flex max-w-md items-center gap-2 py-1.5">
         {/* δύο ίσες πλευρές: η Σάρωση μένει στη μέση της οθόνης */}
         <div className="flex min-w-0 flex-1">
           <NavLink to="/" end className={tab}><IconLibrary className="text-2xl" />{t('Βιβλιοθήκη')}</NavLink>
-          <NavLink to="/tasks" className={tab}><IconTasks className="text-2xl" />{t('Εργασίες')}</NavLink>
+          <Link to="/home" aria-current={inHome(pathname) ? 'page' : undefined} className={tab({ isActive: inHome(pathname) })}><HomeIcon />{t('Σπίτι')}</Link>
         </div>
         <NavLink to="/scan" aria-label={t('Σάρωση εντύπου')} className="-mt-7 flex size-16 shrink-0 items-center justify-center rounded-full bg-accent text-3xl text-accent-ink shadow-[0_8px_24px_-6px_var(--accent)] ring-4 ring-bg transition active:scale-95">
           <IconScan />
         </NavLink>
-        <NavLink to="/settings" className={tab}><IconSettings className="text-2xl" />{t('Ρυθμίσεις')}</NavLink>
+        <div className="flex min-w-0 flex-1">
+          <NavLink to="/tasks" className={tab}><IconTasks className="text-2xl" />{t('Εργασίες')}</NavLink>
+          <NavLink to="/settings" className={tab}><IconSettings className="text-2xl" />{t('Ρυθμίσεις')}</NavLink>
+        </div>
       </div>
     </nav>
   );
@@ -102,12 +118,12 @@ function Rail() {
   const { pathname } = useLocation();
   const cls = (on: boolean) =>
     `flex w-full flex-col items-center gap-1 rounded-2xl py-2.5 text-[11px] font-semibold transition ${on ? 'bg-accent-soft text-accent' : 'text-ink-3 hover:bg-surface-2'}`;
-  // η καρτέλα ενός προϊόντος και το σπίτι (ασφάλεια, χάρτης) ανήκουν στη Βιβλιοθήκη
-  const inLibrary = pathname === '/' || pathname.startsWith('/item/') || pathname.startsWith('/insurance') || pathname === '/home';
+  const inLibrary = pathname === '/' || pathname.startsWith('/item/');
   return (
     <nav aria-label={t('Κύρια πλοήγηση')} className="flex h-dvh flex-col items-center gap-2 border-r border-line px-2 pb-4 pt-[calc(1rem+env(safe-area-inset-top))]">
       <NavLink to="/scan" aria-label={t('Σάρωση εντύπου')} className="mb-3 flex size-14 items-center justify-center rounded-2xl bg-accent text-3xl text-accent-ink shadow-[0_8px_24px_-8px_var(--accent)] transition active:scale-95"><IconScan /></NavLink>
       <NavLink to="/" end className={cls(inLibrary)}><IconLibrary className="text-2xl" />{t('Βιβλιοθήκη')}</NavLink>
+      <Link to="/home" aria-current={inHome(pathname) ? 'page' : undefined} className={cls(inHome(pathname))}><HomeIcon />{t('Σπίτι')}</Link>
       <NavLink to="/tasks" className={({ isActive }) => cls(isActive)}><IconTasks className="text-2xl" />{t('Εργασίες')}</NavLink>
       <NavLink to="/settings" className={({ isActive }) => `${cls(isActive)} mt-auto`}><IconSettings className="text-2xl" />{t('Ρυθμίσεις')}</NavLink>
     </nav>

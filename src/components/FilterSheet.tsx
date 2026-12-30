@@ -1,8 +1,8 @@
-/** Όλα τα φίλτρα και η ταξινόμηση. Δίπλα σε κάθε επιλογή, πόσα προϊόντα θα έδινε· επιλογές με 0 δεν πατιούνται. */
+/** Όλα τα φίλτρα. Δίπλα σε κάθε επιλογή, πόσα προϊόντα θα έδινε· επιλογές με 0 δεν πατιούνται. */
 import { GROUP_IDS, GROUP_LABELS, type GroupId } from '@/domain/groups';
 import type { ReactNode } from 'react';
 import { CATEGORIES, type CategoryId } from '@/domain/categories';
-import { NO_FILTERS, type Facets, type Filters, type Sort, type YesNo } from '@/domain/search';
+import { NO_FILTERS, type Facets, type Filters, type YesNo } from '@/domain/search';
 import type { WarrantyState } from '@/domain/warranty';
 import { compareText, t, tn } from '@/i18n';
 import { Sheet } from './Sheet';
@@ -26,11 +26,10 @@ function Opt({ on, n, onClick, children }: { on: boolean; n?: number; onClick: (
   );
 }
 
-export function FilterSheet({ filters: f, sort, counts, onChange, onSort, onClose }: {
-  filters: Filters; sort: Sort; counts: Facets; onChange: (f: Filters) => void; onSort: (s: Sort) => void; onClose: () => void;
+export function FilterSheet({ filters: f, counts, onChange, onClose }: {
+  filters: Filters; counts: Facets; onChange: (f: Filters) => void; onClose: () => void;
 }) {
   const yn = (key: 'manual' | 'receipt', v: YesNo) => onChange({ ...f, [key]: f[key] === v ? 'any' : v });
-  const sorts: [Sort, string][] = [['relevance', t('Συνάφεια / πρόσφατα')], ['recent', t('Τελευταία αλλαγή')], ['name', t('Όνομα')], ['warranty', t('Λήξη εγγύησης')]];
   const warranty: [WarrantyState, string][] = [['active', t('Ενεργή')], ['expiring', t('Λήγει σύντομα')], ['expired', t('Έχει λήξει')], ['none', t('Χωρίς στοιχεία')]];
   const brands = [...new Set([...counts.brands.keys(), ...f.brands])].map((k) => ({ k, label: counts.brands.get(k)?.label ?? k, n: counts.brands.get(k)?.n ?? 0 }))
     .sort((a, b) => compareText(a.label, b.label));
@@ -45,9 +44,6 @@ export function FilterSheet({ filters: f, sort, counts, onChange, onSort, onClos
         <button type="button" className="btn btn-primary flex-[2]" onClick={onClose}>{tn(counts.total, 'Εμφάνιση {n} προϊόντος', 'Εμφάνιση {n} προϊόντων')}</button>
       </div>
     }>
-      <Group title={t('Ταξινόμηση')}>
-        {sorts.map(([id, label]) => <Opt key={id} on={sort === id} onClick={() => onSort(id)}>{label}</Opt>)}
-      </Group>
       <Group title={t('Ψηφιακό εγχειρίδιο')}>
         <Opt on={f.manual === 'yes'} n={counts.manual.yes} onClick={() => yn('manual', 'yes')}>{t('Υπάρχει')}</Opt>
         <Opt on={f.manual === 'no'} n={counts.manual.no} onClick={() => yn('manual', 'no')}>{t('Λείπει')}</Opt>
