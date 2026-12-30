@@ -9,6 +9,9 @@ export const es: Lexicon = {
     company: ['SA'],
     notStore: ['FACTU'],
   },
+  categories: {
+    collectible: ['joya', 'joyas', 'escultura', 'reloj de pulsera', 'antiguedad', 'filatelia'],
+  },
   columns: {
     name: ['nombre', 'articulo', 'producto', 'objeto'],
     brand: ['marca', 'fabricante'],

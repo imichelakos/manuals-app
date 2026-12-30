@@ -18,7 +18,7 @@ import { repeatText, taskKindLabel } from './taskText';
 const REPEATS = [1, 3, 6, 12] as const;
 const ROOM = 'room:';
 
-export function TaskSheet({ task, preset, onClose }: { task?: Task; preset?: Partial<Pick<Task, 'itemId' | 'kind'>>; onClose: () => void }) {
+export function TaskSheet({ task, preset, onClose }: { task?: Task; preset?: Partial<Pick<Task, 'itemId' | 'kind' | 'title' | 'repeatMonths'>>; onClose: () => void }) {
   const id = useId();
   const all = useAllItems(), catalogue = useTechnicians();
   const [f, setF] = useState<Task>(() => task ?? { ...emptyTask(), ...preset });

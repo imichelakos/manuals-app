@@ -20,7 +20,8 @@ export function HistorySection({ item }: { item: Item }) {
   const open = item.gone ? [] : openTasks(tasks), history = historyOf(tasks);
   const { price, currency, date } = item.purchase;
   const own = ownershipOf(item, tasks, currencyOf(item.purchase), today());
-  const paid = history.some((h) => h.entry.cost !== undefined) || own.perYear !== null;
+  const perYear = item.category === 'collectible' ? null : own.perYear; // ό,τι κρατά ή ανεβάζει την αξία του δεν «κοστίζει ανά έτος»
+  const paid = history.some((h) => h.entry.cost !== undefined) || perYear !== null;
   return (
     <section className="card p-5" aria-label={t('Εργασίες')}>
       <h2 className="section-title">{t('Εργασίες')}</h2>
@@ -36,7 +37,7 @@ export function HistorySection({ item }: { item: Item }) {
           {price !== undefined && <div className="flex justify-between gap-3 pb-1.5 text-ink-2"><dt>{t('Αγορά')}{date && ` · ${fmtDate(date)}`}</dt><dd className="tabular-nums">{costText([{ cost: price, currency }])}</dd></div>}
           <div className="flex justify-between gap-3 font-bold"><dt>{t('Έξοδα συνολικά')}</dt><dd className="tabular-nums">{costText([...(price !== undefined ? [{ cost: price, currency }] : []), ...history.map((h) => h.entry)])}</dd></div>
           {own.sold > 0 && <div className="flex justify-between gap-3 pt-1.5 text-ink-2"><dt>{t('Από την πώληση')}</dt><dd className="tabular-nums">−{costText([{ cost: own.sold, currency: own.currency }])}</dd></div>}
-          {own.perYear !== null && !own.otherCurrency && <div className="flex justify-between gap-3 pt-1.5 text-ink-2"><dt>{t('Ανά έτος κατοχής')} · {yearsText(own.years!)}</dt><dd className="tabular-nums">{costText([{ cost: own.perYear, currency: own.currency }])}</dd></div>}
+          {perYear !== null && !own.otherCurrency && <div className="flex justify-between gap-3 pt-1.5 text-ink-2"><dt>{t('Ανά έτος κατοχής')} · {yearsText(own.years!)}</dt><dd className="tabular-nums">{costText([{ cost: perYear, currency: own.currency }])}</dd></div>}
         </dl>
       )}
       <div className="mt-3 grid grid-cols-2 gap-2.5">

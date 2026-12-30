@@ -8,6 +8,9 @@ export const it: Lexicon = {
     company: ['SRL', 'SPA'],
     notStore: ['FATTURA'],
   },
+  categories: {
+    collectible: ['gioiello', 'gioielli', 'scultura', 'orologio da polso', 'francobolli'],
+  },
   columns: {
     name: ['nome', 'articolo', 'prodotto', 'oggetto'],
     brand: ['marca', 'produttore'],

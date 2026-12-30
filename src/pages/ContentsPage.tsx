@@ -85,7 +85,7 @@ function ItemValue({ l, currency }: { l: ValueLine; currency: string }) {
         <Link to={`/item/${item.id}`} className="min-w-0 break-words text-[15px] font-semibold">{name}</Link>
         <Switch label={t('Μετράει: {name}', { name })} on={l.included} onChange={(included) => set({ included })} />
       </div>
-      {l.included && (
+      {l.included && item.appraisals?.length ? <p className="mt-1 text-[14px] text-ink-2">{t('Τελευταία εκτίμηση: {x}', { x: fmtMoney(item.insurance?.value ?? 0, item.insurance?.currency ?? currency) })}</p> : l.included && (
         <div className="mt-2 flex items-center gap-2">
           {/* αξία σε άλλο νόμισμα δεν εμφανίζεται ως αριθμός αυτού του νομίσματος */}
           <AutoField aria-label={t('Αξία: {name}', { name })} inputMode="decimal" placeholder={t('Αξία σήμερα')} className="input"

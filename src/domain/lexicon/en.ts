@@ -12,6 +12,7 @@ export const en: Lexicon = {
     serial: ['S\\s?\\/\\s?N', 'SERIAL(?:\\s?(?:NO|NR|NUMBER))?', 'IMEI'],
   },
   categories: {
+    collectible: ['oil painting', 'sculpture', 'jewellery', 'jewelry', 'necklace', 'wristwatch', 'antique', 'stamp collection', 'coin collection', 'collectible'],
     kitchen: ['refrigerator', 'fridge', 'freezer', 'oven', 'hob', 'cooker', 'dishwasher', 'microwave', 'coffee', 'espresso', 'kettle', 'toaster', 'blender', 'mixer', 'airfryer', 'fryer'],
     laundry: ['washing machine', 'washer', 'dryer', 'tumble', 'iron', 'vacuum', 'steam cleaner'],
     av: ['television', 'tv', 'soundbar', 'speaker', 'headphones', 'earbuds', 'projector', 'receiver', 'camera'],

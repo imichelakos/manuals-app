@@ -9,6 +9,9 @@ export const de: Lexicon = {
     company: ['GMBH'],
     notStore: ['RECHNUNG'],
   },
+  categories: {
+    collectible: ['gemalde', 'schmuck', 'skulptur', 'armbanduhr', 'antiquitat', 'briefmarken'],
+  },
   columns: {
     name: ['bezeichnung', 'artikel', 'gegenstand', 'produkt'],
     brand: ['marke', 'hersteller'],

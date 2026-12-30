@@ -55,6 +55,19 @@ export const linkSchema = z.object({
 });
 export type LinkRef = z.infer<typeof linkSchema>;
 
+const appraisalSchema = z.object({
+  id,
+  date: isoDate,
+  amount: z.number().positive().max(1_000_000_000),
+  currency: z.string().regex(CURRENCY_CODE),
+  /** ποιος την έκανε */
+  by: short.optional(),
+  note: short.optional(),
+  /** το έγγραφό της στα συνημμένα του προϊόντος */
+  fileId: idSchema.optional(),
+});
+export type Appraisal = z.infer<typeof appraisalSchema>;
+
 export const itemSchema = z.object({
   id,
   createdAt: z.number().int(),
@@ -96,7 +109,7 @@ export const itemSchema = z.object({
   /** για τη σύγκριση με το κεφάλαιο περιεχομένου (domain/coverage) */
   insurance: z.object({
     /** πόσο κοστίζει σήμερα ένα αντίστοιχο καινούργιο· λείπει → χρησιμοποιείται η τιμή αγοράς */
-    value: z.number().nonnegative().max(10_000_000).optional(),
+    value: z.number().nonnegative().max(1_000_000_000).optional(),
     currency: z.string().regex(CURRENCY_CODE).optional(),
     /** ρητή επιλογή του χρήστη αν μετρά στο περιεχόμενο· λείπει → ναι, εκτός από τα οχήματα */
     included: z.boolean().optional(),
@@ -110,6 +123,8 @@ export const itemSchema = z.object({
     to: short.optional(),
     note: short.optional(),
   }).optional(),
+  /** εκτιμήσεις αξίας με ημερομηνία (domain/appraisal)· η νεότερη είναι και το insurance.value */
+  appraisals: z.array(appraisalSchema).max(200).optional(),
   attachments: z.array(attachmentSchema).max(200),
   links: z.array(linkSchema).max(200),
   /** barcode προϊόντος (EAN/UPC), αν υπήρχε στο έντυπο */

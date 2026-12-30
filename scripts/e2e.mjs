@@ -1658,6 +1658,61 @@ async function iosFlow(files) {
   await wp.getByRole('button', { name: 'Επισκευή ή αλλαγή;' }).waitFor();
   await wp.goto(`${BASE}#/`);
   await expectCount(inLibrary, 3, 'το έχω ξανά');
+
+  step('συλλεκτικό: εκτιμήσεις με έγγραφο, πορεία αξίας, χωρίς δείκτη τιμών');
+  await wp.getByRole('link', { name: /Βάζο/ }).first().click();
+  await wp.getByRole('button', { name: 'Επεξεργασία' }).first().click();
+  await wp.getByLabel('Κατηγορία').selectOption({ label: 'Συλλεκτικά & τέχνη' });
+  const worthIt = region('Εκτιμήσεις αξίας');
+  await worthIt.waitFor();
+  assert.equal(await wp.getByRole('button', { name: 'Επισκευή ή αλλαγή;' }).count(), 0);
+  const appraise = async (amount, date, by, file) => {
+    await worthIt.getByRole('button', { name: 'Νέα εκτίμηση', exact: true }).click();
+    const s = wp.getByRole('dialog', { name: 'Νέα εκτίμηση' });
+    await s.getByLabel('Αξία').fill(amount);
+    await s.getByLabel('Πότε').fill(date);
+    await s.getByLabel('Ποιος την έκανε (προαιρετικά)').fill(by);
+    if (file) { await s.locator('label:has-text("Αρχείο") input[type=file]').setInputFiles(file); await s.getByText('Θα μπει στα «Άλλα έγγραφα».').waitFor(); }
+    await s.getByRole('button', { name: 'Αποθήκευση' }).click();
+    await s.waitFor({ state: 'detached' });
+  };
+  await appraise('150', '2026-05-01', 'Οίκος Δοκιμή', { name: 'x.pdf', mimeType: 'application/pdf', buffer: PDF_BYTES });
+  await appraise('90', '2022-05-01', 'Παλιός εκτιμητής');                                                  // παλιότερη: δεν αλλάζει τη σημερινή αξία
+  await worthIt.getByText('+90 € (+150%)').waitFor();                                                    // 60 → 150
+  await worthIt.getByRole('button', { name: /Άνοιγμα Εκτίμηση 2026-05-01.pdf/ }).waitFor();
+  assert.equal(await wp.locator('#w-value').count(), 0);
+  await worthIt.evaluate((e) => e.scrollIntoView({ block: 'start' }));
+  await wp.waitForTimeout(300);
+  await wp.screenshot({ path: path.join(OUT, '61-appraisals.png') });
+  await wp.goto(`${BASE}#/home/stats`);
+  await wp.getByRole('radio', { name: 'Αξία' }).click();
+  await region('Πώς άλλαξε η αξία').getByText('+90 € (+150%)').waitFor();
+  await region('Συνολική αξία').getByText('1.470 €').waitFor();                                           // 520 + 800 + 150
+
+  step('αγγελία: κείμενο χωρίς προσωπικά στοιχεία, φωτογραφίες, αντιγραφή, και «Πουλήθηκε» με την τιμή της');
+  await worth.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(BASE).origin });
+  await wp.goto(`${BASE}#/`);
+  await wp.getByRole('link', { name: /Πλυντήριο/ }).first().click();
+  await wp.getByRole('button', { name: 'Ετοίμασε αγγελία' }).click();
+  const ad = wp.getByRole('dialog', { name: 'Ετοίμασε αγγελία' });
+  await ad.getByRole('radio', { name: 'Σαν καινούργιο' }).click();
+  await ad.getByLabel('Τιμή (EUR)').fill('200');
+  await ad.getByLabel('Τι άλλο να ξέρει ο αγοραστής').fill('Παραλαβή από κοντά');
+  await ad.locator('label:has-text("Φωτογραφίες") input[type=file]').setInputFiles(files.receipt);
+  await ad.getByRole('img', { name: 'Φωτογραφία 1' }).waitFor();
+  assert.match(decodeURIComponent(await ad.getByRole('link', { name: 'Δες πόσο πωλούνται μεταχειρισμένα' }).getAttribute('href')), /Bosch "WAU28" μεταχειρισμένο$/);
+  await wp.waitForTimeout(300);
+  await wp.screenshot({ path: path.join(OUT, '62-listing.png') });
+  await ad.getByLabel('Κείμενο', { exact: true }).evaluate((e) => e.scrollIntoView({ block: 'center' }));
+  await wp.waitForTimeout(200);
+  await wp.screenshot({ path: path.join(OUT, '63-listing-text.png') });
+  await ad.getByRole('button', { name: 'Αντιγραφή κειμένου' }).click();
+  const copied = (await wp.evaluate(() => navigator.clipboard.readText())).replace(/\u00a0/g, ' ');
+  assert.equal(copied, 'Πλυντήριο ρούχων · Bosch WAU28\n\nΚατάσταση: Σαν καινούργιο\nΑγορά: 2021\nΕπισκευές: Αλλαγή αντλίας (2026)\n\nΠαραλαβή από κοντά\n\nΤιμή: 200 €');
+  await ad.getByRole('button', { name: 'Πουλήθηκε' }).click();
+  const soldNow = wp.getByRole('dialog', { name: 'Δεν το έχω πια' });
+  assert.equal(await soldNow.getByLabel('Πόσο πουλήθηκε').inputValue(), '200');
+  assert.equal(await soldNow.getByRole('radio', { name: 'Πουλήθηκε' }).getAttribute('aria-checked'), 'true');
   await worth.close();
 
   step('εισαγωγή PDF στη σάρωση — web (χωρίς PDFKit): από το όνομα του αρχείου');

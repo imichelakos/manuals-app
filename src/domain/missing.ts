@@ -7,7 +7,7 @@ export type Missing = (typeof missingKinds)[number];
 
 const lacks: Record<Missing, (i: Item) => boolean> = {
   receipt: (i) => !hasReceipt(i),
-  manual: (i) => !hasDigitalManual(i),
+  manual: (i) => !hasDigitalManual(i) && i.category !== 'collectible',
   photo: (i) => !coverOf(i),
   serial: (i) => !i.serial.trim() && groupOf(i) !== 'unpowered', // ένα τραπέζι δεν έχει σειριακό
   date: (i) => !i.purchase.date,
