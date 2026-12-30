@@ -41,10 +41,14 @@ export interface Coverage {
 
 export const isIncluded = (i: Item): boolean => i.insurance?.included ?? i.category !== 'vehicle';
 
-export function valueOf(i: Item, currency: string): Pick<ValueLine, 'source' | 'amount'> {
+/** Η αξία στο νόμισμα που γράφτηκε. */
+export function statedValue(i: Item): { source: 'replacement' | 'purchase'; amount: number; currency: string } | null {
   const r = i.insurance;
-  const found = r?.value !== undefined ? { source: 'replacement' as const, amount: r.value, currency: r.currency ?? DEFAULT_CURRENCY }
-    : i.purchase.price !== undefined ? { source: 'purchase' as const, amount: i.purchase.price, currency: currencyOf(i.purchase) } : null;
+  return r?.value !== undefined ? { source: 'replacement', amount: r.value, currency: r.currency ?? DEFAULT_CURRENCY }
+    : i.purchase.price !== undefined ? { source: 'purchase', amount: i.purchase.price, currency: currencyOf(i.purchase) } : null;
+}
+export function valueOf(i: Item, currency: string): Pick<ValueLine, 'source' | 'amount'> {
+  const found = statedValue(i);
   if (!found) return { source: 'none', amount: 0 };
   return found.currency === currency ? found : { source: 'other-currency', amount: 0 };
 }

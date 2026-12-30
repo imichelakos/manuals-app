@@ -14,6 +14,7 @@ import { useFileViewer } from '@/components/FileViewer';
 import { IconBell, IconCamera, IconFile, IconPlus, IconUpload } from '@/components/icons';
 import { Sheet } from '@/components/Sheet';
 import { TaskSheet } from '@/components/tasks/TaskSheet';
+import { ValueChart, type ChartPoint } from '@/components/ValueChart';
 import { growthText } from './growthText';
 
 const REMIND_MONTHS = 36;
@@ -21,6 +22,11 @@ export function AppraisalSection({ item }: { item: Item }) {
   const [sheet, setSheet] = useState<'new' | 'remind' | null>(null);
   const { open, viewer } = useFileViewer();
   const list = appraisalsOf(item), g = growthOf(item), { price, date } = item.purchase;
+  // ένα νόμισμα κάθε φορά, της νεότερης εκτίμησης
+  const points: ChartPoint[] = [
+    ...(price !== undefined && date && currencyOf(item.purchase) === list[0]?.currency ? [{ key: 'bought', date, amount: price, label: t('Αγορά') }] : []),
+    ...list.filter((a) => a.currency === list[0]!.currency).reverse().map((a) => ({ key: a.id, date: a.date, amount: a.amount, label: a.by || t('Εκτίμηση') })),
+  ].sort((a, b) => a.date.localeCompare(b.date));
   return (
     <section className="card p-5" aria-label={t('Εκτιμήσεις αξίας')}>
       <h2 className="section-title">{t('Εκτιμήσεις αξίας')}</h2>
@@ -29,6 +35,7 @@ export function AppraisalSection({ item }: { item: Item }) {
         <>
           <p className="mt-2 text-[30px] font-extrabold leading-tight">{fmtMoney(list[0].amount, list[0].currency)}</p>
           {g && <p className={`text-[15px] font-semibold ${g.amount > 0 ? 'text-ok' : 'text-ink-2'}`}>{growthText(g.amount, g.ratio, g.currency)} <span className="font-normal text-ink-2">{g.fromPurchase ? t('από την αγορά') : t('από την πρώτη εκτίμηση')}</span></p>}
+          {points.length > 1 && <ValueChart points={points} currency={list[0].currency} label={t('Πορεία αξίας')} />}
           <ul className="mt-3 divide-y divide-line border-t border-line">
             {list.map((a) => {
               const file = item.attachments.find((x) => x.id === a.fileId);

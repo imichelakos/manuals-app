@@ -1681,6 +1681,11 @@ async function iosFlow(files) {
   await worthIt.getByText('+90 € (+150%)').waitFor();                                                    // 60 → 150
   await worthIt.getByRole('button', { name: /Άνοιγμα Εκτίμηση 2026-05-01.pdf/ }).waitFor();
   assert.equal(await wp.locator('#w-value').count(), 0);
+  const course = worthIt.getByRole('figure', { name: 'Πορεία αξίας' });                                      // διάγραμμα: η νεότερη επιλεγμένη, πάτημα αριστερά → η αγορά
+  await course.getByText('150 €').waitFor();
+  await course.locator('svg').click({ position: { x: 4, y: 40 } });
+  await course.getByText(/Αγορά/).waitFor();
+  await course.locator('svg').click({ position: { x: 200, y: 40 } });
   await worthIt.evaluate((e) => e.scrollIntoView({ block: 'start' }));
   await wp.waitForTimeout(300);
   await wp.screenshot({ path: path.join(OUT, '61-appraisals.png') });
@@ -1713,6 +1718,47 @@ async function iosFlow(files) {
   const soldNow = wp.getByRole('dialog', { name: 'Δεν το έχω πια' });
   assert.equal(await soldNow.getByLabel('Πόσο πουλήθηκε').inputValue(), '200');
   assert.equal(await soldNow.getByRole('radio', { name: 'Πουλήθηκε' }).getAttribute('aria-checked'), 'true');
+  await soldNow.getByRole('button', { name: 'Αποθήκευση' }).click();
+  await soldNow.waitFor({ state: 'detached' });
+
+  step('αναφορές: έτος, πωλήσεις, και δική μου με στήλες και φίλτρα που αποθηκεύεται');
+  await wp.goto(`${BASE}#/home`);
+  await wp.getByRole('link', { name: /^Αναφορές/ }).click();
+  const download = async (name) => { const [d] = await Promise.all([wp.waitForEvent('download'), wp.getByRole('button', { name }).click()]); return readFileSync(await d.path(), 'utf8'); };
+  const makePdf = async (name) => {
+    await wp.getByRole('button', { name }).click();
+    const ready = wp.getByRole('dialog', { name: 'Το PDF είναι έτοιμο' });
+    await ready.waitFor();
+    await ready.getByRole('button', { name: 'Κλείσιμο' }).click();
+    await ready.waitFor({ state: 'detached' });
+  };
+  await makePdf(/^PDF: Ετήσια αναφορά/);
+  assert.match(await download(/CSV.*Ετήσια αναφορά/), /Πουλήθηκε/);
+  await makePdf(/^PDF: Πωλήσεις/);
+  const salesFile = await download(/CSV.*Πωλήσεις/);
+  assert.match(salesFile, /WAU28/); assert.match(salesFile, /200/);
+  await wp.getByRole('button', { name: 'Νέα αναφορά' }).click();
+  const making = wp.getByRole('dialog', { name: 'Νέα αναφορά' });
+  await making.getByLabel('Όνομα', { exact: true }).fill('Συλλεκτικά μου');
+  for (const c of ['Μάρκα', 'Μοντέλο']) await making.getByRole('button', { name: c, exact: true }).click();       // εκτός
+  for (const c of ['Αξία σήμερα', 'Παραστατικό']) await making.getByRole('button', { name: c, exact: true }).click(); // εντός
+  await making.getByRole('button', { name: 'Φίλτρα' }).click();
+  const narrowing = wp.getByRole('dialog', { name: 'Φίλτρα' });
+  await narrowing.getByRole('button', { name: /Συλλεκτικά & τέχνη/ }).click();
+  await narrowing.getByRole('button', { name: /Εμφάνιση 1 προϊόντος/ }).click();
+  await making.getByText('Η αναφορά έχει 1 προϊόν').waitFor();
+  await wp.waitForTimeout(300);
+  await wp.screenshot({ path: path.join(OUT, '64-report-new.png') });
+  await making.getByRole('button', { name: 'Αποθήκευση' }).click();
+  await making.waitFor({ state: 'detached' });
+  await wp.reload();
+  await region('Οι δικές μου αναφορές').getByText('1 προϊόν · 5 στήλες').waitFor();                         // έμεινε αποθηκευμένη
+  const mineFile = await download(/CSV.*Συλλεκτικά μου/);
+  assert.match(mineFile, /Βάζο/); assert.match(mineFile, /150/); assert.doesNotMatch(mineFile, /WAU28/);
+  await makePdf('PDF: Συλλεκτικά μου');
+  await wp.evaluate(() => window.scrollTo(0, 0));
+  await wp.waitForTimeout(200);
+  await wp.screenshot({ path: path.join(OUT, '65-reports.png'), fullPage: true });
   await worth.close();
 
   step('εισαγωγή PDF στη σάρωση — web (χωρίς PDFKit): από το όνομα του αρχείου');

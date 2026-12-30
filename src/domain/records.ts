@@ -16,6 +16,7 @@ import { taskSchema, type Task } from './task';
 import { floorSchema, type Floor } from './floor';
 import { technicianSchema, type Technician } from './technician';
 import { policySchema, type Policy } from './policy';
+import { reportSchema, type Report } from './report';
 
 const foreignSchema = z.looseObject({
   id: idSchema,
@@ -26,10 +27,10 @@ const foreignSchema = z.looseObject({
 });
 /** Εγγραφή άγνωστου είδους: μόνο ό,τι χρειάζονται οι κοινοί κανόνες, τα υπόλοιπα πεδία περνούν όπως ήρθαν. */
 export type ForeignRecord = z.infer<typeof foreignSchema>;
-export type LibraryRecord = Item | Policy | Estimate | Damage | Task | Floor | Technician | ForeignRecord;
+export type LibraryRecord = Item | Policy | Estimate | Damage | Task | Floor | Technician | Report | ForeignRecord;
 
 /** Τα είδη που γνωρίζει αυτή η έκδοση, εκτός από το προϊόν. */
-const SCHEMAS = new Map<unknown, z.ZodType<LibraryRecord>>([['policy', policySchema], ['estimate', estimateSchema], ['damage', damageSchema], ['task', taskSchema], ['floor', floorSchema], ['technician', technicianSchema]]);
+const SCHEMAS = new Map<unknown, z.ZodType<LibraryRecord>>([['policy', policySchema], ['estimate', estimateSchema], ['damage', damageSchema], ['task', taskSchema], ['floor', floorSchema], ['technician', technicianSchema], ['report', reportSchema]]);
 
 export const isItem = (r: LibraryRecord): r is Item => !('type' in r);
 export const isPolicy = (r: LibraryRecord): r is Policy => 'type' in r && r.type === 'policy';
@@ -37,8 +38,8 @@ export const isEstimate = (r: LibraryRecord): r is Estimate => 'type' in r && r.
 export const isDamage = (r: LibraryRecord): r is Damage => 'type' in r && r.type === 'damage';
 export const isTask = (r: LibraryRecord): r is Task => 'type' in r && r.type === 'task';
 export const isFloor = (r: LibraryRecord): r is Floor => 'type' in r && r.type === 'floor';
-
 export const isTechnician = (r: LibraryRecord): r is Technician => 'type' in r && r.type === 'technician';
+export const isReport = (r: LibraryRecord): r is Report => 'type' in r && r.type === 'report';
 
 /** Έλεγχος εγγραφής που έρχεται από δίσκο, αντίγραφο ή συγχρονισμό. null: άκυρη. */
 export function parseRecord(raw: unknown): LibraryRecord | null {
