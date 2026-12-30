@@ -38,4 +38,5 @@ export const IconWarn = (p: P) => <I {...p}><path d="M12 4 3 19h18z" /><path d="
 export const IconSpark = (p: P) => <I {...p}><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18" /></I>;
 export const IconApp = (p: P) => <I {...p}><rect x="4" y="4" width="16" height="16" rx="4" /><path d="M9 15l3-6 3 6M10 13h4" /></I>;
 export const IconBell = (p: P) => <I {...p}><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></I>;
+export const IconChart = (p: P) => <I {...p}><path d="M4 20h16M7 16v-4M12 16V6M17 16v-7" /></I>;
 export const IconTasks = (p: P) => <I {...p}><path d="m3.5 6.5 1.5 1.5L8 5M3.5 16.5 5 18l3-3M12 7h8.5M12 17h8.5" /></I>;

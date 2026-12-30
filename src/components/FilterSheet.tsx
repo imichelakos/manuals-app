@@ -2,10 +2,15 @@
 import { GROUP_IDS, GROUP_LABELS, type GroupId } from '@/domain/groups';
 import type { ReactNode } from 'react';
 import { CATEGORIES, type CategoryId } from '@/domain/categories';
+import type { Missing } from '@/domain/missing';
 import { NO_FILTERS, type Facets, type Filters, type YesNo } from '@/domain/search';
 import type { WarrantyState } from '@/domain/warranty';
 import { compareText, t, tn } from '@/i18n';
+import { missingLabel } from './missingLabel';
 import { Sheet } from './Sheet';
+
+/** εγχειρίδιο και παραστατικό: στις δικές τους ομάδες, με «Υπάρχει» και «Λείπει» */
+const MISSING: Missing[] = ['photo', 'serial', 'date', 'value'];
 
 const toggle = <T,>(list: T[], v: T): T[] => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
@@ -58,6 +63,9 @@ export function FilterSheet({ filters: f, counts, onChange, onClose }: {
       <Group title={t('Παραστατικό αγοράς')}>
         <Opt on={f.receipt === 'yes'} n={counts.receipt.yes} onClick={() => yn('receipt', 'yes')}>{t('Υπάρχει')}</Opt>
         <Opt on={f.receipt === 'no'} n={counts.receipt.no} onClick={() => yn('receipt', 'no')}>{t('Λείπει')}</Opt>
+      </Group>
+      <Group title={t('Λείπει')}>
+        {MISSING.map((k) => <Opt key={k} on={f.missing.includes(k)} n={counts.missing.get(k) ?? 0} onClick={() => onChange({ ...f, missing: toggle<Missing>(f.missing, k) })}>{missingLabel(k)}</Opt>)}
       </Group>
       {GROUP_IDS.some((g) => counts.groups.has(g) || f.groups.includes(g)) && (
         <Group title={t('Ομάδα')}>
