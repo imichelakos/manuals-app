@@ -13,6 +13,7 @@ const ItemPage = lazy(() => import('@/pages/ItemPage'));
 const ScanPage = lazy(() => import('@/pages/ScanPage'));
 const SettingsPage = lazy(() => import('@/pages/SettingsPage'));
 const ContentsPage = lazy(() => import('@/pages/ContentsPage'));
+const ImportPage = lazy(() => import('@/pages/ImportPage'));
 const DeletedPage = lazy(() => import('@/pages/DeletedPage'));
 const DamagePage = lazy(() => import('@/pages/DamagePage'));
 const HomePage = lazy(() => import('@/pages/HomePage'));
@@ -58,6 +59,7 @@ export default function App() {
           <Route path="/item/:id" element={<ItemPage key={(state as { shared?: string } | null)?.shared} />} />
           <Route path="/scan" element={<ScanPage />} />
           <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/import" element={<ImportPage />} />
           <Route path="/deleted" element={<DeletedPage />} />
           <Route path="/home" element={<HomePage />} />
           <Route path="/home/map" element={<MapPage />} />

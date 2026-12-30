@@ -20,7 +20,7 @@ import { SortSelect } from '@/components/SortSelect';
 import { InboxSheet } from '@/components/InboxSheet';
 import { useInbox } from '@/data/inbox';
 import { SharedInboxBanner } from '@/components/SharedInboxSheet';
-import { IconBell, IconFilter, IconPlus, IconRecycle, IconScan, IconShield, IconFile } from '@/components/icons';
+import { IconBell, IconFilter, IconPlus, IconRecycle, IconScan, IconShield, IconFile, IconUpload } from '@/components/icons';
 
 /** Η συνάφεια έχει νόημα μόνο όσο υπάρχει αναζήτηση. */
 const sortOptions = (searching: boolean): [Sort, string][] => [
@@ -143,6 +143,7 @@ function Empty() {
       </p>
       <Link to="/scan" className="btn btn-primary mt-6 w-full max-w-xs text-base"><IconScan className="text-xl" />{t('Σάρωση εντύπου')}</Link>
       <Link to="/scan?manual=1" className="btn btn-ghost mt-1 w-full max-w-xs"><IconPlus className="text-lg" />{t('Προσθήκη χωρίς σάρωση')}</Link>
+      <Link to="/import" className="btn btn-ghost w-full max-w-xs"><IconUpload className="text-lg" />{t('Εισαγωγή από άλλη εφαρμογή')}</Link>
     </div>
   );
 }
