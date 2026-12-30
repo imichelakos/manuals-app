@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyItem, itemSchema, newId, type Item } from '@/domain/model';
 import { isItem, parseRecord, type LibraryRecord } from '@/domain/records';
-import { mergeRecords, referencedBlobs } from '@/domain/merge';
+import { mergeRecords, referencedBlobs, revive } from '@/domain/merge';
 import { EMPTY_MEMO, SyncError, type SyncMemo, type SyncProvider } from '@/data/sync';
 import { pushBatches, syncOnce, type SyncDeps } from '@/data/syncEngine';
 
@@ -115,6 +115,21 @@ test('sync: ταυτόχρονες αλλαγές — κερδίζει η νεό
     assert.equal(b.get(x.id)!.notes, 'από το Β', order);
     assert.equal(cloud.item(x.id).notes, 'από το Β', order);
   }
+});
+
+test('sync: διαγραφή και επαναφορά — επιστρέφει παντού, μαζί με το αρχείο που είχε σβηστεί από το cloud', async () => {
+  const { cloud, a, b } = pair();
+  const x = a.add('Φούρνος', 10, true), blobId = x.attachments[0]!.blobId, file = a.blobs.get(blobId)!;
+  await a.sync(); await b.sync();
+  a.remove(x.id, 20);
+  await a.sync(); await b.sync();
+  assert.deepEqual([b.live(), b.blobs.size, cloud.blobs.size], [[], 0, 0]);
+  // η συσκευή που διέγραψε έχει ακόμη το περιεχόμενο στα «Πρόσφατα διαγραμμένα»
+  a.blobs.set(blobId, file);
+  const back = revive(x, a.get(x.id), 15); // ρολόι πίσω από τη διαγραφή
+  a.records = a.records.map((r) => (r.id === x.id ? back : r));
+  await a.sync(); await b.sync();
+  assert.deepEqual([b.live(), await b.blobs.get(blobId)!.text(), cloud.blobs.size], [['Φούρνος'], 'pdf of Φούρνος', 1]);
 });
 
 test('sync: παλιότερη εκδοχή που «πάτησε» τη νεότερη στο cloud διορθώνεται', async () => {

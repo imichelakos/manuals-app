@@ -16,7 +16,7 @@ import { useFileViewer } from '@/components/FileViewer';
 import { DoneSheet } from '@/components/tasks/DoneSheet';
 import { TaskSheet } from '@/components/tasks/TaskSheet';
 import { costText, dueText, placeText, repeatText, taskKindLabel } from '@/components/tasks/taskText';
-import { toast } from '@/components/Toast';
+import { toastDeleted } from '@/components/undoDelete';
 import { IconBack, IconCheck, IconPhone } from '@/components/icons';
 
 const removeBlobs = (list: Attachment[]) => blobStore.remove(list.flatMap((a) => (a.thumbId ? [a.blobId, a.thumbId] : [a.blobId])));
@@ -30,7 +30,7 @@ export default function TaskPage() {
     <div className="mx-auto max-w-2xl px-4 pb-10 pt-[calc(0.5rem+env(safe-area-inset-top))]">
       <div className="flex items-center justify-between">
         <button type="button" className="icon-btn -ml-2" onClick={back} aria-label={t('Πίσω στις εργασίες')}><IconBack className="text-2xl" /></button>
-        {task && <ConfirmDelete label={t('Διαγραφή εργασίας')} onConfirm={() => void deleteTask(task.id).then(() => { toast(t('Η εργασία διαγράφηκε')); back(); })} />}
+        {task && <ConfirmDelete label={t('Διαγραφή εργασίας')} onConfirm={() => void deleteTask(task.id).then(() => { toastDeleted(t('Η εργασία διαγράφηκε'), task.id); back(); })} />}
       </div>
       {task ? <TaskView task={task} /> : <p className="py-10 text-center text-ink-2">{t('Η εργασία δεν υπάρχει πια.')}</p>}
     </div>

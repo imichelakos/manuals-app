@@ -7,12 +7,14 @@
  */
 import { useSyncExternalStore } from 'react';
 import { isItem, parseRecord, type LibraryRecord } from '@/domain/records';
-import { mergeRecords as merge, referencedBlobs, type MergeResult } from '@/domain/merge';
+import { mergeRecords as merge, referencedBlobs, revive, type MergeResult } from '@/domain/merge';
+import { isExpired, type TrashEntry } from '@/domain/trash';
 import * as idb from './idb';
 import { isSealed, openItem, sealItem, type SealedItem } from './codec';
 import { destroyLocalData, vaultKey } from './vault';
 import { blobStore } from './blobs';
 import { serial } from './serial';
+import { addTrash, dropTrash, forgetTrash, loadTrash, trashEntries } from './trash';
 import { clearShared } from '@/services/sharedInbox';
 
 let all: LibraryRecord[] = [];
@@ -27,6 +29,8 @@ export const allRecords = (): LibraryRecord[] => all;
 /** Υπάρχει οτιδήποτε αποθηκευμένο, όποιου είδους; (εξαγωγή, διαγραφή όλων) */
 const hasLive = () => all.some((r) => !r.deleted);
 export const useHasRecords = (): boolean => useSyncExternalStore(onRecordsChange, hasLive);
+/** Τα «Πρόσφατα διαγραμμένα» αυτής της συσκευής, νεότερα πρώτα. */
+export const useTrash = (): TrashEntry[] => useSyncExternalStore(onRecordsChange, trashEntries);
 
 /** Όψη ενός μέρους των εγγραφών για useSyncExternalStore: ο ίδιος πίνακας όσο δεν αλλάζει κάποιο από τα μέλη του. */
 export function recordView<T extends LibraryRecord>(match: (r: LibraryRecord) => r is T, o: { deleted: boolean }): () => T[] {
@@ -60,14 +64,15 @@ export async function loadRecords(): Promise<void> {
     records.push(r);
     if (!isSealed(raw)) plain.push(r);
   }
-  unreadable = failed;
+  unreadable = !(await loadTrash()) || failed;
   if (plain.length) await idb.write('items', { put: await Promise.all(plain.map(seal)) });
   set(records);
+  await tidyTrash();
 }
 
 /** Εγγραφή στον δίσκο και μετά στη μνήμη· μόνο μέσα από το inOrder. */
-async function put<T extends LibraryRecord>(record: T): Promise<T> {
-  const next = parseRecord({ ...record, updatedAt: Date.now() }) as T | null;
+async function put<T extends LibraryRecord>(record: T, updatedAt = Date.now()): Promise<T> {
+  const next = parseRecord({ ...record, updatedAt }) as T | null;
   if (!next) throw new Error('invalid record');
   await idb.write('items', { put: [await seal(next)] });
   set(all.some((r) => r.id === next.id) ? all.map((r) => (r.id === next.id ? next : r)) : [...all, next]);
@@ -83,13 +88,49 @@ export const updateRecord = <T extends LibraryRecord>(find: () => T | undefined,
   return cur ? put(patch(cur)) : undefined;
 });
 
-/** Διαγραφή: η εγγραφή γίνεται η ταφόπλακα που δίνει το είδος της (χωρίς στοιχεία) και τα αρχεία της σβήνονται. */
+/**
+ * Διαγραφή: η εγγραφή γίνεται η ταφόπλακα που δίνει το είδος της (χωρίς στοιχεία)· το περιεχόμενο και τα αρχεία της μένουν
+ * στα «Πρόσφατα διαγραμμένα». Πρώτα γράφεται εκεί: αν διακοπεί στη μέση, η εγγραφή είναι ακόμη ζωντανή και τίποτα δεν χάθηκε.
+ */
 export const deleteRecord = <T extends LibraryRecord>(find: () => T | undefined, tombstone: (cur: T) => T): Promise<void> => inOrder(async () => {
   const cur = find();
   if (!cur) return;
+  await addTrash({ deletedAt: Date.now(), record: cur });
   await put({ ...tombstone(cur), id: cur.id, deleted: true });
-  await blobStore.remove([...referencedBlobs([cur])]);
+  await tidyTrash();
 });
+
+/** Επαναφορά από τα «Πρόσφατα διαγραμμένα», ως νέα αλλαγή (επιστρέφει και στις άλλες συσκευές). false: δεν υπάρχει πια εκεί. */
+export const restoreRecord = (id: string): Promise<boolean> => inOrder(async () => {
+  const entry = trashEntries().find((e) => e.record.id === id);
+  if (!entry) return false;
+  const back = revive(entry.record, all.find((r) => r.id === id), Date.now());
+  await put(back, back.updatedAt);
+  await discard(new Set([id]));
+  return true;
+});
+
+/** Οριστική διαγραφή από τα «Πρόσφατα διαγραμμένα», μαζί με τα αρχεία. */
+export const purgeRecords = (ids: string[]): Promise<void> => inOrder(() => discard(new Set(ids)));
+
+/** Βγάζει καταχωρίσεις από τα διαγραμμένα και σβήνει όσα αρχεία τους δεν χρησιμοποιεί καμία άλλη εγγραφή. */
+async function discard(ids: ReadonlySet<string>): Promise<void> {
+  const files = referencedBlobs(trashEntries().filter((e) => ids.has(e.record.id)).map((e) => e.record));
+  await dropTrash(ids);
+  const used = usedBlobs();
+  await blobStore.remove([...files].filter((id) => !used.has(id)));
+  set([...all]); // ειδοποίηση: άλλαξαν τα διαγραμμένα
+}
+
+/** Όσα πέρασαν τις ημέρες τους, και όσα ξαναζωντάνεψαν από αλλού (αντίγραφο, άλλη συσκευή, διακοπή στη μέση). */
+async function tidyTrash(): Promise<void> {
+  const now = Date.now(), live = new Set(all.filter((r) => !r.deleted).map((r) => r.id));
+  const gone = trashEntries().filter((e) => isExpired(e, now) || live.has(e.record.id)).map((e) => e.record.id);
+  if (gone.length) await discard(new Set(gone));
+}
+
+/** Αρχεία που χρησιμοποιούν οι ζωντανές εγγραφές ή τα «Πρόσφατα διαγραμμένα». */
+const usedBlobs = () => referencedBlobs([...all, ...trashEntries().map((e) => e.record)]);
 
 /** Συγχώνευση εισερχόμενων εγγραφών (αντίγραφο ασφαλείας / άλλη συσκευή) με τον κανόνα του domain/merge. */
 export const mergeRecords = (incoming: LibraryRecord[]): Promise<MergeResult<LibraryRecord>> => inOrder(async () => {
@@ -97,6 +138,7 @@ export const mergeRecords = (incoming: LibraryRecord[]): Promise<MergeResult<Lib
   const r = merge(all, incoming, isItem);
   await idb.write('items', { put: await Promise.all(r.records.filter((x) => !before.has(x)).map(seal)) });
   set(r.records);
+  await tidyTrash();
   await pruneBlobs();
   return r;
 });
@@ -104,7 +146,7 @@ export const mergeRecords = (incoming: LibraryRecord[]): Promise<MergeResult<Lib
 /** Σβήνει αρχεία που δεν ανήκουν πια σε καμία εγγραφή (π.χ. μετά από συγχώνευση που έφερε διαγραφές). */
 async function pruneBlobs(): Promise<void> {
   if (unreadable) return;
-  const used = referencedBlobs(all);
+  const used = usedBlobs();
   await blobStore.remove((await blobStore.keys()).filter((k) => !used.has(k)));
 }
 
@@ -112,5 +154,6 @@ async function pruneBlobs(): Promise<void> {
 export const wipeAll = (): Promise<void> => inOrder(async () => {
   await destroyLocalData();
   await clearShared().catch(() => {});
+  forgetTrash();
   set([]);
 });
