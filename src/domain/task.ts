@@ -5,6 +5,7 @@
 import { z } from 'zod';
 import { CURRENCY_CODE, DEFAULT_CURRENCY } from './currency';
 import { addMonths, daysBetween, type IsoDate } from './dates';
+import { MAX_TASK_TECHNICIANS, taskTechnicianSchema } from './technician';
 import { attachmentSchema, idSchema, isoDate, newId, short, type Item } from './model';
 
 export const taskKinds = ['maintenance', 'repair'] as const;
@@ -36,8 +37,10 @@ export const taskSchema = z.object({
   /** πότε πρέπει να γίνει (η επόμενη φορά, όταν επαναλαμβάνεται) */
   due: isoDate.optional(),
   repeatMonths: z.number().int().min(1).max(MAX_REPEAT_MONTHS).optional(),
+  /** ο πρώτος τεχνικός· όλοι μαζί στο `technicians` (domain/technician: techniciansOf) */
   technician: short,
   phone: short,
+  technicians: z.array(taskTechnicianSchema).max(MAX_TASK_TECHNICIANS).optional(),
   notes: z.string().max(5000),
   done: z.array(doneSchema).max(1000),
   attachments: z.array(attachmentSchema).max(500),

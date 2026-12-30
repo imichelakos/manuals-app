@@ -7,10 +7,12 @@ import { fmtDate, t } from '@/i18n';
 import { DoneTaskRow, OpenTaskRow } from '@/components/tasks/TaskRows';
 import { TaskSheet } from '@/components/tasks/TaskSheet';
 import { costText } from '@/components/tasks/taskText';
-import { IconPlus } from '@/components/icons';
+import { IconPlus, IconUpload } from '@/components/icons';
+import { HistorySheet } from './HistorySheet';
 
 export function HistorySection({ item }: { item: Item }) {
   const [adding, setAdding] = useState<TaskKind | null>(null);
+  const [exporting, setExporting] = useState(false);
   const tasks = useTasks().filter((x) => x.itemId === item.id);
   const open = openTasks(tasks), history = historyOf(tasks);
   const { price, currency, date } = item.purchase;
@@ -35,6 +37,8 @@ export function HistorySection({ item }: { item: Item }) {
         <button type="button" className="btn btn-plain" onClick={() => setAdding('maintenance')}><IconPlus className="text-xl" />{t('Συντήρηση')}</button>
         <button type="button" className="btn btn-plain" onClick={() => setAdding('repair')}><IconPlus className="text-xl" />{t('Επισκευή')}</button>
       </div>
+      {history.length > 0 && <button type="button" className="btn btn-soft mt-2.5 w-full" onClick={() => setExporting(true)}><IconUpload className="text-xl" />{t('Εξαγωγή ιστορικού')}</button>}
+      {exporting && <HistorySheet item={item} history={history} open={open} onClose={() => setExporting(false)} />}
       {adding && <TaskSheet preset={{ itemId: item.id, kind: adding }} onClose={() => setAdding(null)} />}
     </section>
   );

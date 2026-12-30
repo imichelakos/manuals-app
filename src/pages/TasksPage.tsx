@@ -1,7 +1,9 @@
 /** «Εργασίες»: τι πρέπει να γίνει στο σπίτι, τι έγινε και πόσο κόστισε φέτος. Αναζήτηση, φίλτρα και ταξινόμηση (domain/taskSearch). */
 import { useDeferredValue, useState } from 'react';
+import { Link } from 'react-router';
 import { useItems } from '@/data/library';
 import { useTasks } from '@/data/tasks';
+import { useTechnicians } from '@/data/technicians';
 import { setTaskView, useTaskView } from '@/data/viewState';
 import { today } from '@/domain/dates';
 import { displayName } from '@/domain/model';
@@ -25,7 +27,7 @@ export default function TasksPage() {
   const [shown, setShown] = useState(PAGE);
   const now = today(), year = now.slice(0, 4);
   const q = useDeferredValue(query);
-  const { open, history } = searchTasks(tasks, items, { query: q, filters: f, sort, today: now, compare: compareText, place: (x) => placeText(x, items) });
+  const { open, history } = searchTasks(tasks, items, { query: q, filters: f, sort, today: now, compare: compareText, place: (x) => placeText(x, items), technicians: useTechnicians() });
   const late = openTasks(tasks).filter((x) => (dueIn(x, now) ?? 0) < 0).length;
   const spent = costText(history.filter((h) => h.entry.date.startsWith(year)).map((h) => h.entry));
   const narrowed = q.trim() !== '' || isFiltering(f);
@@ -34,7 +36,10 @@ export default function TasksPage() {
 
   return (
     <div className="mx-auto max-w-2xl px-4 pb-10 pt-[calc(1rem+env(safe-area-inset-top))]">
-      <h1 className="pb-4 pt-2 text-[32px] font-extrabold leading-tight">{t('Εργασίες')}</h1>
+      <div className="flex items-end justify-between gap-3 pb-4 pt-2">
+        <h1 className="text-[32px] font-extrabold leading-tight">{t('Εργασίες')}</h1>
+        <Link to="/technicians" className="mb-1 flex min-h-11 items-center text-[15px] font-semibold text-accent">{t('Τεχνικοί')}<span aria-hidden="true" className="pl-1">›</span></Link>
+      </div>
       <div className="flex flex-col gap-4">
         {tasks.length === 0 ? (
           <div className="card p-6 text-center">

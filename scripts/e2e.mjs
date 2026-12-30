@@ -524,16 +524,60 @@ async function webFlow(page, files) {
   writeFileSync(path.join(OUT, 'claim-plain.pdf'), plainPdf);
   writeFileSync(path.join(OUT, 'claim-history.pdf'), historyPdf);
   await ready.getByRole('button', { name: 'Κλείσιμο' }).click();
+  // ιστορικό συσκευής: κόστη και τεχνικοί μόνο αν ζητηθούν
+  await itemTasks.getByRole('button', { name: 'Εξαγωγή ιστορικού' }).click();
+  const exporter = page.getByRole('dialog', { name: 'Εξαγωγή ιστορικού' });
+  for (const n of ['Με τα κόστη', 'Με τους τεχνικούς']) assert.equal(await exporter.getByRole('switch', { name: n }).getAttribute('aria-checked'), 'false');
+  await exporter.getByRole('button', { name: 'Δημιουργία PDF' }).click();
+  writeFileSync(path.join(OUT, 'device-plain.pdf'), await openedPdf());
+  await ready.getByRole('button', { name: 'Αλλαγές' }).click();
+  for (const n of ['Με τα κόστη', 'Με τους τεχνικούς', 'Μαζί με τα παραστατικά']) await exporter.getByRole('switch', { name: n }).click();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(OUT, '46-history-export.png') });
+  const [deviceCsv] = await Promise.all([page.waitForEvent('download'), exporter.getByRole('button', { name: 'Κατάλογος για Excel (CSV)' }).click()]);
+  const deviceRows = readFileSync(await deviceCsv.path(), 'utf8');
+  assert.match(deviceRows, /;Αλλαγή αντλίας;Επισκευή;85;EUR;Νίκος;/);
+  await exporter.getByRole('button', { name: 'Δημιουργία PDF' }).click();
+  writeFileSync(path.join(OUT, 'device-full.pdf'), await openedPdf());
+  await ready.getByRole('button', { name: 'Κλείσιμο' }).click();
 
   await page.goto(`${BASE}#/tasks`);
   await page.getByRole('button', { name: 'Νέα εργασία' }).click();
   await form.getByLabel('Τι', { exact: true }).fill('Σέρβις λέβητα');
   await form.getByRole('button', { name: 'Κάθε χρόνο' }).click();
   await form.getByLabel('Επόμενη φορά').fill(inDays(17));
+  // δεύτερη εργασία: ο Νίκος προτείνεται από τον κατάλογο, και δεύτερος τεχνικός με τηλέφωνο
+  await form.getByRole('button', { name: 'Από τον κατάλογο: Νίκος' }).click();
+  await form.getByRole('button', { name: 'Κι άλλος τεχνικός' }).click();
+  await form.getByLabel('Τεχνικός').nth(1).fill('Εύα Λέκκα');
+  await form.getByLabel('Τηλέφωνο').nth(1).fill('210 555 0000');
   await page.screenshot({ path: path.join(OUT, '37-task-form.png') });
   await form.getByRole('button', { name: 'Αποθήκευση' }).click();
   await page.getByText('Σέρβις λέβητα').waitFor();
   await page.getByRole('region', { name: 'Έγιναν' }).waitFor();
+  await page.getByRole('link', { name: 'Τεχνικοί' }).click();
+  await page.getByRole('button', { name: /^Νίκος/ }).click();
+  const person = page.getByRole('dialog', { name: 'Τεχνικός' });
+  assert.equal(await person.getByRole('link').count(), 2);                                           // μία εγγραφή, δύο εργασίες
+  await person.getByLabel('Ειδικότητα').fill('Υδραυλικός');
+  await person.getByLabel('Σημειώσεις').fill('Έρχεται και Σάββατο');
+  await person.getByRole('button', { name: 'Αποθήκευση' }).click();
+  await page.getByText('Υδραυλικός · 2 εργασίες').waitFor();
+  assert.equal(await page.getByRole('link', { name: 'Κλήση: Εύα Λέκκα' }).getAttribute('href'), 'tel:2105550000');
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(OUT, '47-technicians.png') });
+  // σβήσιμο από τον κατάλογο: η εργασία εξακολουθεί να λέει ποιος ήταν
+  await page.getByRole('button', { name: /^Εύα Λέκκα/ }).click();
+  await person.getByRole('button', { name: 'Διαγραφή τεχνικού' }).click();
+  await person.getByRole('button', { name: 'Σίγουρα;' }).click();
+  await page.getByRole('button', { name: /^Εύα Λέκκα/ }).waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: 'Πίσω στις εργασίες' }).click();
+  await page.getByRole('link', { name: /^Σέρβις λέβητα/ }).click();
+  await page.getByText('Εύα Λέκκα').waitFor();
+  await page.getByText('Έρχεται και Σάββατο').waitFor();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(OUT, '48-task-technicians.png') });
+  await page.goto(`${BASE}#/tasks`);
   await page.screenshot({ path: path.join(OUT, '35-tasks.png') });
 
   step('χάρτης σπιτιού: από τους χώρους των προϊόντων, σύρσιμο, επικάλυψη, σημείο με φωτογραφία, δεύτερος όροφος');

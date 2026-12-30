@@ -15,7 +15,7 @@ const tasks = [
 ];
 const place = (t: Task) => (t.itemId ? 'Κλιματιστικό' : t.room);
 const run = (query = '', filters: Partial<TaskFilters> = {}, sort: TaskSort = 'date') => {
-  const r = searchTasks(tasks, [item], { query, filters: { ...NO_TASK_FILTERS, ...filters }, sort, today: TODAY, compare: (a, b) => a.localeCompare(b, 'el'), place });
+  const r = searchTasks(tasks, [item], { query, filters: { ...NO_TASK_FILTERS, ...filters }, sort, today: TODAY, compare: (a, b) => a.localeCompare(b, 'el'), place, technicians: [] });
   return [r.open.map((t) => t.title), r.history.map((h) => h.task.title)];
 };
 

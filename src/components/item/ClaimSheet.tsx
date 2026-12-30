@@ -3,6 +3,7 @@
  * σειριακός συμπληρώνεται εδώ), δέχεται περιγραφή και φωτογραφίες της βλάβης. Όλα γίνονται στη συσκευή· το PDF φεύγει
  * μόνο αν το στείλει ο χρήστης, και μένει στα «Άλλα έγγραφα» μόνο αν το ζητήσει.
  */
+import { useTechnicians } from '@/data/technicians';
 import { useEffect, useMemo, useState } from 'react';
 import { claimFor, type ClaimField, type ClaimKind } from '@/domain/claim';
 import { today } from '@/domain/dates';
@@ -26,6 +27,7 @@ const MAX_PHOTOS = 10;
 interface Photo { url: string; blob: Blob }
 
 export function ClaimSheet({ item, onClose }: { item: Item; onClose: () => void }) {
+  const technicians = useTechnicians();
   const [kind, setKind] = useState<ClaimKind>('warranty');
   const [problem, setProblem] = useState('');
   const [photos, setPhotos] = useState<Photo[]>([]);
@@ -58,7 +60,7 @@ export function ClaimSheet({ item, onClose }: { item: Item; onClose: () => void 
     try {
       const fresh = photos.map((p, i) => ({ caption: t('Φωτογραφία βλάβης {n}', { n: i + 1 }), blob: p.blob }));
       const receipts = claim.receipts.map((attachment, i) => ({ caption: claim.receipts.length > 1 ? t('Παραστατικό αγοράς {n}', { n: i + 1 }) : t('Παραστατικό αγοράς'), attachment }));
-      const pdf = await buildPdf((files) => claimSpec({ item, kind, claim, problem, today: day, files, history: withHistory ? history : [] }), receipts, fresh);
+      const pdf = await buildPdf((files) => claimSpec({ item, kind, claim, problem, today: day, files, history: withHistory ? history : [], technicians }), receipts, fresh);
       setMade({ pdf, title: claimTitle(kind), name: pdfName(`${claimTitle(kind)} ${displayName(item)}`), saved: false });
     } catch { toast(t('Το PDF δεν δημιουργήθηκε. Δοκίμασε ξανά.'), 'error'); } finally { setBusy(false); }
   };
