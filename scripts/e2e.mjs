@@ -1598,6 +1598,22 @@ async function iosFlow(files) {
   await expectCount(wp.locator('a[href^="#/item/"]'), 3, 'χωρίς φωτογραφία');
   await wp.goto(`${BASE}#/home/stats`);
   assert.equal(await wp.getByRole('radio', { name: 'Λείπει' }).getAttribute('aria-checked'), 'true');  // θυμάται την καρτέλα
+
+  step('επισκευή ή αλλαγή: ποσοστό της τιμής καινούργιου, παλιές επισκευές, εγγύηση, καταγραφή');
+  await wp.goto(`${BASE}#/`);
+  await wp.getByRole('link', { name: /Πλυντήριο/ }).first().click();
+  await wp.getByRole('button', { name: 'Επισκευή ή αλλαγή;' }).click();
+  const choice = wp.getByRole('dialog');
+  assert.equal(await choice.getByRole('region', { name: 'Σύγκριση' }).count(), 0);                      // χωρίς προσφορά δεν συγκρίνει
+  await choice.getByLabel(/Προσφορά τεχνικού/).fill('130');
+  await choice.getByText('Η επισκευή κοστίζει το 25% ενός καινούργιου').waitFor();                      // 130 / 520
+  await choice.getByText('Μαζί με τις προηγούμενες επισκευές: 210 €, το 40%.').waitFor();
+  await choice.getByText('1 επισκευή ως τώρα').waitFor();
+  assert.equal(await choice.getByText('Δες πρώτα αν καλύπτει τη βλάβη.', { exact: false }).count(), 0);
+  await wp.waitForTimeout(300);
+  await wp.screenshot({ path: path.join(OUT, '58-repair.png') });
+  await choice.getByRole('button', { name: 'Καταγραφή επισκευής' }).click();
+  await wp.getByRole('dialog', { name: 'Νέα εργασία' }).getByRole('radio', { name: 'Επισκευή', checked: true }).waitFor();
   await worth.close();
 
   step('εισαγωγή PDF στη σάρωση — web (χωρίς PDFKit): από το όνομα του αρχείου');
