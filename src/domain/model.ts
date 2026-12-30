@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { CURRENCY_CODE } from './currency';
 import { CATEGORY_IDS } from './categories';
 import { GROUP_IDS } from './groups';
+import { goneKinds } from './gone';
 
 /** Ημερομηνία ημερολογίου «ΕΕΕΕ-ΜΜ-ΗΗ» (χωρίς ώρα/ζώνη: η εγγύηση μετρά ημέρες, όχι στιγμές). */
 export const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -99,6 +100,15 @@ export const itemSchema = z.object({
     currency: z.string().regex(CURRENCY_CODE).optional(),
     /** ρητή επιλογή του χρήστη αν μετρά στο περιεχόμενο· λείπει → ναι, εκτός από τα οχήματα */
     included: z.boolean().optional(),
+  }).optional(),
+  /** ο χρήστης δεν το έχει πια (domain/gone)· λείπει → το έχει */
+  gone: z.object({
+    how: z.enum(goneKinds),
+    date: isoDate,
+    amount: z.number().nonnegative().max(1_000_000_000).optional(),
+    currency: z.string().regex(CURRENCY_CODE).optional(),
+    to: short.optional(),
+    note: short.optional(),
   }).optional(),
   attachments: z.array(attachmentSchema).max(200),
   links: z.array(linkSchema).max(200),

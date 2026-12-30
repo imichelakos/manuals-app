@@ -10,7 +10,7 @@ import type { Task } from './task';
 const cents = (n: number) => Math.round(n * 100) / 100;
 
 export interface Spend { purchases: number; repairs: number; maintenance: number; total: number }
-export interface YearSpend extends Spend { year: number }
+export interface YearSpend extends Spend { year: number; /** έσοδα από πωλήσεις· δεν αφαιρούνται από τα έξοδα */ sold: number }
 export interface SpendStats { years: YearSpend[]; /** αγορές με τιμή αλλά χωρίς ημερομηνία */ undated: number; otherCurrency: number }
 
 interface Cost { kind: 'purchases' | 'repairs' | 'maintenance'; amount: number; currency: string; date?: IsoDate }
@@ -21,13 +21,17 @@ function sum(costs: Cost[]): Spend {
   return { purchases: of('purchases'), repairs: of('repairs'), maintenance: of('maintenance'), total: cents(costs.reduce((n, c) => n + c.amount, 0)) };
 }
 
+const saleCurrency = (i: Item): string => i.gone?.currency ?? DEFAULT_CURRENCY;
+
 /** Έξοδα ανά έτος, νεότερο πρώτα· έτη χωρίς έξοδα δεν εμφανίζονται. */
 export function spendByYear(items: Item[], tasks: Task[], currency: string): SpendStats {
   const all = [...items.flatMap(purchase), ...tasks.flatMap(work)], same = all.filter((c) => c.currency === currency);
   const by = new Map<number, Cost[]>();
   for (const c of same) if (c.date) { const y = Number(c.date.slice(0, 4)); by.set(y, [...(by.get(y) ?? []), c]); }
+  const sales = items.flatMap((i) => (i.gone?.amount && saleCurrency(i) === currency ? [{ year: Number(i.gone.date.slice(0, 4)), amount: i.gone.amount }] : []));
+  for (const s of sales) if (!by.has(s.year)) by.set(s.year, []);
   return {
-    years: [...by].map(([year, costs]) => ({ year, ...sum(costs) })).sort((a, b) => b.year - a.year),
+    years: [...by].map(([year, costs]) => ({ year, ...sum(costs), sold: cents(sales.reduce((n, s) => n + (s.year === year ? s.amount : 0), 0)) })).sort((a, b) => b.year - a.year),
     undated: same.filter((c) => !c.date).length, otherCurrency: all.length - same.length,
   };
 }
@@ -36,17 +40,20 @@ export function spendByYear(items: Item[], tasks: Task[], currency: string): Spe
 export interface Ownership extends Spend {
   item: Item;
   currency: string;
-  /** χρόνια από την αγορά· null: χωρίς ημερομηνία, ή λιγότερο από έτος (το κόστος ανά έτος θα έβγαινε παραπλανητικό) */
+  /** ποσό πώλησης, όταν πουλήθηκε: μειώνει το κόστος ανά έτος */
+  sold: number;
+  /** χρόνια από την αγορά έως σήμερα ή έως ότου έφυγε· null: χωρίς ημερομηνία, ή λιγότερο από έτος (το κόστος ανά έτος θα έβγαινε παραπλανητικό) */
   years: number | null;
   perYear: number | null;
   otherCurrency: number;
 }
 export function ownershipOf(item: Item, tasks: Task[], currency: string, today: IsoDate): Ownership {
   const all = [...purchase(item), ...tasks.filter((t) => t.itemId === item.id).flatMap(work)], same = all.filter((c) => c.currency === currency), s = sum(same);
-  const days = item.purchase.date ? daysBetween(item.purchase.date, today) : null;
+  const days = item.purchase.date ? daysBetween(item.purchase.date, item.gone?.date ?? today) : null;
+  const sold = item.gone?.amount && saleCurrency(item) === currency ? item.gone.amount : 0;
   const years = days !== null && days >= 365 ? days / 365.25 : null;
-  const each = years && s.purchases ? s.total / years : null; // χωρίς την τιμή αγοράς θα ήταν μόνο οι επισκευές
-  return { item, currency, ...s, years, perYear: each && (each >= 10 ? Math.round(each) : cents(each)), otherCurrency: all.length - same.length };
+  const each = years && s.purchases ? Math.max(0, s.total - sold) / years : null; // χωρίς την τιμή αγοράς θα ήταν μόνο οι επισκευές
+  return { item, currency, ...s, sold, years, perYear: each !== null ? (each >= 10 ? Math.round(each) : cents(each)) : null, otherCurrency: all.length - same.length };
 }
 /** Όσα έχουν κάποιο κόστος, ακριβότερα πρώτα. */
 export const ownershipList = (items: Item[], tasks: Task[], currency: string, today: IsoDate): Ownership[] =>

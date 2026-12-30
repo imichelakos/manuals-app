@@ -1,7 +1,7 @@
 /** Σπίτι → «Στατιστικά»: αξία, έξοδα και κόστος κατοχής, εγγυήσεις, τι λείπει. Κάθε πλήθος ανοίγει τα προϊόντα του στη Βιβλιοθήκη. */
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { useItems } from '@/data/library';
+import { useAllItems, useItems } from '@/data/library';
 import { useTasks } from '@/data/tasks';
 import { setStatTab, setViewState, useStatTab } from '@/data/viewState';
 import { categoryById } from '@/domain/categories';
@@ -97,9 +97,9 @@ function ValueTab() {
 }
 
 function SpendTab() {
-  const { currency } = useCoverage(), items = useItems(), tasks = useTasks(), day = today();
+  const { currency } = useCoverage(), items = useItems(), all = useAllItems(), tasks = useTasks(), day = today();
   const money = (n: number) => fmtMoney(n, currency);
-  const s = spendByYear(items, tasks, currency), own = ownershipList(items, tasks, currency, day);
+  const s = spendByYear(all, tasks, currency), own = ownershipList(items, tasks, currency, day);
   const split = (x: Spend, purchases = t('Αγορές')) => [x.purchases > 0 && `${purchases} ${money(x.purchases)}`, x.repairs > 0 && `${t('Επισκευές')} ${money(x.repairs)}`, x.maintenance > 0 && `${t('Συντηρήσεις')} ${money(x.maintenance)}`].filter(Boolean).join(' · ');
   const notes = [
     s.undated > 0 && tn(s.undated, '{n} αγορά χωρίς ημερομηνία δεν εμφανίζεται στα έτη', '{n} αγορές χωρίς ημερομηνία δεν εμφανίζονται στα έτη'),
@@ -110,7 +110,7 @@ function SpendTab() {
     <>
       {s.years.length > 0 && (
         <Card title={t('Έξοδα ανά έτος')}>
-          <Bars rows={s.years.map((y) => ({ key: String(y.year), name: String(y.year), amount: y.total, value: money(y.total), sub: split(y) }))} />
+          <Bars rows={s.years.map((y) => ({ key: String(y.year), name: String(y.year), amount: y.total, value: money(y.total), sub: [split(y), y.sold > 0 && t('Από πωλήσεις: {x}', { x: money(y.sold) })].filter(Boolean).join(' · ') }))} />
           {notes.length > 0 && <Note>{notes.join(' · ')}</Note>}
         </Card>
       )}

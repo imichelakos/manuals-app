@@ -17,9 +17,9 @@ const tasks = [work('repair', washer.id, [['2024-05-01', 80], ['2026-01-01', 20.
 test('έξοδα ανά έτος: αγορές, επισκευές, συντηρήσεις· άλλο νόμισμα και χωρίς ημερομηνία μετριούνται χωριστά', () => {
   const s = spendByYear([washer, chair, phone], tasks, 'EUR');
   assert.deepEqual(s.years, [
-    { year: 2026, purchases: 0, repairs: 20.5, maintenance: 0, total: 20.5 },
-    { year: 2024, purchases: 0, repairs: 80, maintenance: 19.5, total: 99.5 },
-    { year: 2020, purchases: 500, repairs: 0, maintenance: 0, total: 500 },
+    { year: 2026, purchases: 0, repairs: 20.5, maintenance: 0, total: 20.5, sold: 0 },
+    { year: 2024, purchases: 0, repairs: 80, maintenance: 19.5, total: 99.5, sold: 0 },
+    { year: 2020, purchases: 500, repairs: 0, maintenance: 0, total: 500, sold: 0 },
   ]);
   assert.deepEqual([s.undated, s.otherCurrency], [1, 2]);
 });
@@ -40,4 +40,13 @@ test('τι λείπει: ο σειριακός δεν ζητείται από έ
   const p = { query: '', today: '2026-12-30' };
   assert.deepEqual(search(index, { ...p, sort: 'name', filters: { ...NO_FILTERS, missing: ['date'] } }).map((i) => i.name), ['Καρέκλα']);
   assert.equal(facets(index, { ...p, filters: NO_FILTERS }).missing.get('serial'), 2);
+});
+
+test('όσα έφυγαν: το έξοδο μένει στη χρονιά του, η πώληση μειώνει το κόστος ανά έτος, ο χρόνος σταματά', () => {
+  const sold = item({ ...washer, id: 'sold-000001', gone: { how: 'sold', date: '2024-12-30', amount: 100, currency: 'EUR' } });
+  assert.deepEqual(spendByYear([sold], [], 'EUR').years.map((y) => [y.year, y.total, y.sold]), [[2024, 0, 100], [2020, 500, 0]]);
+  const o = ownershipOf(sold, [], 'EUR', '2026-12-30');
+  assert.deepEqual([o.total, o.sold, o.perYear], [500, 100, 100]);                                          // (500 − 100) / 4 έτη
+  assert.equal(ownershipOf(item({ ...sold, gone: { how: 'sold', date: '2024-12-30', amount: 900, currency: 'EUR' } }), [], 'EUR', '2026-12-30').perYear, 0); // πουλήθηκε με κέρδος
+  assert.equal(ownershipOf(item({ ...sold, gone: { how: 'sold', date: '2024-12-30', amount: 100, currency: 'USD' } }), [], 'EUR', '2026-12-30').sold, 0);
 });

@@ -1,13 +1,13 @@
 /** «Εργασίες»: τι πρέπει να γίνει στο σπίτι, τι έγινε και πόσο κόστισε φέτος. Αναζήτηση, φίλτρα και ταξινόμηση (domain/taskSearch). */
 import { useDeferredValue, useState } from 'react';
 import { Link } from 'react-router';
-import { useItems } from '@/data/library';
+import { useAllItems, useItems } from '@/data/library';
 import { useTasks } from '@/data/tasks';
 import { useTechnicians } from '@/data/technicians';
 import { setTaskView, useTaskView } from '@/data/viewState';
 import { today } from '@/domain/dates';
 import { displayName } from '@/domain/model';
-import { dueIn, openTasks, taskKinds, type Task } from '@/domain/task';
+import { dueIn, openTasks, remindable, taskKinds, type Task } from '@/domain/task';
 import { isFiltering, NO_TASK_FILTERS, searchTasks, type TaskFilters, type TaskSort } from '@/domain/taskSearch';
 import { compareText, t, tn } from '@/i18n';
 import { DoneTaskRow, OpenTaskRow } from '@/components/tasks/TaskRows';
@@ -21,14 +21,14 @@ const PAGE = 20;
 const ROOM = 'room:', ITEM = 'item:';
 
 export default function TasksPage() {
-  const tasks = useTasks(), items = useItems();
+  const tasks = useTasks(), items = useAllItems(), mine = useItems();
   const { query, filters: f, sort } = useTaskView();
   const [adding, setAdding] = useState(false);
   const [shown, setShown] = useState(PAGE);
   const now = today(), year = now.slice(0, 4);
   const q = useDeferredValue(query);
   const { open, history } = searchTasks(tasks, items, { query: q, filters: f, sort, today: now, compare: compareText, place: (x) => placeText(x, items), technicians: useTechnicians() });
-  const late = openTasks(tasks).filter((x) => (dueIn(x, now) ?? 0) < 0).length;
+  const late = openTasks(remindable(tasks, mine)).filter((x) => (dueIn(x, now) ?? 0) < 0).length;
   const spent = costText(history.filter((h) => h.entry.date.startsWith(year)).map((h) => h.entry));
   const narrowed = q.trim() !== '' || isFiltering(f);
   const set = (p: Partial<TaskFilters>) => { setTaskView({ filters: { ...f, ...p } }); setShown(PAGE); };
@@ -95,7 +95,7 @@ export default function TasksPage() {
 
 /** Προϊόν ή χώρος: μόνο όσα έχουν εργασίες. */
 function PlaceFilter({ tasks, filters: f, onChange }: { tasks: Task[]; filters: TaskFilters; onChange: (p: Partial<TaskFilters>) => void }) {
-  const items = useItems();
+  const items = useAllItems();
   const used = new Set(tasks.map((x) => x.itemId));
   const withTasks = items.filter((i) => used.has(i.id));
   const rooms = [...new Set([...tasks.filter((x) => !x.itemId).map((x) => x.room.trim()), ...withTasks.map((i) => i.room.trim())])].filter(Boolean).sort(compareText);

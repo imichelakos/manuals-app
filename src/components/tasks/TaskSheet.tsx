@@ -1,6 +1,6 @@
 /** Νέα εργασία ή αλλαγή στοιχείων. Νέα που έχει ήδη γίνει (π.χ. περσινή επισκευή) γράφεται κατευθείαν στο ιστορικό. */
 import { useId, useState } from 'react';
-import { useItems } from '@/data/library';
+import { useAllItems } from '@/data/library';
 import { saveTask, updateTask } from '@/data/tasks';
 import { linkTechnicians, useTechnicians } from '@/data/technicians';
 import { currentTechnicians, technicianFields, type TaskTechnician } from '@/domain/technician';
@@ -20,8 +20,9 @@ const ROOM = 'room:';
 
 export function TaskSheet({ task, preset, onClose }: { task?: Task; preset?: Partial<Pick<Task, 'itemId' | 'kind'>>; onClose: () => void }) {
   const id = useId();
-  const items = useItems(), catalogue = useTechnicians();
+  const all = useAllItems(), catalogue = useTechnicians();
   const [f, setF] = useState<Task>(() => task ?? { ...emptyTask(), ...preset });
+  const items = all.filter((i) => !i.gone || i.id === f.itemId);
   const [past, setPast] = useState(false);
   const [done, setDone] = useState(() => doneDraft());
   const [technicians, setTechnicians] = useState(() => currentTechnicians(f, catalogue).map(({ id, name, phone }): TaskTechnician => ({ id, name, phone })));

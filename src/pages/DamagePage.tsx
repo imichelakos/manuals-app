@@ -9,7 +9,7 @@ import { dialable } from '@/domain/policy';
 import { deleteDamage, updateDamage, useDamages } from '@/data/damages';
 import { blobStore } from '@/data/blobs';
 import { usePolicies } from '@/data/policies';
-import { useItems } from '@/data/library';
+import { useAllItems } from '@/data/library';
 import { compareText, fmtDate, fmtMoney, t, tn } from '@/i18n';
 import { saveFile } from '@/services/platform';
 import { buildPdf, pdfName } from '@/services/pdf/build';
@@ -20,7 +20,8 @@ import { PdfReady, type ReadyPdf } from '@/components/PdfReady';
 import { Sheet } from '@/components/Sheet';
 import { toast } from '@/components/Toast';
 import { toastDeleted } from '@/components/undoDelete';
-import { useCoverage } from '@/components/insurance/CoverageCard';
+import { valueOf } from '@/domain/coverage';
+import { isLoss } from '@/domain/gone';
 import { noticeText } from '@/components/insurance/noticeText';
 import { damageAppendix, damageCsv, damageKindLabel, damageSpec, type DamageInput } from '@/components/insurance/insuranceDoc';
 import { PageBack } from '@/components/PageBack';
@@ -44,7 +45,7 @@ export default function DamagePage() {
 }
 
 function DamageForm({ d }: { d: Damage }) {
-  const items = useItems(), policies = usePolicies();
+  const items = useAllItems(), policies = usePolicies();
   const policy = policies.find((p) => p.id === d.policyId);
   const set = (patch: Partial<Damage>) => void updateDamage(d.id, (c) => ({ ...c, ...patch }));
   const [busy, setBusy] = useState(false);
@@ -142,14 +143,13 @@ function Lines({ d, items }: { d: Damage; items: Item[] }) {
         <button type="button" className="btn btn-plain" onClick={() => patch((all) => [...all, { id: newId(), name: '' }])}><IconPlus className="text-xl" />{t('Κάτι άλλο')}</button>
       </div>
       {d.lines.length > 0 && <p className="mt-4 flex justify-between border-t border-line pt-3 text-[16px] font-bold"><span>{t('Σύνολο')}</span><span className="tabular-nums">{fmtMoney(damageTotal(d), currency)}</span></p>}
-      {picking && <PickItems d={d} items={items} onClose={() => setPicking(false)} />}
+      {picking && <PickItems d={d} items={items.filter((i) => !i.gone || isLoss(i))} onClose={() => setPicking(false)} />}
     </section>
   );
 }
 
 /** Επιλογή προϊόντων ανά χώρο. Το ποσό ξεκινά από την αξία που έχει το προϊόν στη σύγκριση και αλλάζει μετά ελεύθερα. */
 function PickItems({ d, items, onClose }: { d: Damage; items: Item[]; onClose: () => void }) {
-  const coverage = useCoverage();
   const already = new Set(d.lines.map((l) => l.itemId));
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const toggle = (id: string) => setPicked((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; });
@@ -157,8 +157,8 @@ function PickItems({ d, items, onClose }: { d: Damage; items: Item[]; onClose: (
   const add = () => {
     const currency = d.currency ?? DEFAULT_CURRENCY;
     const lines = items.filter((i) => picked.has(i.id)).map((i): DamageLine => {
-      const v = coverage.currency === currency ? coverage.lines.find((l) => l.item.id === i.id) : undefined;
-      return { id: newId(), itemId: i.id, name: displayName(i) || t('Χωρίς όνομα'), amount: v && (v.source === 'replacement' || v.source === 'purchase') ? v.amount : undefined };
+      const v = valueOf(i, currency);
+      return { id: newId(), itemId: i.id, name: displayName(i) || t('Χωρίς όνομα'), amount: (v.source === 'replacement' || v.source === 'purchase') ? v.amount : undefined };
     });
     void updateDamage(d.id, (c) => ({ ...c, lines: [...c.lines, ...lines] }));
     onClose();
