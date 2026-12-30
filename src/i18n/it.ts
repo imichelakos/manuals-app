@@ -914,5 +914,18 @@ const IT: Record<string, string> = {
   'Εισαγωγή {n} προϊόντων': 'Importa {n} prodotti',
   '{n} προϊόν προστέθηκε': '{n} prodotto aggiunto',
   '{n} προϊόντα προστέθηκαν': '{n} prodotti aggiunti',
+  'έπιπλα': 'mobili',
+  'μεγάλες συσκευές': 'grandi elettrodomestici',
+  'μικρές συσκευές': 'piccoli elettrodomestici',
+  'εργαλεία': 'utensili',
+  'τηλέφωνα και υπολογιστές': 'telefoni e computer',
+  'εικόνα και ήχος': 'audio e video',
+  'περίπου {x}': 'circa {x}',
+  'Εκτίμηση από την τιμή αγοράς. Δείκτης τιμών Eurostat: {kind}, {country}, {from} → {to}.': 'Stima dal prezzo di acquisto. Indice dei prezzi Eurostat: {kind}, {country}, {from} → {to}.',
+  'Αφορά συσκευή με ίδιες δυνατότητες: ένα σημερινό μοντέλο μπορεί να κοστίζει περισσότερο.': 'Vale per un dispositivo con le stesse capacità: un modello attuale può costare di più.',
+  'Βρες τη σημερινή τιμή': 'Trova il prezzo attuale',
+  'Αξία αντικατάστασης σήμερα': 'Valore di sostituzione oggi',
+  'Τιμή αγοράς × μεταβολή του εναρμονισμένου δείκτη τιμών της Eurostat για το είδος και τη χώρα σου. Δείχνει πόσο άλλαξε κατά μέσο όρο η τιμή αντίστοιχων προϊόντων, όχι πόσο πωλείται το δικό σου μοντέλο. Οι δείκτες έρχονται μαζί με την εφαρμογή: δεν στέλνεται τίποτα.': 'Prezzo di acquisto × variazione dell’indice dei prezzi armonizzato di Eurostat per quel tipo di prodotto nel tuo paese. Mostra quanto è cambiato in media il prezzo di prodotti simili, non a quanto si vende il tuo modello. Gli indici sono inclusi nell’app: non viene inviato nulla.',
+  'Πηγή: Eurostat': 'Fonte: Eurostat',
 };
 export default IT;

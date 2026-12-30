@@ -14,6 +14,7 @@ import { PageBack } from '@/components/PageBack';
 import { IconPlus } from '@/components/icons';
 import { toastDeleted } from '@/components/undoDelete';
 import { compareText, fmtMoney, t } from '@/i18n';
+import { ReplacementHint } from '@/components/item/ReplacementHint';
 
 const suggestions = () => [t('Ρούχα και παπούτσια'), t('Έπιπλα'), t('Σκεύη κουζίνας'), t('Βιβλία'), t('Λευκά είδη')];
 
@@ -93,6 +94,7 @@ function ItemValue({ l, currency }: { l: ValueLine; currency: string }) {
           <span className="text-[14px] font-semibold text-ink-2">{currency}</span>
         </div>
       )}
+      {l.included && (l.source === 'purchase' || l.source === 'none') && <ReplacementHint item={item} onPick={(e) => set({ value: e.amount, currency: e.currency })} />}
       {note && <p className={`mt-1 text-[13px] ${l.included && l.source !== 'purchase' ? 'text-warn' : 'text-ink-2'}`}>{note}</p>}
     </li>
   );
