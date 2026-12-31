@@ -10,6 +10,9 @@
   --accent: #2743E0;      /* κοβάλτιο: ενέργειες */
   --accent-ink: #FFFFFF;
   --accent-soft: #E4E9FF;
+  --chart-1: #2743E0;     /* διαγράμματα: αγορές, επισκευές, συντηρήσεις· ελεγμένα μαζί για αχρωματοψία και αντίθεση */
+  --chart-2: #D9601F;
+  --chart-3: #00997B;
   --ok: #146C47;          /* πράσινο: ψηφιακό υπάρχει / ανακυκλώθηκε / εγγύηση ενεργή */
   --ok-soft: #DAF2E5;
   --warn: #8A4A00;
@@ -23,7 +26,7 @@
   :root:not([data-theme='light']) {
     --bg: #0E1013; --surface: #181B20; --surface-2: #22262D;
     --ink: #F1F2F4; --ink-2: #BCC2CA; --ink-3: #939BA6; --line: rgb(255 255 255 / 0.13);
-    --accent: #92A2FF; --accent-ink: #0A0F2E; --accent-soft: #1F2757;
+    --accent: #92A2FF; --accent-ink: #0A0F2E; --accent-soft: #1F2757; --chart-1: #5B74F5; --chart-2: #E76624; --chart-3: #00A888;
     --ok: #5FD6A0; --ok-soft: #113322; --warn: #F3B765; --warn-soft: #3B2B10; --bad: #FF9087; --bad-soft: #401916;
     --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 6px 20px -8px rgb(0 0 0 / 0.6);
     color-scheme: dark;
@@ -32,7 +35,7 @@
 :root[data-theme='dark'] {
   --bg: #0E1013; --surface: #181B20; --surface-2: #22262D;
   --ink: #F1F2F4; --ink-2: #BCC2CA; --ink-3: #939BA6; --line: rgb(255 255 255 / 0.13);
-  --accent: #92A2FF; --accent-ink: #0A0F2E; --accent-soft: #1F2757;
+  --accent: #92A2FF; --accent-ink: #0A0F2E; --accent-soft: #1F2757; --chart-1: #5B74F5; --chart-2: #E76624; --chart-3: #00A888;
   --ok: #5FD6A0; --ok-soft: #113322; --warn: #F3B765; --warn-soft: #3B2B10; --bad: #FF9087; --bad-soft: #401916;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 6px 20px -8px rgb(0 0 0 / 0.6);
   color-scheme: dark;

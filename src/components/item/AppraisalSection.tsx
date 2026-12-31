@@ -14,7 +14,7 @@ import { useFileViewer } from '@/components/FileViewer';
 import { IconBell, IconCamera, IconFile, IconPlus, IconUpload } from '@/components/icons';
 import { Sheet } from '@/components/Sheet';
 import { TaskSheet } from '@/components/tasks/TaskSheet';
-import { ValueChart, type ChartPoint } from '@/components/ValueChart';
+import { ValueChart, type ChartPoint } from '@/components/charts/ValueChart';
 import { growthText } from './growthText';
 
 const REMIND_MONTHS = 36;

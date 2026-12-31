@@ -8,6 +8,7 @@ import { today } from '@/domain/dates';
 import type { Item } from '@/domain/model';
 import { repairCurrency, repairFacts } from '@/domain/repairChoice';
 import { fmtDate, fmtMoney, fmtPercent, t, tn, yearsText } from '@/i18n';
+import { RepairBars } from '@/components/charts/RepairBars';
 import { AutoField } from '@/components/controls';
 import { IconShield } from '@/components/icons';
 import { Sheet } from '@/components/Sheet';
@@ -49,8 +50,7 @@ export function RepairSheet({ item, onClose, onRepair, onClaim }: { item: Item; 
         {f.share !== null && quote !== null && (
           <section className="rounded-2xl bg-surface-2 p-4" aria-label={t('Σύγκριση')}>
             <p className="text-[17px] font-bold leading-snug">{t('Η επισκευή κοστίζει το {p} ενός καινούργιου', { p: fmtPercent(f.share) })}</p>
-            <div className="mt-2.5 h-2.5 overflow-hidden rounded-full bg-line" aria-hidden="true"><div className="h-full rounded-r-[4px] bg-accent" style={{ width: `${Math.min(1, f.share) * 100}%` }} /></div>
-            <p className="mt-1.5 flex justify-between gap-3 text-[13px] tabular-nums text-ink-2"><span>{money(quote)}</span><span>{money(f.newPrice!)}</span></p>
+            <RepairBars past={own.repairs} quote={quote} fresh={f.newPrice!} currency={currency} />
             {f.shareWithPast !== null && <p className="mt-2 text-[14px] leading-snug">{t('Μαζί με τις προηγούμενες επισκευές: {x}, το {p}.', { x: money(own.repairs + quote), p: fmtPercent(f.shareWithPast) })}</p>}
           </section>
         )}

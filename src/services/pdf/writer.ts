@@ -16,6 +16,8 @@ export type PdfBlock =
   | { type: 'text'; text: string }
   | { type: 'note'; text: string }
   | { type: 'gap' }
+  /** στήλες με μέρη, έως τρεις σειρές· `total`: το κείμενο πάνω από κάθε στήλη */
+  | { type: 'columns'; series: readonly string[]; groups: readonly { label: string; parts: readonly number[]; total: string }[] }
   /** πλάτη ως μέρη του 1· κελί με «\n»: οι επόμενες γραμμές γράφονται μικρότερες */
   | { type: 'table'; columns: readonly PdfColumn[]; rows: string[][]; total?: readonly string[] };
 export interface PdfColumn { title: string; width: number; right?: boolean }
@@ -31,6 +33,9 @@ const LABEL_W = 170;
 const INK = rgb(0.08, 0.09, 0.11);
 const MUTED = rgb(0.36, 0.38, 0.42);
 const LINE = rgb(0.87, 0.86, 0.83);
+
+/** ίδια με τα --chart-1…3 του φωτεινού θέματος (theme.css) */
+const SERIES = [rgb(0.153, 0.263, 0.878), rgb(0.851, 0.376, 0.122), rgb(0, 0.6, 0.482)];
 
 type Weight = 'regular' | 'bold';
 
@@ -121,6 +126,31 @@ class Writer {
     if (total) await put(total, () => ({ size: main, weight: 'bold', color: INK }));
   }
 
+  async columns(series: readonly string[], groups: readonly { label: string; parts: readonly number[]; total: string }[]) {
+    const plot = 110, max = Math.max(...groups.map((g) => g.parts.reduce((a, b) => a + b, 0)), 1), slot = this.width / Math.max(groups.length, 4), bar = 30;
+    this.room(plot + 64);
+    const base = this.y - 18 - plot;
+    for (const [i, g] of groups.entries()) {
+      const mid = MARGIN + slot * (i + 0.5);
+      let y = base;
+      for (const [n, v] of g.parts.entries()) {
+        const h = (v / max) * plot;
+        if (h > 0) this.page.drawRectangle({ x: mid - bar / 2, y, width: bar, height: Math.max(0.8, h - 1.2), color: SERIES[n]! }); // λευκό κενό ανάμεσα στα μέρη
+        y += h;
+      }
+      await this.line(g.total, mid - this.widthOf(g.total, 9.5, 'bold') / 2, y + 5, 9.5, 'bold');
+      await this.line(g.label, mid - this.widthOf(g.label, 9, 'regular') / 2, base - 14, 9, 'regular', MUTED);
+    }
+    this.page.drawLine({ start: { x: MARGIN, y: base }, end: { x: MARGIN + slot * groups.length, y: base }, thickness: 0.6, color: LINE });
+    let x = MARGIN;
+    for (const [n, name] of series.entries()) {
+      this.page.drawRectangle({ x, y: base - 35, width: 8, height: 8, color: SERIES[n]! });
+      await this.line(name, x + 13, base - 34, 9, 'regular', MUTED);
+      x += 13 + this.widthOf(name, 9, 'regular') + 18;
+    }
+    this.y = base - 40;
+  }
+
   async image(caption: string, img: PDFImage) {
     this.newPage();
     await this.paragraph(caption, 12, 'bold');
@@ -173,9 +203,10 @@ export async function writePdf(spec: PdfSpec): Promise<PdfResult> {
       await w.paragraph(b.text, 22, 'bold');
       if (b.sub) await w.paragraph(b.sub, 12, 'regular', MUTED);
       w.gap(8);
-    } else if (b.type === 'heading') { w.gap(18); w.keep(spec.blocks[i + 1]?.type === 'table' ? 64 : 36); // η επικεφαλίδα μένει μαζί με την αρχή όσων ακολουθούν
+    } else if (b.type === 'heading') { w.gap(18); w.keep({ table: 64, columns: 200 }[spec.blocks[i + 1]?.type as string] ?? 36); // η επικεφαλίδα μένει μαζί με την αρχή όσων ακολουθούν
       await w.paragraph(b.text, 13, 'bold'); w.gap(2); }
     else if (b.type === 'table') await w.table(b.columns, b.rows, b.total);
+    else if (b.type === 'columns') await w.columns(b.series, b.groups);
     else if (b.type === 'gap') w.gap(8);
     else if (b.type === 'note') { w.gap(12); await w.paragraph(b.text, 9, 'regular', MUTED); }
     else if (b.type === 'rows') for (const [label, value] of b.rows) await w.row(label, value);
