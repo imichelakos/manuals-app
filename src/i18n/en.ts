@@ -1088,5 +1088,11 @@ const EN: Record<string, string> = {
   '{n} πωλήσεις': '{n} sales',
   '{n} στήλη': '{n} column',
   '{n} στήλες': '{n} columns',
+  'Εγγυήσεις που λήγουν': 'Warranties ending',
+  'καμία': 'none',
+  'Ως τώρα {x}': 'So far {x}',
+  'Αυτή {x}': 'This one {x}',
+  'Ένα καινούργιο': 'A new one',
+  'Έξοδα ανά έτος, {c}': 'Spending per year, {c}',
 };
 export default EN;

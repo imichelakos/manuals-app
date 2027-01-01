@@ -1588,6 +1588,9 @@ async function iosFlow(files) {
   await region('Έξοδα ανά έτος').getByText('Επισκευές 80 €').waitFor();
   await region('Έξοδα ανά έτος').getByText('860 €', { exact: true }).waitFor();                       // 2019: 800 + 60
   await region('Συνολικό κόστος κατοχής').getByText('580 €', { exact: true }).waitFor();
+  const perYear = wp.getByRole('figure', { name: 'Έξοδα ανά έτος' });                                       // 2019 … 2026· πάτημα αριστερά → 2019
+  await perYear.locator('svg').click({ position: { x: 6, y: 60 } });
+  await perYear.locator('figcaption').getByText('860 €').waitFor();
   await wp.screenshot({ path: path.join(OUT, '56-stats-spend.png'), fullPage: true });
   await wp.getByRole('radio', { name: 'Εγγυήσεις' }).click();
   await region('Εγγυήσεις').getByRole('button', { name: /Χωρίς στοιχεία\s*3/ }).waitFor();
@@ -1609,6 +1612,8 @@ async function iosFlow(files) {
   await choice.getByText('Η επισκευή κοστίζει το 25% ενός καινούργιου').waitFor();                      // 130 / 520
   await choice.getByText('Μαζί με τις προηγούμενες επισκευές: 210 €, το 40%.').waitFor();
   await choice.getByText('1 επισκευή ως τώρα').waitFor();
+  await choice.getByText('Ως τώρα 80 €').waitFor();
+  await choice.getByText('Αυτή 130 €').waitFor();
   assert.equal(await choice.getByText('Δες πρώτα αν καλύπτει τη βλάβη.', { exact: false }).count(), 0);
   await wp.waitForTimeout(300);
   await wp.screenshot({ path: path.join(OUT, '58-repair.png') });

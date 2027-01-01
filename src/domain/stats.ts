@@ -36,6 +36,15 @@ export function spendByYear(items: Item[], tasks: Task[], currency: string): Spe
   };
 }
 
+const NOTHING: Omit<YearSpend, 'year'> = { purchases: 0, repairs: 0, maintenance: 0, total: 0, sold: 0 };
+/** Συνεχόμενα έτη για διάγραμμα, παλιότερο πρώτα, έως `max` και τελευταίο το `last`· έτος χωρίς έξοδα μένει ως κενό. */
+export function yearSeries(years: YearSpend[], max: number, last = Math.max(...years.map((y) => y.year))): YearSpend[] {
+  const spent = years.filter((y) => y.total > 0 && y.year <= last).map((y) => y.year);
+  if (!spent.length) return [];
+  const from = Math.max(Math.min(...spent), last - max + 1);
+  return Array.from({ length: last - from + 1 }, (_, i) => years.find((y) => y.year === from + i) ?? { year: from + i, ...NOTHING });
+}
+
 /** Συνολικό κόστος κατοχής: αγορά, επισκευές και συντηρήσεις. Ρεύμα και αναλώσιμα δεν τα ξέρουμε, άρα δεν περιλαμβάνονται. */
 export interface Ownership extends Spend {
   item: Item;

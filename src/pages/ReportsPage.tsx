@@ -12,6 +12,7 @@ import type { PdfAppendix, PdfSpec } from '@/services/pdf/writer';
 import { saveFile } from '@/services/platform';
 import { Switch } from '@/components/controls';
 import { IconPlus } from '@/components/icons';
+import { useCoverage } from '@/components/insurance/CoverageCard';
 import { receiptAppendix } from '@/components/insurance/insuranceDoc';
 import { PageBack } from '@/components/PageBack';
 import { PdfReady, type ReadyPdf } from '@/components/PdfReady';
@@ -29,7 +30,7 @@ function YearSelect({ years, value, onChange }: { years: number[]; value: number
 }
 
 export default function ReportsPage() {
-  const nav = useNavigate(), day = today();
+  const nav = useNavigate(), day = today(), { currency } = useCoverage();
   const all = useAllItems(), tasks = useTasks(), reports = [...useReports()].sort((a, b) => compareText(a.name, b.name));
   const years = reportYears(all, tasks), soldIn = saleYears(all);
   const [pickedYear, setYear] = useState<number | null>(null);
@@ -64,7 +65,7 @@ export default function ReportsPage() {
               <>
                 <YearSelect years={years} value={year} onChange={setYear} />
                 {(sum.total || sum.sold) && <p className="mt-2 text-[14px] text-ink-2">{[sum.total && t('Έξοδα: {x}', { x: sum.total }), sum.sold && t('Από πωλήσεις: {x}', { x: sum.sold })].filter(Boolean).join(' · ')}</p>}
-                {buttons({ title: annualTitle(year), pdf: () => annualSpec(r, all, day), csv: () => annualCsv(r, all) })}
+                {buttons({ title: annualTitle(year), pdf: () => annualSpec(r, all, tasks, currency, day), csv: () => annualCsv(r, all) })}
               </>
             );
           })()}

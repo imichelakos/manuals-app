@@ -7,6 +7,7 @@ import type { CsvCell } from '@/domain/csv';
 import type { IsoDate } from '@/domain/dates';
 import { displayName, hasReceipt, type Item } from '@/domain/model';
 import { saleCurrency, type AnnualReport, type Report, type Sale } from '@/domain/report';
+import { spendByYear, yearSeries } from '@/domain/stats';
 import type { HistoryRow, Task } from '@/domain/task';
 import { fmtDate, fmtMoney, getLang, t, tn, yearsText } from '@/i18n';
 import type { PdfAppendix, PdfBlock, PdfSpec } from '@/services/pdf/writer';
@@ -34,13 +35,23 @@ export function annualTotals(r: AnnualReport): { bought: string; repairs: string
   return { bought: amountsText(bought), repairs: amountsText(of('repair')), maintenance: amountsText(of('maintenance')), total: amountsText([...bought, ...r.work.flatMap(workCost)]), sold: amountsText(r.left.flatMap(proceeds)) };
 }
 
-export function annualSpec(r: AnnualReport, all: Item[], today: IsoDate): PdfSpec {
+const COMPARED_YEARS = 5;
+/** Τα έξοδα του έτους δίπλα στα προηγούμενα, σε ένα νόμισμα. */
+function yearsBlock(r: AnnualReport, all: Item[], tasks: Task[], currency: string): PdfBlock[] {
+  const years = yearSeries(spendByYear(all, tasks, currency).years, COMPARED_YEARS, r.year);
+  if (years.length < 2) return [];
+  return [{ type: 'heading', text: t('Έξοδα ανά έτος, {c}', { c: currency }) }, { type: 'columns', series: [t('Αγορές'), t('Επισκευές'), t('Συντηρήσεις')],
+    groups: years.map((y) => ({ label: String(y.year), parts: [y.purchases, y.repairs, y.maintenance], total: fmtMoney(y.total, currency) })) }];
+}
+
+export function annualSpec(r: AnnualReport, all: Item[], tasks: Task[], currency: string, today: IsoDate): PdfSpec {
   const title = annualTitle(r.year), sum = annualTotals(r), date = { title: t('Ημερομηνία'), width: 0.2 }, money = (text: string) => ({ title: text, width: 0.2, right: true });
   const rows = ([[t('Αγορές'), sum.bought], [t('Επισκευές'), sum.repairs], [t('Συντηρήσεις'), sum.maintenance], [t('Σύνολο εξόδων'), sum.total], [t('Έσοδα από πωλήσεις'), sum.sold]] as [string, string][]).filter(([, v]) => v);
   const blocks: PdfBlock[] = [
     // το τρέχον έτος δεν έχει τελειώσει: φαίνεται έως πότε φτάνει
     { type: 'title', text: title, sub: String(r.year) === today.slice(0, 4) ? t('Έως {date}', { date: fmtDate(today) }) : undefined },
     ...(rows.length ? [{ type: 'heading', text: t('Σύνοψη') } as const, { type: 'rows', rows } as const] : []),
+    ...yearsBlock(r, all, tasks, currency),
     ...section(t('Αγορές'), { columns: [date, { title: t('Προϊόν'), width: 0.6 }, money(t('Τιμή'))],
       rows: r.bought.map((i) => [fmtDate(i.purchase.date!), lines(nameOf(i), modelOf(i), i.purchase.store), amountsText(priceOf(i)) || '—']), total: [t('Σύνολο'), '', sum.bought || '—'] }),
     ...section(t('Συντηρήσεις και επισκευές'), { columns: [date, { title: t('Τι'), width: 0.6 }, money(t('Κόστος'))],

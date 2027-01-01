@@ -10,9 +10,11 @@ import { today } from '@/domain/dates';
 import { isMissing, missingKinds, type Missing } from '@/domain/missing';
 import { displayName, type Item } from '@/domain/model';
 import { NO_FILTERS, type Filters } from '@/domain/search';
-import { ownershipList, spendByYear, type Spend } from '@/domain/stats';
-import { warrantyInfo, type WarrantyState } from '@/domain/warranty';
+import { ownershipList, spendByYear, yearSeries, type Spend } from '@/domain/stats';
+import { expiryMonths, warrantyInfo, type WarrantyState } from '@/domain/warranty';
 import { fmtDate, fmtMoney, t, tn, yearsText } from '@/i18n';
+import { ExpiryChart } from '@/components/charts/ExpiryChart';
+import { SpendChart } from '@/components/charts/SpendChart';
 import { Segmented } from '@/components/controls';
 import { growthText } from '@/components/item/growthText';
 import { BarList, type BarRow } from '@/components/home/BarList';
@@ -21,6 +23,8 @@ import { missingLabel } from '@/components/missingLabel';
 import { PageBack } from '@/components/PageBack';
 
 const SHOWN = 5;
+/** όσα χωρούν ευανάγνωστα στο πλάτος ενός κινητού */
+const CHART_YEARS = 10, CHART_MONTHS = 24;
 const nameOf = (i: Item) => displayName(i) || t('Χωρίς όνομα');
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
@@ -30,11 +34,11 @@ const Note = ({ children }: { children: ReactNode }) => <p className="mt-3 text-
 const Nothing = ({ children }: { children: ReactNode }) => <p className="card p-6 text-center text-[15px] leading-relaxed text-ink-2">{children}</p>;
 
 /** Μπάρες με τις πρώτες γραμμές, και κουμπί για τις υπόλοιπες. */
-function Bars({ rows }: { rows: BarRow[] }) {
+function Bars({ rows, plain }: { rows: BarRow[]; plain?: boolean }) {
   const [all, setAll] = useState(false);
   return (
     <>
-      <BarList rows={all ? rows : rows.slice(0, SHOWN)} />
+      <BarList plain={plain} rows={all ? rows : rows.slice(0, SHOWN)} />
       {!all && rows.length > SHOWN && <button type="button" className="mt-3 text-[14px] font-semibold text-accent" onClick={() => setAll(true)}>{t('και άλλα {n}', { n: rows.length - SHOWN })}</button>}
     </>
   );
@@ -114,7 +118,7 @@ function ValueTab() {
 function SpendTab() {
   const { currency } = useCoverage(), items = useItems(), all = useAllItems(), tasks = useTasks(), day = today();
   const money = (n: number) => fmtMoney(n, currency);
-  const s = spendByYear(all, tasks, currency), own = ownershipList(items, tasks, currency, day);
+  const s = spendByYear(all, tasks, currency), own = ownershipList(items, tasks, currency, day), series = s.years.length ? yearSeries(s.years, CHART_YEARS) : [];
   const split = (x: Spend, purchases = t('Αγορές')) => [x.purchases > 0 && `${purchases} ${money(x.purchases)}`, x.repairs > 0 && `${t('Επισκευές')} ${money(x.repairs)}`, x.maintenance > 0 && `${t('Συντηρήσεις')} ${money(x.maintenance)}`].filter(Boolean).join(' · ');
   const notes = [
     s.undated > 0 && tn(s.undated, '{n} αγορά χωρίς ημερομηνία δεν εμφανίζεται στα έτη', '{n} αγορές χωρίς ημερομηνία δεν εμφανίζονται στα έτη'),
@@ -125,7 +129,8 @@ function SpendTab() {
     <>
       {s.years.length > 0 && (
         <Card title={t('Έξοδα ανά έτος')}>
-          <Bars rows={s.years.map((y) => ({ key: String(y.year), name: String(y.year), amount: y.total, value: money(y.total), sub: [split(y), y.sold > 0 && t('Από πωλήσεις: {x}', { x: money(y.sold) })].filter(Boolean).join(' · ') }))} />
+          {series.length > 1 && <SpendChart years={series} currency={currency} />}
+          <Bars plain={series.length > 1} rows={s.years.map((y) => ({ key: String(y.year), name: String(y.year), amount: y.total, value: money(y.total), sub: [split(y), y.sold > 0 && t('Από πωλήσεις: {x}', { x: money(y.sold) })].filter(Boolean).join(' · ') }))} />
           {notes.length > 0 && <Note>{notes.join(' · ')}</Note>}
         </Card>
       )}
@@ -147,12 +152,14 @@ function WarrantyTab() {
   const all = items.map((item) => ({ item, w: warrantyInfo(item, day) }));
   const count = (k: WarrantyState) => all.filter((x) => x.w.state === k).length;
   const next = all.filter((x) => x.w.daysLeft !== null && x.w.daysLeft >= 0).sort((a, b) => a.w.daysLeft! - b.w.daysLeft!).slice(0, SHOWN * 2);
+  const months = expiryMonths(items, day, CHART_MONTHS);
   const rows: [WarrantyState, string][] = [['active', t('Ενεργή')], ['expiring', t('Λήγει σύντομα')], ['expired', t('Έχει λήξει')], ['none', t('Χωρίς στοιχεία')]];
   return (
     <>
       <Card title={t('Εγγυήσεις')}><Counts rows={rows.map(([k, label]) => ({ key: k, label, n: count(k), open: () => show({ warranty: [k] }) }))} /></Card>
       {next.length > 0 && (
         <Card title={t('Επόμενες λήξεις')}>
+          {months.reduce((n, m) => n + m.items.length, 0) > 1 && <ExpiryChart months={months} />}
           <ul className="mt-1 divide-y divide-line">
             {next.map(({ item, w }) => (
               <li key={item.id}><Link to={`/item/${item.id}`} className="flex items-baseline justify-between gap-3 py-2.5 text-[15px]">

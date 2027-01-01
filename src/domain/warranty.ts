@@ -40,3 +40,10 @@ export const partInfo = (i: Pick<Item, 'purchase'>, p: WarrantyPart, todayIso: I
 export function coveredParts(i: Pick<Item, 'purchase' | 'warranty'>, todayIso: IsoDate): WarrantyPart[] {
   return (i.warranty.parts ?? []).filter((p) => { const s = partInfo(i, p, todayIso).state; return s === 'active' || s === 'expiring'; });
 }
+
+/** Ποιες εγγυήσεις λήγουν σε κάθε μήνα, από τον τρέχοντα και για `count` μήνες· οι μήνες χωρίς λήξη μένουν κενοί. */
+export function expiryMonths<T extends Pick<Item, 'purchase' | 'warranty'>>(items: T[], today: IsoDate, count: number): { month: string; items: T[] }[] {
+  const months = Array.from({ length: count }, (_, i) => ({ month: addMonths(`${today.slice(0, 7)}-01`, i)!.slice(0, 7), items: [] as T[] }));
+  for (const i of items) { const until = warrantyUntil(i); if (until && until >= today) months.find((m) => m.month === until.slice(0, 7))?.items.push(i); }
+  return months;
+}
