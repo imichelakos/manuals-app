@@ -8,6 +8,7 @@
 import { groupOf, type GroupId } from './groups';
 import { categoryById, type CategoryId } from './categories';
 import { displayName, hasDigitalManual, hasReceipt, type Item } from './model';
+import { isMissing, missingKinds, type Missing } from './missing';
 import { field as f, matchFields, queryWords, type Field } from './match';
 import { fold } from './text';
 import { warrantyInfo, type WarrantyState } from './warranty';
@@ -26,13 +27,15 @@ export interface Filters {
   brands: string[];
   rooms: string[];
   tags: string[];
+  /** στοιχεία που λείπουν (domain/missing)· εγχειρίδιο και παραστατικό έχουν δικό τους φίλτρο */
+  missing: Missing[];
 }
 
 /** Κλειδί μάρκας για φίλτρα και ομαδοποίηση. */
 export const brandKey = (brand: string): string => brand.trim().toLocaleLowerCase('el').replace(/\s+/g, ' ');
-export const NO_FILTERS: Filters = { categories: [], warranty: [], manual: 'any', receipt: 'any', paper: 'any', groups: [], brands: [], rooms: [], tags: [] };
+export const NO_FILTERS: Filters = { categories: [], warranty: [], manual: 'any', receipt: 'any', paper: 'any', groups: [], brands: [], rooms: [], tags: [], missing: [] };
 export const activeFilterCount = (f: Filters): number =>
-  f.categories.length + f.groups.length + f.warranty.length + f.brands.length + f.rooms.length + f.tags.length + +(f.manual !== 'any') + +(f.receipt !== 'any') + +(f.paper !== 'any');
+  f.categories.length + f.groups.length + f.warranty.length + f.brands.length + f.rooms.length + f.tags.length + f.missing.length + +(f.manual !== 'any') + +(f.receipt !== 'any') + +(f.paper !== 'any');
 
 export const sorts = ['relevance', 'recent', 'name', 'brand', 'bought', 'warranty'] as const;
 export type Sort = (typeof sorts)[number];
@@ -87,6 +90,7 @@ function passes(i: Item, f: Filters, todayIso: IsoDate, skip?: keyof Filters): b
   if (skip !== 'brands' && f.brands.length && !f.brands.includes(brandKey(i.brand))) return false;
   if (skip !== 'rooms' && f.rooms.length && !f.rooms.includes(i.room)) return false;
   if (skip !== 'tags' && f.tags.length && !f.tags.some((t) => i.tags.includes(t))) return false;
+  if (skip !== 'missing' && f.missing.length && !f.missing.some((k) => isMissing(i, k))) return false;
   return true;
 }
 
@@ -133,6 +137,7 @@ export interface Facets {
   brands: Map<string, { label: string; n: number }>;
   rooms: Map<string, number>;
   tags: Map<string, number>;
+  missing: Map<Missing, number>;
 }
 
 /** Πόσα προϊόντα θα έδινε κάθε επιλογή φίλτρου (με την τρέχουσα αναζήτηση και τα φίλτρα των ΑΛΛΩΝ ομάδων). */
@@ -143,7 +148,7 @@ export function facets(index: SearchIndex, p: Omit<SearchParams, 'sort'>): Facet
   const out: Facets = {
     total: items.filter((i) => passes(i, p.filters, p.today)).length,
     categories: new Map(), warranty: new Map(), manual: { yes: 0, no: 0 }, receipt: { yes: 0, no: 0 },
-    paper: { kept: 0, recycled: 0 }, groups: new Map(), brands: new Map(), rooms: new Map(), tags: new Map(),
+    paper: { kept: 0, recycled: 0 }, groups: new Map(), brands: new Map(), rooms: new Map(), tags: new Map(), missing: new Map(),
   };
   for (const i of only('categories')) inc(out.categories, i.category);
   for (const i of only('warranty')) inc(out.warranty, warrantyInfo(i, p.today).state);
@@ -162,5 +167,6 @@ export function facets(index: SearchIndex, p: Omit<SearchParams, 'sort'>): Facet
   for (const [k, m] of spellings) out.brands.get(k)!.label = [...m.entries()].sort((a, b) => b[1] - a[1])[0]![0];
   for (const i of only('rooms')) if (i.room) inc(out.rooms, i.room);
   for (const i of only('tags')) for (const t of i.tags) inc(out.tags, t);
+  for (const i of only('missing')) for (const k of missingKinds) if (isMissing(i, k)) inc(out.missing, k);
   return out;
 }

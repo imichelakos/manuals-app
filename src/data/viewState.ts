@@ -29,3 +29,10 @@ export const setViewState = library.set;
 const tasks = listView<TaskFilters, TaskSort>('manuals-sort-tasks', NO_TASK_FILTERS, taskSorts, 'date');
 export const useTaskView = tasks.use;
 export const setTaskView = tasks.set;
+
+export const statTabs = ['value', 'spend', 'warranty', 'missing'] as const;
+export type StatTab = (typeof statTabs)[number];
+/** «ταξινόμηση» εδώ είναι η καρτέλα: ο ίδιος μηχανισμός, θυμάται την τελευταία */
+const stats = listView<null, StatTab>('manuals-stats-tab', null, statTabs, 'value');
+export const useStatTab = (): StatTab => stats.use().sort;
+export const setStatTab = (sort: StatTab): void => stats.set({ sort });

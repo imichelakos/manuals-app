@@ -2,8 +2,11 @@
 import { useState } from 'react';
 import type { Item } from '@/domain/model';
 import { historyOf, openTasks, type TaskKind } from '@/domain/task';
+import { currencyOf } from '@/domain/currency';
+import { today } from '@/domain/dates';
+import { ownershipOf } from '@/domain/stats';
 import { useTasks } from '@/data/tasks';
-import { fmtDate, t } from '@/i18n';
+import { fmtDate, t, yearsText } from '@/i18n';
 import { DoneTaskRow, OpenTaskRow } from '@/components/tasks/TaskRows';
 import { TaskSheet } from '@/components/tasks/TaskSheet';
 import { costText } from '@/components/tasks/taskText';
@@ -16,7 +19,8 @@ export function HistorySection({ item }: { item: Item }) {
   const tasks = useTasks().filter((x) => x.itemId === item.id);
   const open = openTasks(tasks), history = historyOf(tasks);
   const { price, currency, date } = item.purchase;
-  const paid = history.some((h) => h.entry.cost !== undefined);
+  const own = ownershipOf(item, tasks, currencyOf(item.purchase), today());
+  const paid = history.some((h) => h.entry.cost !== undefined) || own.perYear !== null;
   return (
     <section className="card p-5" aria-label={t('Εργασίες')}>
       <h2 className="section-title">{t('Εργασίες')}</h2>
@@ -31,6 +35,7 @@ export function HistorySection({ item }: { item: Item }) {
         <dl className="border-t border-line pt-3 text-[15px]">
           {price !== undefined && <div className="flex justify-between gap-3 pb-1.5 text-ink-2"><dt>{t('Αγορά')}{date && ` · ${fmtDate(date)}`}</dt><dd className="tabular-nums">{costText([{ cost: price, currency }])}</dd></div>}
           <div className="flex justify-between gap-3 font-bold"><dt>{t('Έξοδα συνολικά')}</dt><dd className="tabular-nums">{costText([...(price !== undefined ? [{ cost: price, currency }] : []), ...history.map((h) => h.entry)])}</dd></div>
+          {own.perYear !== null && !own.otherCurrency && <div className="flex justify-between gap-3 pt-1.5 text-ink-2"><dt>{t('Ανά έτος κατοχής')} · {yearsText(own.years!)}</dt><dd className="tabular-nums">{costText([{ cost: own.perYear, currency: own.currency }])}</dd></div>}
         </dl>
       )}
       <div className="mt-3 grid grid-cols-2 gap-2.5">

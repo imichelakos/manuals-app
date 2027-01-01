@@ -1567,6 +1567,37 @@ async function iosFlow(files) {
   assert.match(decodeURIComponent(await wp.getByRole('link', { name: 'Βρες τη σημερινή τιμή' }).first().getAttribute('href')), /Acme "L5" τιμή$/);
   await wp.screenshot({ path: path.join(OUT, '53-replacement-list.png'), fullPage: true });
   assert.deepEqual(outside, []);
+
+  step('στατιστικά: αξία, έξοδα, κόστος κατοχής, εγγυήσεις, τι λείπει → Βιβλιοθήκη');
+  await wp.goto(`${BASE}#/`);
+  await wp.getByRole('link', { name: /Πλυντήριο/ }).first().click();
+  await wp.getByText('Ανά έτος κατοχής', { exact: false }).waitFor();                                 // 500 € από το 2021, χωρίς καμία εργασία ακόμη
+  await wp.getByRole('region', { name: 'Εργασίες' }).getByRole('button', { name: 'Επισκευή' }).click();
+  const repair = wp.getByRole('dialog');
+  await repair.getByLabel('Τι', { exact: true }).fill('Αλλαγή αντλίας');
+  await repair.getByRole('switch', { name: 'Έχει ήδη γίνει' }).click();
+  await repair.getByLabel('Κόστος (προαιρετικά)').fill('80');
+  await repair.getByRole('button', { name: 'Αποθήκευση' }).click();
+  await wp.getByRole('region', { name: 'Εργασίες' }).getByText('580 €').waitFor();
+  await wp.getByRole('link', { name: 'Σπίτι' }).click();
+  await wp.getByRole('link', { name: /Στατιστικά/ }).click();
+  const region = (name) => wp.getByRole('region', { name });
+  await region('Συνολική αξία').getByText('1.380 €').waitFor();                                       // 520 (αξία) + 800 + 60 (τιμές αγοράς)
+  await wp.screenshot({ path: path.join(OUT, '55-stats-value.png'), fullPage: true });
+  await wp.getByRole('radio', { name: 'Έξοδα' }).click();
+  await region('Έξοδα ανά έτος').getByText('Επισκευές 80 €').waitFor();
+  await region('Έξοδα ανά έτος').getByText('860 €', { exact: true }).waitFor();                       // 2019: 800 + 60
+  await region('Συνολικό κόστος κατοχής').getByText('580 €', { exact: true }).waitFor();
+  await wp.screenshot({ path: path.join(OUT, '56-stats-spend.png'), fullPage: true });
+  await wp.getByRole('radio', { name: 'Εγγυήσεις' }).click();
+  await region('Εγγυήσεις').getByRole('button', { name: /Χωρίς στοιχεία\s*3/ }).waitFor();
+  await wp.getByRole('radio', { name: 'Λείπει' }).click();
+  await wp.screenshot({ path: path.join(OUT, '57-stats-missing.png'), fullPage: true });
+  await region('Προϊόντα στα οποία λείπει').getByRole('button', { name: /Φωτογραφία\s*3/ }).click();
+  await wp.getByRole('button', { name: 'Καθαρισμός' }).waitFor();                                      // φίλτρο στη Βιβλιοθήκη
+  await expectCount(wp.locator('a[href^="#/item/"]'), 3, 'χωρίς φωτογραφία');
+  await wp.goto(`${BASE}#/home/stats`);
+  assert.equal(await wp.getByRole('radio', { name: 'Λείπει' }).getAttribute('aria-checked'), 'true');  // θυμάται την καρτέλα
   await worth.close();
 
   step('εισαγωγή PDF στη σάρωση — web (χωρίς PDFKit): από το όνομα του αρχείου');
