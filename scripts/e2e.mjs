@@ -1536,6 +1536,39 @@ async function iosFlow(files) {
   await lp.getByRole('button', { name: 'Εγχειρίδιο στα Γαλλικά' }).waitFor();
   await lp.evaluate(() => localStorage.removeItem('mock-languages'));
 
+  step('αξία αντικατάστασης: εκτίμηση από τον δείκτη, γράφεται μόνο με πάτημα, αναζήτηση τιμής, χωρίς δίκτυο');
+  const worth = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'el-GR' });
+  const wp = await worth.newPage();
+  const outside = [];
+  wp.on('request', (r) => { if (/^https?:/.test(r.url()) && !r.url().startsWith(BASE)) outside.push(r.url()); });
+  await wp.goto(`${BASE}#/import`);
+  await wp.locator('label:has-text("Διάλεξε αρχείο CSV") input[type=file]').setInputFiles({ name: 'a.csv', mimeType: 'text/csv', buffer: Buffer.from(
+    'Προϊόν;Μάρκα;Μοντέλο;Κατηγορία;Τιμή;Ημερομηνία αγοράς\nΠλυντήριο ρούχων;Bosch;WAU28;;500;25/01/2021\nLaptop;Acme;L5;;800;20/05/2019\nΒάζο;;;;60;20/05/2019\n') });
+  await wp.getByRole('button', { name: 'Εισαγωγή 3 προϊόντων' }).click();
+  await wp.getByRole('link', { name: 'Στη Βιβλιοθήκη' }).click();
+  await wp.getByRole('link', { name: /Laptop/ }).first().click();
+  await wp.getByText('ένα σημερινό μοντέλο μπορεί να κοστίζει περισσότερο', { exact: false }).waitFor();
+  await wp.goto(`${BASE}#/`);
+  await wp.getByRole('link', { name: /Πλυντήριο/ }).first().click();
+  const hint = wp.getByRole('button', { name: /περίπου \d+/ });
+  await hint.waitFor();
+  assert.equal(await wp.locator('#w-value').inputValue(), '');
+  assert.match(decodeURIComponent(await wp.getByRole('link', { name: 'Βρες τη σημερινή τιμή' }).getAttribute('href')), /Bosch "WAU28" τιμή$/);
+  await hint.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+  await wp.waitForTimeout(300);
+  await wp.screenshot({ path: path.join(OUT, '52-replacement.png') });
+  const shown = (await hint.innerText()).match(/\d+/)[0];
+  await hint.click();
+  await wp.waitForFunction((v) => document.querySelector('#w-value').value === v, shown);
+  assert.equal(await hint.count(), 0);
+  await wp.goto(`${BASE}#/insurance/contents`);
+  await wp.getByRole('heading', { name: 'Αξίες περιεχομένου' }).waitFor();
+  await expectCount(hint, 1, 'μόνο ο υπολογιστής έχει εκτίμηση: το πλυντήριο έχει αξία, το βάζο δεν έχει δείκτη');
+  assert.match(decodeURIComponent(await wp.getByRole('link', { name: 'Βρες τη σημερινή τιμή' }).first().getAttribute('href')), /Acme "L5" τιμή$/);
+  await wp.screenshot({ path: path.join(OUT, '53-replacement-list.png'), fullPage: true });
+  assert.deepEqual(outside, []);
+  await worth.close();
+
   step('εισαγωγή PDF στη σάρωση — web (χωρίς PDFKit): από το όνομα του αρχείου');
   const pc = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'el-GR' });
   const pp = await pc.newPage();

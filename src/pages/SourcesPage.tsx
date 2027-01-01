@@ -45,6 +45,10 @@ export default function SourcesPage() {
           <p>{t('≈ 24 δέντρα ανά short ton (907 kg) χαρτιού εκτύπωσης από παρθένα ύλη. Χονδρική εκτίμηση, κατά την ίδια την πηγή.')}</p>
           <Src href={CONSERVATREE}>Conservatree — Trees Into Paper</Src>
         </Block>
+        <Block title={t('Αξία αντικατάστασης σήμερα')}>
+          <p>{t('Τιμή αγοράς × μεταβολή του εναρμονισμένου δείκτη τιμών της Eurostat για το είδος και τη χώρα σου. Δείχνει πόσο άλλαξε κατά μέσο όρο η τιμή αντίστοιχων προϊόντων, όχι πόσο πωλείται το δικό σου μοντέλο. Οι δείκτες έρχονται μαζί με την εφαρμογή: δεν στέλνεται τίποτα.')}</p>
+          <Src href="https://ec.europa.eu/eurostat/databrowser/view/prc_hicp_minr/default/table">{t('Πηγή: Eurostat')} — prc_hicp_minr, prc_hicp_ainr</Src>
+        </Block>
         <Block title={t('Αναγνώριση μάρκας')}>
           <p>{t('Οι μεγαλύτερες λέξεις του εξωφύλλου αναζητούνται στο Wikidata, μια ανοιχτή βάση με εταιρείες και μάρκες, μαζί με παραλλαγές για λάθη ανάγνωσης (π.χ. «OBLIGHT» → «Olight»). Στέλνονται μόνο λέξεις, ποτέ η φωτογραφία. Απενεργοποιείται από τις Ρυθμίσεις.')}</p>
           <Src href="https://www.wikidata.org/">Wikidata</Src>

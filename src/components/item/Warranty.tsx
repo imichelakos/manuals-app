@@ -16,6 +16,7 @@ import { PartWarranties } from './PartWarranties';
 import { amountText, FieldSuggestions, pricesIn } from './ReceiptReading';
 import type { ReceiptFields } from '@/domain/receiptFields';
 import { IconClose, IconShield } from '@/components/icons';
+import { ReplacementHint } from './ReplacementHint';
 
 const MONTHS = [12, 24, 36, 60];
 
@@ -123,6 +124,7 @@ export function WarrantySection({ item, receipt }: { item: Item; receipt?: Recei
         <label className="label" htmlFor="w-value">{t('Αξία αντικατάστασης σήμερα ({c})', { c: valueCurrency })}</label>
         <AutoField id="w-value" inputMode="decimal" value={amountInput(item.insurance?.value)} placeholder={t('Πόσο κοστίζει σήμερα ένα αντίστοιχο καινούργιο')}
           onCommit={(v) => { const value = parseAmount(v) ?? undefined; patch((c) => ({ ...c, insurance: { ...c.insurance, value, currency: value === undefined ? undefined : valueCurrency } })); }} />
+        <ReplacementHint item={item} onPick={(e) => patch((c) => ({ ...c, insurance: { ...c.insurance, value: e.amount, currency: e.currency } }))} />
       </div>
       <div className="mt-3">
         <label className="label" htmlFor="w-note">{t('Σημείωση εγγύησης')}</label>

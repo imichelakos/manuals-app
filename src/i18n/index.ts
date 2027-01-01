@@ -75,6 +75,9 @@ export function fmtDate(iso: string): string {
   if (!y || !m || !d) return iso;
   return new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, d)));
 }
+/** Μήνας 'ΕΕΕΕ-ΜΜ' → «Νοέ 2026». */
+export const fmtMonth = (month: string): string =>
+  new Intl.DateTimeFormat(locale(), { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-01T00:00:00Z`));
 export const fmtMoney = (n: number, currency: string) => new Intl.NumberFormat(locale(), { style: 'currency', currency, trailingZeroDisplay: 'stripIfInteger' } as Intl.NumberFormatOptions).format(n);
 export const fmtPercent = (v: number) => new Intl.NumberFormat(locale(), { style: 'percent', maximumFractionDigits: 0 }).format(v);
 
@@ -82,6 +85,10 @@ export const fmtPercent = (v: number) => new Intl.NumberFormat(locale(), { style
 export function userLanguages(): string[] {
   const nav = typeof navigator !== 'undefined' ? [...(navigator.languages ?? []), navigator.language].filter(Boolean) : [];
   return [...(deviceLanguages() ?? nav), lang];
+}
+/** Όνομα χώρας στη γλώσσα της εφαρμογής: 'GR' → «Ελλάδα». */
+export function regionName(code: string): string {
+  try { return new Intl.DisplayNames([locale()], { type: 'region' }).of(code) ?? code; } catch { return code; }
 }
 /** Όνομα γλώσσας στη γλώσσα της εφαρμογής: 'de' → «Γερμανικά» / «German». */
 export function languageName(code: string): string {

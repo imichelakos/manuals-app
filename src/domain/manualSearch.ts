@@ -65,3 +65,12 @@ export function manualQueries(p: { brand: string; model: string; name: string },
     mk('support', `${subject} support manual download`, 'en'),
   ];
 }
+
+/** «Τιμή» σε όσες γλώσσες έχει η εφαρμογή· αλλιώς αγγλικά. */
+const PRICE_TERMS: Record<string, string> = { el: 'τιμή', fr: 'prix', de: 'Preis', it: 'prezzo', es: 'precio', en: 'price' };
+/** Αναζήτηση της σημερινής τιμής του προϊόντος· null χωρίς μοντέλο ή όνομα. */
+export function priceSearchUrl(p: { brand: string; model: string; name: string }, engine: SearchEngine, lang: string): string | null {
+  const model = p.model.trim(), subject = model || p.name.trim();
+  if (!subject) return null;
+  return ENGINES[engine].url + encodeURIComponent([p.brand.trim(), model ? `"${model}"` : subject, PRICE_TERMS[lang] ?? PRICE_TERMS.en].filter(Boolean).join(' '));
+}
