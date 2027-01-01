@@ -106,6 +106,9 @@ export default function SettingsPage() {
           <Row title={t('Αντίγραφο ασφαλείας')} hint={t('Κρυπτογραφημένο με κωδικό· η εισαγωγή συγχωνεύει, δεν σβήνει.')} stack>
             <BackupSettings />
           </Row>
+          <Link to="/import" className="flex items-center justify-between py-3 text-[15px] font-semibold">
+            {t('Εισαγωγή από άλλη εφαρμογή')}<span className="text-ink-3" aria-hidden="true">›</span>
+          </Link>
           <Link to="/deleted" className="flex items-center justify-between py-3 text-[15px] font-semibold">
             {t('Πρόσφατα διαγραμμένα')}<span className="text-ink-3">{deleted > 0 && <span className="mr-2 text-[14px] font-normal">{deleted}</span>}<span aria-hidden="true">›</span></span>
           </Link>

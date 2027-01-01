@@ -5,6 +5,7 @@
  */
 import type { CategoryId } from '../categories';
 import type { GroupId } from '../groups';
+import type { ImportField } from '../productImport';
 
 /** Παραστατικά: κεφαλαία χωρίς τόνους. «αρχή»: φτάνει η αρχή της λέξης· αλλιώς ολόκληρη η λέξη. */
 export interface ReceiptWords {
@@ -33,6 +34,8 @@ export interface Lexicon {
   categories?: Partial<Record<CategoryId, string[]>>;
   /** αρχή λέξης· κρίνουν την ομάδα ανεξάρτητα από την κατηγορία */
   groups?: Partial<Record<GroupId, string[]>>;
+  /** τίτλοι στηλών σε πίνακες προϊόντων (domain/productImport): ολόκληρος ο τίτλος, πεζά χωρίς τόνους και σημεία */
+  columns?: Partial<Record<ImportField, string[]>>;
   /** κομμάτι του ονόματος: συσκευές με ψυκτικό μέσο, λαμπτήρες (συμβουλές ανακύκλωσης) */
   cooling?: string[];
   lamps?: string[];

@@ -787,6 +787,52 @@ async function webFlow(page, files) {
   assert.equal(await tcards.count(), 2);
   await shot('15-ipad-settings', tab);
 
+  step('εισαγωγή CSV: προεπισκόπηση, στήλες, ημερομηνίες, διπλά, αναίρεση');
+  const csvFile = (name, text) => ({ name, mimeType: 'text/csv', buffer: Buffer.from(text) });
+  const chooseCsv = (f) => tab.locator('label:has-text("Διάλεξε αρχείο CSV") input[type=file]').setInputFiles(f);
+  await tab.goto(`${BASE}#/settings`);
+  await tab.getByRole('link', { name: 'Εισαγωγή από άλλη εφαρμογή' }).click();
+  await chooseCsv({ name: 'list.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from([0x50, 0x4b, 3, 4, 0, 0]) });
+  await tab.getByText('Αυτό είναι αρχείο Excel ή Numbers.').waitFor();
+  await chooseCsv(csvFile('under-my-roof.csv', 'Name,Serial Number,Make,Model,Price,Purchase Date,Location,Category,Color,Photo\n'
+    + 'Τοστιέρα,,Philips,HD2581,"€39,90",03/04/2025,Κουζίνα,Appliances,Μαύρη,https://x.test/1.jpg\nΤρυπάνι,TR-1,Makita,DF333,$120.50,05/06/2024,Αποθήκη,,,\n'
+    + 'Washer,FD9912 00123,Bosch,X,,,,,,\n,,,,,,,,,https://x.test/2.jpg\n'));
+  const incoming = tab.getByRole('region', { name: 'Τι θα μπει' });
+  await incoming.getByText('2 προϊόντα θα προστεθούν').waitFor();
+  await incoming.getByText('1 υπάρχει ήδη στη βιβλιοθήκη σου.').waitFor();                           // ίδιος σειριακός με το πλυντήριο
+  await incoming.getByText('1 γραμμή χωρίς προϊόν αγνοείται.').waitFor();
+  assert.equal(await tcards.count(), 2);                                                             // τίποτα δεν έχει μπει ακόμη
+  await incoming.getByText(/3 Απρ 2025/).waitFor();
+  await tab.getByRole('radio', { name: 'Τον μήνα' }).click();
+  await incoming.getByText(/4 Μαρ 2025/).waitFor();
+  await tab.getByRole('radio', { name: 'Την ημέρα' }).click();
+  assert.equal(await tab.getByRole('combobox', { name: 'Στήλη: Photo' }).inputValue(), 'skip');
+  await tab.getByRole('combobox', { name: 'Στήλη: Color' }).selectOption('tags');
+  await tab.setViewportSize({ width: 390, height: 844 });
+  await tab.waitForTimeout(300);
+  await tab.screenshot({ path: path.join(OUT, '50-import-review.png'), fullPage: true });
+  await tab.setViewportSize({ width: 1180, height: 820 });
+  await tab.getByRole('button', { name: 'Εισαγωγή 2 προϊόντων' }).click();
+  await tab.getByText('2 προϊόντα προστέθηκαν').waitFor();
+  await expectCount(tcards, 4, 'μετά την εισαγωγή');
+  await tab.getByRole('button', { name: 'Αναίρεση εισαγωγής' }).click();
+  await expectCount(tcards, 2, 'μετά την αναίρεση');
+  await tab.goto(`${BASE}#/deleted`);
+  await tab.getByText('Δεν υπάρχει τίποτα εδώ.').waitFor();
+  // χωρίς τίτλους: ο χρήστης λέει ποια στήλη είναι το όνομα
+  await tab.goto(`${BASE}#/import`);
+  await chooseCsv(csvFile('list.csv', 'Σκάλα;Αποθήκη\nΚουβάς;Μπαλκόνι\n'));
+  await tab.getByText('Διάλεξε ποια στήλη έχει το όνομα του προϊόντος.').waitFor();
+  await tab.getByRole('combobox', { name: 'Στήλη: Στήλη 1' }).selectOption('name');
+  await tab.getByRole('button', { name: 'Εισαγωγή 2 προϊόντων' }).click();
+  await tab.getByText('2 προϊόντα προστέθηκαν').waitFor();
+  await tab.getByRole('button', { name: 'Αναίρεση εισαγωγής' }).click();
+  await expectCount(tcards, 2, 'μετά τη δεύτερη αναίρεση');
+  await tab.setViewportSize({ width: 390, height: 844 });
+  await tab.waitForTimeout(300);
+  await tab.screenshot({ path: path.join(OUT, '51-import-start.png') });
+  await tab.setViewportSize({ width: 1180, height: 820 });
+
   step('διαγραφή: αναίρεση, πρόσφατα διαγραμμένα, οριστική διαγραφή, επιστροφή από αντίγραφο, λήξη σε 30 ημέρες');
   const blobs = () => tab.evaluate(() => new Promise((res, rej) => {
     const r = indexedDB.open('manuals-v1');
