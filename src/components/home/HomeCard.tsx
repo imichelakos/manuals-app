@@ -5,7 +5,7 @@ import { useFloors } from '@/data/floors';
 import { t, tn } from '@/i18n';
 import { InsuranceLink } from '@/components/insurance/InsuranceLink';
 import { StatsLink } from './StatsLink';
-import { IconBox, IconMap } from '@/components/icons';
+import { IconBox, IconFile, IconMap } from '@/components/icons';
 
 export function HomeCard() {
   const floors = useFloors(), gone = useGoneItems().length;
@@ -15,6 +15,11 @@ export function HomeCard() {
     <div className="card mb-3 divide-y divide-line">
       <InsuranceLink />
       <StatsLink />
+      <Link to="/home/reports" className="flex items-center gap-3 px-4 py-3">
+        <IconFile className="shrink-0 text-2xl text-accent" />
+        <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold">{t('Αναφορές')}</span><span className="block text-[13px] leading-snug text-ink-2">{t('Έτος, πωλήσεις και δικές σου, σε PDF ή Excel')}</span></span>
+        <span className="text-ink-3" aria-hidden="true">›</span>
+      </Link>
       <Link to="/home/map" className="flex items-center gap-3 px-4 py-3">
         <IconMap className="shrink-0 text-2xl text-accent" />
         <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold">{t('Χάρτης')}</span><span className="block text-[13px] leading-snug text-ink-2">{text}</span></span>

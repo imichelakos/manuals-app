@@ -20,13 +20,12 @@ export type PdfBlock =
   | { type: 'table'; columns: readonly PdfColumn[]; rows: string[][]; total?: readonly string[] };
 export interface PdfColumn { title: string; width: number; right?: boolean }
 export interface PdfAppendix { caption: string; blob: Blob }
-export interface PdfSpec { title: string; lang: string; blocks: PdfBlock[]; appendix: PdfAppendix[]; footer: string }
+export interface PdfSpec { title: string; lang: string; blocks: PdfBlock[]; appendix: PdfAppendix[]; footer: string; /** οριζόντια σελίδα, για πίνακες με πολλές στήλες */ landscape?: boolean }
 /** failed: λεζάντες αρχείων που δεν μπήκαν (π.χ. PDF με κωδικό) */
 export interface PdfResult { blob: Blob; failed: string[] }
 
 const A4 = { w: 595.28, h: 841.89 };
 const MARGIN = 48;
-const WIDTH = A4.w - 2 * MARGIN;
 const BOTTOM = MARGIN + 24; // χώρος για το υποσέλιδο
 const LABEL_W = 170;
 const INK = rgb(0.08, 0.09, 0.11);
@@ -38,18 +37,22 @@ type Weight = 'regular' | 'bold';
 class Writer {
   private page!: PDFPage;
   private y = 0;
-  private constructor(readonly doc: PDFDocument, private fonts: Record<Weight, PDFFont>, private glyphs: Set<number>) { this.newPage(); }
+  private readonly width: number;
+  private constructor(readonly doc: PDFDocument, private fonts: Record<Weight, PDFFont>, private glyphs: Set<number>, private size: { w: number; h: number }) {
+    this.width = size.w - 2 * MARGIN;
+    this.newPage();
+  }
 
-  static async create(): Promise<Writer> {
+  static async create(landscape: boolean): Promise<Writer> {
     const doc = await PDFDocument.create();
     doc.registerFontkit(fontkit);
     const [regular, bold] = await Promise.all([regularUrl, boldUrl].map(async (u) => (await fetch(u)).arrayBuffer()));
     // ολόκληρη η γραμματοσειρά (~20 KB συμπιεσμένη): η περικοπή (subset) του fontkit αποτυγχάνει με το Manrope
     const fonts = { regular: await doc.embedFont(regular!, { subset: false }), bold: await doc.embedFont(bold!, { subset: false }) };
-    return new Writer(doc, fonts, new Set(fonts.regular.getCharacterSet()));
+    return new Writer(doc, fonts, new Set(fonts.regular.getCharacterSet()), landscape ? { w: A4.h, h: A4.w } : A4);
   }
 
-  newPage() { this.page = this.doc.addPage([A4.w, A4.h]); this.y = A4.h - MARGIN; }
+  newPage() { this.page = this.doc.addPage([this.size.w, this.size.h]); this.y = this.size.h - MARGIN; }
   gap(h: number) { this.y -= h; }
   /** Νέα σελίδα αν δεν χωρά αυτό το ύψος (επικεφαλίδα που θα έμενε μόνη στο τέλος). */
   keep(h: number) { this.room(h); }
@@ -72,12 +75,12 @@ class Writer {
 
   async paragraph(text: string, size: number, weight: Weight = 'regular', color = INK) {
     const step = size * 1.45;
-    for (const l of this.lines(text, size, weight, WIDTH)) { this.room(step); this.y -= step; await this.line(l, MARGIN, this.y, size, weight, color); }
+    for (const l of this.lines(text, size, weight, this.width)) { this.room(step); this.y -= step; await this.line(l, MARGIN, this.y, size, weight, color); }
   }
 
   async row(label: string, value: string) {
     const size = 11, step = 16;
-    const left = this.lines(label, size, 'regular', LABEL_W - 12), right = this.lines(value, size, 'bold', WIDTH - LABEL_W);
+    const left = this.lines(label, size, 'regular', LABEL_W - 12), right = this.lines(value, size, 'bold', this.width - LABEL_W);
     this.room(Math.min(left.length, right.length, 3) * step + 8);
     for (let i = 0; i < Math.max(left.length, right.length); i++) {
       this.room(step);
@@ -86,13 +89,15 @@ class Writer {
       await this.line(right[i] ?? '', MARGIN + LABEL_W, this.y, size, 'bold');
     }
     this.y -= 7;
-    this.page.drawLine({ start: { x: MARGIN, y: this.y }, end: { x: A4.w - MARGIN, y: this.y }, thickness: 0.6, color: LINE });
+    this.page.drawLine({ start: { x: MARGIN, y: this.y }, end: { x: this.size.w - MARGIN, y: this.y }, thickness: 0.6, color: LINE });
   }
 
   async table(columns: readonly PdfColumn[], rows: string[][], total?: readonly string[]) {
-    const pad = 8;
-    const at = columns.map((_, i) => MARGIN + WIDTH * columns.slice(0, i).reduce((n, c) => n + c.width, 0));
-    const width = (i: number) => WIDTH * columns[i]!.width - pad;
+    const pad = 8, main = columns.length > 7 ? 9 : 10.5; // πολλές στήλες: μικρότερα γράμματα, ώστε οι κωδικοί να μη σπάνε
+    const at = columns.map((_, i) => MARGIN + this.width * columns.slice(0, i).reduce((n, c) => n + c.width, 0));
+    // στήλη στοιχισμένη δεξιά: κενό πριν από την επόμενη· η τελευταία φτάνει ως το περιθώριο
+    const inset = (i: number) => (columns[i]!.right && i < columns.length - 1 ? pad * 2 : 0);
+    const width = (i: number) => this.width * columns[i]!.width - Math.max(pad, inset(i));
     const put = async (cells: readonly string[], style: (first: boolean) => { size: number; weight: Weight; color: typeof INK }) => {
       const laid = columns.map((_, i) => (cells[i] ?? '').split('\n').flatMap((part, n) => { const s = style(n === 0); return this.lines(part, s.size, s.weight, width(i)).map((text) => ({ text, ...s })); }));
       const height = Math.max(...laid.map((c) => c.reduce((n, l) => n + l.size * 1.4, 0))) + 8;
@@ -103,25 +108,25 @@ class Writer {
         let y = top;
         for (const l of cell) {
           y -= l.size * 1.4;
-          await this.line(l.text, columns[i]!.right ? at[i]! + WIDTH * columns[i]!.width - this.widthOf(l.text, l.size, l.weight) : at[i]!, y, l.size, l.weight, l.color);
+          await this.line(l.text, columns[i]!.right ? at[i]! + this.width * columns[i]!.width - inset(i) - this.widthOf(l.text, l.size, l.weight) : at[i]!, y, l.size, l.weight, l.color);
         }
       }
       this.y = top - height;
-      this.page.drawLine({ start: { x: MARGIN, y: this.y + 2 }, end: { x: A4.w - MARGIN, y: this.y + 2 }, thickness: 0.6, color: LINE });
+      this.page.drawLine({ start: { x: MARGIN, y: this.y + 2 }, end: { x: this.size.w - MARGIN, y: this.y + 2 }, thickness: 0.6, color: LINE });
     };
     const titles = columns.map((c) => c.title);
     const titleStyle = () => ({ size: 9, weight: 'regular' as const, color: MUTED });
     await put(titles, titleStyle);
-    for (const r of rows) await put(r, (first) => (first ? { size: 10.5, weight: 'regular', color: INK } : { size: 9, weight: 'regular', color: MUTED }));
-    if (total) await put(total, () => ({ size: 10.5, weight: 'bold', color: INK }));
+    for (const r of rows) await put(r, (first) => (first ? { size: main, weight: 'regular', color: INK } : { size: Math.min(main, 9), weight: 'regular', color: MUTED }));
+    if (total) await put(total, () => ({ size: main, weight: 'bold', color: INK }));
   }
 
   async image(caption: string, img: PDFImage) {
     this.newPage();
     await this.paragraph(caption, 12, 'bold');
     this.gap(12);
-    const { width, height } = fitInside(img.width, img.height, WIDTH, this.y - BOTTOM);
-    this.page.drawImage(img, { x: MARGIN + (WIDTH - width) / 2, y: this.y - height, width, height });
+    const { width, height } = fitInside(img.width, img.height, this.width, this.y - BOTTOM);
+    this.page.drawImage(img, { x: MARGIN + (this.width - width) / 2, y: this.y - height, width, height });
   }
 
   /** Υποσέλιδο με αρίθμηση στις δικές μας σελίδες· οι ξένες σελίδες (παραστατικά PDF) δεν πειράζονται. */
@@ -131,7 +136,7 @@ class Writer {
       this.page = p;
       const n = `${all.indexOf(p) + 1} / ${all.length}`;
       await this.line(text, MARGIN, MARGIN - 8, 9, 'regular', MUTED);
-      await this.line(n, A4.w - MARGIN - this.widthOf(n, 9, 'regular'), MARGIN - 8, 9, 'regular', MUTED);
+      await this.line(n, this.size.w - MARGIN - this.widthOf(n, 9, 'regular'), MARGIN - 8, 9, 'regular', MUTED);
     }
   }
 }
@@ -157,7 +162,7 @@ async function textImage(s: string, size: number, weight: Weight) {
 }
 
 export async function writePdf(spec: PdfSpec): Promise<PdfResult> {
-  const w = await Writer.create();
+  const w = await Writer.create(!!spec.landscape);
   w.doc.setTitle(spec.title);
   w.doc.setLanguage(spec.lang);
   w.doc.setProducer('Manualex');
