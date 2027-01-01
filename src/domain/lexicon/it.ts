@@ -7,6 +7,10 @@ export const it: Lexicon = {
     tax: ['IVA'],
     company: ['SRL', 'SPA'],
     notStore: ['FATTURA'],
+    sku: ['COD(?:ICE)?\\.?\\s?(?:ART(?:ICOLO)?|PRODOTTO)'],
+    protection: ['GARANZIA', 'ASSICURAZIONE', 'PROTEZIONE'],
+    service: ['SPEDIZIONE', 'SCONTO', 'CONSEGNA', 'TRASPORTO'],
+    header: ['descrizione', 'quantita', 'qta', 'prezzo', 'prezzo unitario', 'importo', 'totale', 'codice', 'iva'],
   },
   categories: {
     collectible: ['gioiello', 'gioielli', 'scultura', 'orologio da polso', 'francobolli'],

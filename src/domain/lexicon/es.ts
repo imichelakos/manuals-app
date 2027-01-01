@@ -8,6 +8,10 @@ export const es: Lexicon = {
     tax: ['IVA'],
     company: ['SA'],
     notStore: ['FACTU'],
+    sku: ['REFERENCIA', 'COD(?:IGO)?\\.?\\s?(?:ART(?:ICULO)?|PRODUCTO)'],
+    protection: ['GARANTIA', 'SEGURO', 'PROTECCION'],
+    service: ['ENVIO', 'DESCUENTO', 'ENTREGA', 'PORTES'],
+    header: ['descripcion', 'cantidad', 'cant', 'precio', 'precio unitario', 'importe', 'total', 'referencia', 'iva'],
   },
   categories: {
     collectible: ['joya', 'joyas', 'escultura', 'reloj de pulsera', 'antiguedad', 'filatelia'],

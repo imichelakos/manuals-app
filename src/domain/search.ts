@@ -55,10 +55,10 @@ export function buildIndex(items: Item[], language: SearchLanguage): SearchIndex
       return {
         item,
         name: displayName(item),
-        compact: [item.model, item.serial, item.ean ?? ''].map(compactOf).filter(Boolean).join(' '),
+        compact: [item.model, item.serial, item.ean ?? '', item.sku ?? ''].map(compactOf).filter(Boolean).join(' '),
         fields: [
           f(item.name, 5), f(item.model, 5), f(item.brand, 4),
-          f(item.tags.join(' '), 3), f(item.serial, 3), f(item.ean ?? '', 3),
+          f(item.tags.join(' '), 3), f(item.serial, 3), f(item.ean ?? '', 3), f(item.sku ?? '', 3),
           f(language.label(categoryById(item.category).label), 2), f(item.room, 2), f(item.purchase.store ?? '', 2),
           f(item.notes, 1.5), f(item.warranty.note ?? '', 1),
           f(item.links.map((l) => l.title).join(' '), 1), f(item.attachments.map((a) => a.name).join(' '), 1),

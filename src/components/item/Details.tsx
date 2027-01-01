@@ -8,6 +8,7 @@ import { updateItem, useItems } from '@/data/library';
 import { compareText, t } from '@/i18n';
 import { AutoField } from '@/components/controls';
 import { FieldSuggestions } from './ReceiptReading';
+import { SerialScan } from './SerialScan';
 import { CategoryIcon } from '@/components/categoryIcons';
 
 /**
@@ -29,6 +30,7 @@ function DetailsSummary({ item, serials, onEdit }: { item: Item; serials?: strin
   const group = item.group ?? suggestGroup(item);
   const rows: [string, string, boolean?][] = [
     [t('Μάρκα'), item.brand], [t('Μοντέλο'), item.model], [t('Σειριακός αριθμός'), item.serial, true],
+    ...(item.sku ? [[t('Κωδικός προϊόντος (SKU)'), item.sku] as [string, string]] : []),
     [t('Κατηγορία'), t(categoryById(item.category).label)], [t('Χώρος'), item.room],
     [t('Ομάδα'), group ? t(GROUP_LABELS[group]) : ''], [t('Ετικέτες'), item.tags.join(', ')],
   ];
@@ -42,7 +44,7 @@ function DetailsSummary({ item, serials, onEdit }: { item: Item; serials?: strin
         {rows.map(([k, v, mono]) => (
           <div key={k} className="contents">
             <dt className="text-ink-2">{k}</dt>
-            <dd className={`min-w-0 break-words ${v ? 'font-semibold' : 'text-ink-3'} ${mono && v ? 'mono' : ''}`}>{v || '—'}{mono && <SerialSuggestion item={item} serials={serials} />}</dd>
+            <dd className={`min-w-0 break-words ${v ? 'font-semibold' : 'text-ink-3'} ${mono && v ? 'mono' : ''}`}>{v || '—'}{mono && <SerialSuggestion item={item} serials={serials} />}{mono && !v && <SerialScan item={item} />}</dd>
           </div>
         ))}
       </dl>
@@ -79,6 +81,11 @@ function DetailsForm({ item, serials, onDone }: { item: Item; serials?: string[]
       <div>
         {field('serial', t('Σειριακός αριθμός'), { mono: true })}
         <SerialSuggestion item={item} serials={serials} />
+        <SerialScan item={item} />
+      </div>
+      <div>
+        <label className="label" htmlFor="d-sku">{t('Κωδικός προϊόντος (SKU)')}</label>
+        <AutoField id="d-sku" value={item.sku ?? ''} autoComplete="off" spellCheck={false} onCommit={(v) => set({ sku: v.trim() || undefined })} />
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div>

@@ -1,51 +1,25 @@
 /**
  * Προτάσεις πεδίων από το κείμενο ενός παραστατικού: ημερομηνία, κατάστημα, τιμή, σειριακός αριθμός — και όλες οι
  * γραμμές, για να διαλέξει ο χρήστης όποια λείπει. ΜΟΝΟ προτάσεις: τίποτα δεν μπαίνει σε πεδίο χωρίς πάτημα
- * (απόφαση 25/12/2026). Οι κανόνες που αντέχουν τα λάθη του OCR προέρχονται από τον σαρωτή αποδείξεων του GF Smart
- * Choice (receiptParse). Χωρίς λίστα καταστημάτων: το όνομα βγαίνει από την κεφαλίδα ή από καταστήματα που έχει ήδη
+ * (απόφαση 25/12/2026). Χωρίς λίστα καταστημάτων: το όνομα βγαίνει από την κεφαλίδα ή από καταστήματα που έχει ήδη
  * γράψει ο χρήστης.
  */
 import { currenciesIn } from './currency';
 import type { IsoDate } from './dates';
 import { extractDates } from './receiptHints';
 import { receiptWords } from './lexicon';
+import { matchItem, receiptItems, type ReceiptItem } from './receiptItems';
+import { amountsOf, greekish, has, isTax, isTotal, letters, linesOf, starts, tokens } from './receiptText';
 import { latin, norm, within1, words } from './text';
 
 /** currencies: το νόμισμα του παραστατικού· πολλά όταν το σύμβολο είναι διφορούμενο («$»)· κενό όταν δεν γράφεται */
-export interface ReceiptFields { dates: IsoDate[]; stores: string[]; prices: number[]; currencies: string[]; serials: string[]; lines: string[] }
+export interface ReceiptFields { dates: IsoDate[]; stores: string[]; prices: number[]; currencies: string[]; serials: string[]; /** τα είδη του πίνακα */ items: ReceiptItem[]; lines: string[] }
 /** main: ελληνικά και αγγλικά μαζί (ή το κείμενο του PDF)· digits: το πέρασμα που διαβάζει καλύτερα ψηφία και κωδικούς */
 export interface ReceiptSource { main: string; digits: string }
 export interface ReceiptContext { today: IsoDate; name: string; brand: string; model: string; knownStores: readonly string[]; currency: string }
 
 const MAX_LINES = 40;
 const HEADER_LINES = 8;
-
-// το OCR γράφει ελληνικά κεφαλαία με λατινικά που μοιάζουν («ZYNOAO») — μόνο για τον έλεγχο λέξεων-κλειδιών
-const LOOK: Record<string, string> = { A: 'Α', B: 'Β', E: 'Ε', H: 'Η', I: 'Ι', K: 'Κ', M: 'Μ', N: 'Ν', O: 'Ο', P: 'Ρ', T: 'Τ', X: 'Χ', Y: 'Υ', Z: 'Ζ' };
-const greekish = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toUpperCase().replace(/[ABEHIKMNOPTXYZ]/g, (c) => LOOK[c]!);
-
-// σύμβολα από τον θόρυβο του χαρτιού στις άκρες της γραμμής
-const clean = (s: string) => s.replace(/\s+/g, ' ').replace(/^[\s'"`~|.,:;_•·°“”‘’«»*#=-]+|[\s'"`~|:;_•·°“”‘’«»*#=-]+$/g, '');
-const letters = (s: string) => s.match(/\p{L}/gu)?.length ?? 0;
-export const linesOf = (text: string): string[] => text.split(/\r?\n/).map(clean).filter((l) => /\p{L}{3}|\d{3}/u.test(l));
-
-// ποσό με δύο δεκαδικά: «499,00», «1.299,00», «1 299.00», «499, 00» — όχι κομμάτι ημερομηνίας ή μεγαλύτερου αριθμού
-const AMOUNT = /(?<![\d.,/-])(\d{1,3}(?:[. ]\d{3})+|\d{1,6})[.,]\s?(\d{2})(?![\d/]|[.,-]\d|\s?%)/g;
-export const amountsOf = (line: string): number[] =>
-  [...line.matchAll(AMOUNT)].map((m) => Number(`${m[1]!.replace(/\D/g, '')}.${m[2]}`)).filter((n) => n > 0);
-
-/** λέξεις μιας γραμμής σε μορφή greekish, χωρίς τελείες συντομογραφιών («Α.Φ.Μ.» → «ΑΦΜ») */
-const tokens = (line: string) => greekish(line.replace(/(?<=\p{L})\.(?=\p{L}|\s|$)/gu, '')).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-const starts = (prefixes: string[]) => { const p = prefixes.map(greekish); return (line: string) => tokens(line).some((w) => p.some((x) => w.startsWith(x))); };
-const has = (list: string[]) => { const p = new Set(list.map(greekish)); return (line: string) => tokens(line).some((w) => p.has(w)); };
-
-const totalWord = starts(receiptWords('total'));
-const TOTAL_OCR = /^[ΣΖ2]ΥΝ[ΟΘ0][ΛΑD]/; // «ΣΥΝΟΛΟ» όπως το χαλάει το OCR: 2YNOAD, ZYNOΛO
-const partialPrefix = starts([...receiptWords('partial'), ...receiptWords('tax')]);
-const partialWord = has(receiptWords('partialWord'));
-const partial = (line: string) => partialPrefix(line) || partialWord(line);
-const isTotal = (line: string) => (totalWord(line) || TOTAL_OCR.test(greekish(line))) && !partial(line);
-const isTax = has(receiptWords('tax'));
 
 /** Γραμμή που αναφέρει το ίδιο το προϊόν: ο κωδικός μοντέλου (με ένα λάθος OCR) ή η μάρκα / λέξη του ονόματος. */
 function mentions(line: string, c: ReceiptContext): boolean {
@@ -83,7 +57,8 @@ const isAddress = (line: string) => /\d/.test(line) && street(line);
 
 function stores(main: string, c: ReceiptContext): string[] {
   // η κεφαλίδα τελειώνει στο πρώτο ποσό: από εκεί και κάτω είναι είδη, σύνολα και όροι
-  const all = linesOf(main);
+  // «Address: Acme BV»: η ετικέτα δεν είναι μέρος του ονόματος
+  const all = linesOf(main).map((l) => l.replace(/^\p{L}[\p{L} ]{2,24}:\s+(?=\p{L})/u, ''));
   const firstAmount = all.findIndex((l) => amountsOf(l).length > 0);
   const head = all.slice(0, Math.min(HEADER_LINES, firstAmount < 0 ? HEADER_LINES : firstAmount));
   // λέξεις της κεφαλίδας, και κάθε γραμμή ενωμένη (το OCR σπάει ονόματα: «ΣΚΛΑΒΕΝΙ ΤΗΣ»)
@@ -98,18 +73,22 @@ function stores(main: string, c: ReceiptContext): string[] {
 }
 
 const SERIAL = new RegExp(`(?:${receiptWords('serial').join('|')})[\\s.:#]*([A-Z0-9][A-Z0-9/-]{5,29})(?![A-Z0-9])`, 'gi');
-const serials = (texts: string[]) =>
+export const serialsIn = (texts: string[]): string[] =>
   [...new Set(texts.flatMap((x) => [...x.normalize('NFD').replace(/\p{M}/gu, '').matchAll(SERIAL)].map((m) => m[1]!.toUpperCase())))]
     .filter((s) => (s.match(/\d/g)?.length ?? 0) >= 3).slice(0, 2);
 
 export function receiptFields(src: ReceiptSource, c: ReceiptContext): ReceiptFields {
   const texts = src.digits === src.main ? [src.main] : [src.main, src.digits];
+  const items = receiptItems(src.main), own = items[matchItem(items, c)];
   return {
     dates: extractDates(texts.join('\n'), c.today),
     stores: stores(src.main, c),
-    prices: prices(texts, c),
+    // το προϊόν βρέθηκε στον πίνακα: η δική του τιμή, και η καθαρή αν διαφέρει — όχι οι τιμές των γειτόνων του
+    prices: own?.price === undefined ? prices(texts, c)
+      : [...new Set([own.price, ...(own.net !== undefined ? [own.net] : []), ...(items.filter((i) => i.kind === 'product').length === 1 ? prices(texts, c) : [])])].slice(0, 3),
     currencies: currenciesIn(texts.join('\n'), c.currency),
-    serials: serials(texts),
+    serials: serialsIn(texts),
+    items,
     lines: [...new Set(linesOf(src.main))].slice(0, MAX_LINES),
   };
 }
