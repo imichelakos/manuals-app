@@ -6,22 +6,27 @@ import { useDeferredValue, useMemo, useState } from 'react';
 import { Link, useMatch } from 'react-router';
 import { deleteItem, useItems } from '@/data/library';
 import { setViewState, useViewState } from '@/data/viewState';
-import { buildIndex, facets, search, activeFilterCount, NO_FILTERS, type Filters } from '@/domain/search';
+import { buildIndex, facets, search, activeFilterCount, NO_FILTERS, type Filters, type Sort } from '@/domain/search';
 import { hasDigitalManual } from '@/domain/model';
 import { warrantyInfo } from '@/domain/warranty';
 import { today } from '@/domain/dates';
-import { recyclingStats } from '@/domain/recycling';
 import { compareText, t, tn } from '@/i18n';
 import { ItemCard } from '@/components/ItemCard';
 import { SwipeRow } from '@/components/SwipeRow';
 import { toastDeleted } from '@/components/undoDelete';
 import { FilterSheet } from '@/components/FilterSheet';
-import { RecyclingCard, type RecyclingFilter } from '@/components/RecyclingCard';
-import { HomeCard } from '@/components/home/HomeCard';
+import { SearchField } from '@/components/SearchField';
+import { SortSelect } from '@/components/SortSelect';
 import { InboxSheet } from '@/components/InboxSheet';
 import { useInbox } from '@/data/inbox';
 import { SharedInboxBanner } from '@/components/SharedInboxSheet';
-import { IconBell, IconClose, IconFilter, IconPlus, IconRecycle, IconScan, IconSearch, IconShield, IconFile } from '@/components/icons';
+import { IconBell, IconFilter, IconPlus, IconRecycle, IconScan, IconShield, IconFile } from '@/components/icons';
+
+/** Η συνάφεια έχει νόημα μόνο όσο υπάρχει αναζήτηση. */
+const sortOptions = (searching: boolean): [Sort, string][] => [
+  ...(searching ? [['relevance', t('Συνάφεια')] as [Sort, string]] : []),
+  ['recent', t('Τελευταία αλλαγή')], ['name', t('Όνομα')], ['brand', t('Μάρκα')], ['bought', t('Ημερομηνία αγοράς')], ['warranty', t('Λήξη εγγύησης')],
+];
 
 export default function LibraryPanel() {
   const items = useItems();
@@ -38,7 +43,6 @@ export default function LibraryPanel() {
   const results = useMemo(() => search(index, { query: q, filters, sort, today: now }), [index, q, filters, sort, now]);
   const counts = useMemo(() => facets(index, { query: q, filters, today: now }), [index, q, filters, now]);
 
-  const recycling = useMemo(() => recyclingStats(items), [items]);
   const stats = useMemo(() => ({
     missing: items.filter((i) => !hasDigitalManual(i)).length,
     expiring: items.filter((i) => warrantyInfo(i, now).state === 'expiring').length,
@@ -51,12 +55,6 @@ export default function LibraryPanel() {
     { key: 'missing', label: t('Χωρίς ψηφιακό'), n: stats.missing, icon: <IconFile />, set: { manual: 'no' }, unset: { manual: 'any' } },
     { key: 'expiring', label: t('Η εγγύηση λήγει σύντομα'), n: stats.expiring, icon: <IconShield />, set: { warranty: ['expiring'] }, unset: { warranty: [] } },
   ];
-  // κάρτα ανακύκλωσης: κάθε πλήθος είναι ένας συνδυασμός φίλτρων (εγχειρίδιο × έντυπο)
-  const RECYCLING: Record<RecyclingFilter, Partial<Filters>> = {
-    recycled: { manual: 'any', paper: 'recycled' }, ready: { manual: 'yes', paper: 'kept' }, waiting: { manual: 'no', paper: 'kept' },
-  };
-  const recyclingOn = (Object.keys(RECYCLING) as RecyclingFilter[]).find((k) => same(filters, RECYCLING[k])) ?? null;
-  const pickRecycling = (k: RecyclingFilter) => setFilters({ ...filters, ...(recyclingOn === k ? { manual: 'any', paper: 'any' } : RECYCLING[k]) });
   const active = activeFilterCount(filters);
   const filtered = q.trim() !== '' || active > 0;
 
@@ -80,20 +78,8 @@ export default function LibraryPanel() {
       <SharedInboxBanner />
       {items.length === 0 ? <Empty /> : (
         <>
-          {!query && <RecyclingCard stats={recycling} active={recyclingOn} onPick={pickRecycling} />}
-          {!filtered && <HomeCard />}
           <div className="sticky top-0 z-10 -mx-4 bg-bg/90 px-4 pb-2 pt-1 backdrop-blur-md">
-            <div className="relative">
-              <IconSearch className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-xl text-ink-3" />
-              <input type="search" inputMode="search" enterKeyHint="search" autoComplete="off" autoCorrect="off" spellCheck={false}
-                className="input rounded-full pl-12 pr-12 [&::-webkit-search-cancel-button]:hidden" placeholder={t('Όνομα, μάρκα, μοντέλο…')} aria-label={t('Αναζήτηση')}
-                value={query} onChange={(e) => setViewState({ query: e.target.value })} />
-              {query && (
-                <button type="button" className="icon-btn absolute right-1 top-1/2 size-9 -translate-y-1/2" onClick={() => setViewState({ query: '' })} aria-label={t('Καθαρισμός αναζήτησης')}>
-                  <IconClose className="text-lg" />
-                </button>
-              )}
-            </div>
+            <SearchField value={query} placeholder={t('Όνομα, μάρκα, μοντέλο…')} onChange={(v) => setViewState({ query: v })} />
             <div className="no-scrollbar -mx-4 mt-2.5 flex gap-2 overflow-x-auto px-4 pb-1">
               <button type="button" className={`chip ${active ? 'chip-on' : ''}`} onClick={() => setSheet(true)}>
                 <IconFilter className="text-base" />{t('Φίλτρα')}{active > 0 && <span className="rounded-full bg-bg px-1.5 text-xs font-bold text-ink">{active}</span>}
@@ -112,7 +98,10 @@ export default function LibraryPanel() {
 
           <div className="flex items-center justify-between gap-3 pb-2 pt-1 text-sm text-ink-2" aria-live="polite">
             <span>{filtered ? tn(results.length, '{n} αποτέλεσμα', '{n} αποτελέσματα') : t('Όλα τα προϊόντα')}</span>
-            {filtered && <button type="button" className="font-semibold text-accent" onClick={() => setViewState({ query: '', filters: NO_FILTERS })}>{t('Καθαρισμός')}</button>}
+            <span className="flex items-center gap-4">
+              {filtered && <button type="button" className="font-semibold text-accent" onClick={() => setViewState({ query: '', filters: NO_FILTERS })}>{t('Καθαρισμός')}</button>}
+              <SortSelect value={sort === 'relevance' && !query.trim() ? 'recent' : sort} options={sortOptions(!!query.trim())} onChange={(v) => setViewState({ sort: v })} />
+            </span>
           </div>
 
           {results.length === 0 ? (
@@ -136,7 +125,7 @@ export default function LibraryPanel() {
       )}
 
       {inbox && <InboxSheet onClose={() => setInbox(false)} />}
-      {sheet && <FilterSheet filters={filters} sort={sort} counts={counts} onChange={setFilters} onSort={(s) => setViewState({ sort: s })} onClose={() => setSheet(false)} />}
+      {sheet && <FilterSheet filters={filters} counts={counts} onChange={setFilters} onClose={() => setSheet(false)} />}
     </div>
   );
 }

@@ -315,9 +315,11 @@ async function webFlow(page, files) {
   await expectCount(cards, 2, 'βιβλιοθήκη');
   await cards.filter({ hasText: 'Samsung' }).getByText('Κουζίνα').waitFor(); // κατηγορία με εικονίδιο στην κάρτα
   await cards.filter({ hasText: 'Samsung' }).getByText('+1 μέρος σε εγγύηση').waitFor();
+  await page.getByRole('link', { name: 'Σπίτι' }).click();
   await page.getByText('σελίδες ψηφιακά').waitFor();                   // 3 σελίδες στο PDF → 2 φύλλα → ≈ 5 g
   await page.getByText('≈ 5 g χαρτί').waitFor();
   await page.getByText('CO₂ για εκτύπωση').waitFor();                  // αποτύπωμα: CO₂ και δέντρα στην ίδια γραμμή
+  await page.getByRole('link', { name: 'Βιβλιοθήκη' }).click();
   await shot('08-library', page);
   const search = page.getByRole('searchbox');
   for (const [q, n] of [['πλυντ', 1], ['psyg', 1], ['wau28', 1], ['samsnug', 1], ['φιλτρο', 1], ['εξοχικο', 1], ['παπαδοπουλος', 1], ['zzz', 0], ['', 2]]) {
@@ -380,6 +382,7 @@ async function webFlow(page, files) {
 
   step('ασφάλεια σπιτιού: ασφαλιστήριο με συμβόλαιο, ποσά, λήξη, ειδοποίηση που το ανοίγει');
   await page.goto(`${BASE}#/`);
+  await page.getByRole('link', { name: 'Σπίτι' }).click();
   await page.getByRole('link', { name: /Ασφάλεια σπιτιού/ }).click();
   await shot('27-insurance-empty', page);
   await page.getByRole('button', { name: 'Προσθήκη ασφαλιστηρίου' }).click();
@@ -463,11 +466,14 @@ async function webFlow(page, files) {
   assert.equal((await PDFDocument.load(damagePdf)).getPageCount(), 3);                               // στοιχεία, φωτογραφία, παραστατικό
   await ready.getByRole('button', { name: 'Κλείσιμο' }).click();
   await page.goto(`${BASE}#/`);
+  await page.getByRole('img', { name: 'Θέλει προσοχή' }).waitFor();                                    // κουκκίδα στην καρτέλα, από όποια οθόνη κι αν είσαι
+  await page.getByRole('link', { name: /Σπίτι/ }).click();
   await page.getByText('Απομένουν 6 ημέρες για να ειδοποιήσεις την ασφαλιστική.').click();           // φαίνεται και στη Βιβλιοθήκη
   await page.getByRole('link', { name: /^Νερό/ }).click();
   await page.getByRole('button', { name: 'Την ειδοποίησα σήμερα' }).click();
   await page.getByText(/^Ειδοποιήθηκε η ασφαλιστική /).waitFor();
   assert.equal(await page.getByText(/^Απομένουν/).count(), 0);
+  assert.equal(await page.getByRole('img', { name: 'Θέλει προσοχή' }).count(), 0);
   await page.getByRole('button', { name: 'Πίσω στην ασφάλεια σπιτιού' }).click();
 
   step('εργασίες: επανάληψη, εκπρόθεσμη, «Έγινε» με απόδειξη, επισκευή στο προϊόν, ιστορικό στο PDF');
@@ -531,8 +537,8 @@ async function webFlow(page, files) {
   await page.screenshot({ path: path.join(OUT, '35-tasks.png') });
 
   step('χάρτης σπιτιού: από τους χώρους των προϊόντων, σύρσιμο, επικάλυψη, σημείο με φωτογραφία, δεύτερος όροφος');
-  await page.goto(`${BASE}#/`);
-  await page.getByRole('link', { name: /^Το σπίτι μου/ }).click();
+  await page.goto(`${BASE}#/home`);
+  await page.getByRole('link', { name: /^Χάρτης/ }).click();
   await page.getByRole('button', { name: 'Φτιάξε τον χάρτη' }).click();
   const plan = page.getByRole('group', { name: 'Κάτοψη' });
   const tile = (name) => plan.getByRole('button', { name: new RegExp(`^${name}`) });
@@ -581,17 +587,79 @@ async function webFlow(page, files) {
   await page.getByRole('button', { name: 'Τέλος' }).click();
   await page.getByRole('button', { name: 'Ισόγειο', exact: true }).click();
   await tile('Κουζίνα').waitFor();
-  await page.getByRole('button', { name: 'Πίσω στη βιβλιοθήκη' }).click();
+  await page.getByRole('button', { name: 'Πίσω στο σπίτι' }).click();
   await page.getByText('3 χώροι · 1 σημείο').waitFor();
-  await page.screenshot({ path: path.join(OUT, '40-library-home.png') });
   await page.goto(`${BASE}#/insurance`);
-  await page.getByRole('button', { name: 'Πίσω στη βιβλιοθήκη' }).click();
+  await page.getByRole('button', { name: 'Πίσω στο σπίτι' }).click();
   await page.getByText(/^Το ασφαλιστήριο λήγει /).waitFor();
-  await shot('30-library-insurance', page);
+  await page.waitForTimeout(300);
+  await shot('40-home', page);
+  await page.getByRole('region', { name: 'Ανακύκλωση' }).getByRole('button', { name: /χωρίς ψηφιακό/ }).click(); // πλήθος → τα προϊόντα στη Βιβλιοθήκη
+  await page.getByText('1 αποτέλεσμα', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Καθαρισμός', exact: true }).click();
+
+  step('πλοήγηση: ταξινόμηση που μένει, σύρσιμο από την άκρη → πίσω');
+  const sort = page.getByRole('combobox', { name: 'Ταξινόμηση' });
+  const order = () => cards.evaluateAll((all) => all.map((a) => (a.textContent.includes('Ψυγειο') ? 'Ψ' : 'Π')).join(''));
+  await sort.selectOption({ label: 'Όνομα' });
+  assert.equal(await order(), 'ΠΨ');
+  await sort.selectOption({ label: 'Λήξη εγγύησης' });
+  assert.equal(await order(), 'ΠΨ');                                                                 // το ψυγείο έχει ήδη λήξει
+  await sort.selectOption({ label: 'Ημερομηνία αγοράς' });
+  const bought = await order();
+  await page.reload();
+  await cards.first().waitFor();
+  assert.deepEqual([await sort.evaluate((e) => e.selectedOptions[0].textContent), await order()], ['Ημερομηνία αγοράς', bought]);
+  await page.waitForTimeout(300);
+  await shot('44-library', page);
+  const cdp = await page.context().newCDPSession(page);
+  const swipe = async (x0, x1, y0 = 400, y1 = 404) => {
+    const at = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    await at('touchStart', x0, y0);
+    for (let i = 1; i <= 6; i++) await at('touchMove', x0 + ((x1 - x0) * i) / 6, y0 + ((y1 - y0) * i) / 6);
+    await at('touchEnd');
+    await page.waitForTimeout(250);
+  };
+  const back = page.getByRole('button', { name: 'Πίσω στη βιβλιοθήκη' });
+  await cards.first().click();
+  await back.waitFor();
+  await swipe(120, 320);                                                                             // από τη μέση: τίποτα
+  await swipe(8, 60);                                                                                // μικρή κίνηση: τίποτα
+  await swipe(8, 60, 300, 600);                                                                      // κάθετη κύλιση από την άκρη: τίποτα
+  assert.equal(await back.count(), 1);
+  await swipe(8, 220);
+  await cards.first().waitFor();
+  assert.equal(await back.count(), 0);
+  await swipe(8, 220);                                                                               // στη Βιβλιοθήκη δεν υπάρχει «πίσω»
+  assert.equal(await cards.count(), 2);
+
+  step('εργασίες: αναζήτηση, φίλτρα, ταξινόμηση');
+  await page.goto(`${BASE}#/tasks`);
+  const openList = page.getByRole('region', { name: 'Εκκρεμούν' }).getByRole('link'), doneList = page.getByRole('region', { name: 'Έγιναν' }).getByRole('link');
+  const find = page.getByRole('searchbox', { name: 'Αναζήτηση' });
+  const counts = async () => [await openList.count(), await doneList.count()].join();
+  await openList.first().waitFor();
+  const everything = await counts();
+  await find.fill('λεβητ');
+  await page.getByText('1 αποτέλεσμα', { exact: true }).waitFor();
+  assert.equal(await counts(), '1,0');
+  await openList.first().click();                                                                    // η αναζήτηση μένει όταν γυρνάς
+  await page.getByRole('button', { name: 'Πίσω στις εργασίες' }).click();
+  assert.equal(await find.inputValue(), 'λεβητ');
+  await page.getByRole('button', { name: 'Καθαρισμός', exact: true }).click();
+  await page.getByRole('button', { name: 'Επισκευές' }).click();
+  assert.equal(await openList.count(), 0);
+  assert.ok(await doneList.count() > 0);
+  await page.getByRole('combobox', { name: 'Προϊόν ή χώρος' }).selectOption({ label: 'Πλυντήριο ρούχων' });
+  await page.waitForTimeout(200);
+  await shot('45-tasks-filtered', page);
+  await page.getByRole('button', { name: 'Καθαρισμός', exact: true }).click();
+  assert.equal(await counts(), everything);
+  await page.goto(`${BASE}#/`);
   await page.getByRole('button', { name: 'Ειδοποιήσεις: 1' }).click();
   await page.getByRole('button', { name: /Το ασφαλιστήριο λήγει σε 20 ημέρες/ }).click();
   await page.getByRole('heading', { name: 'Ασφαλιστική Δοκιμή' }).waitFor();                         // πάτημα → το ασφαλιστήριο
-  await page.getByRole('button', { name: 'Πίσω στη βιβλιοθήκη' }).click();
+  await page.goto(`${BASE}#/`);
 
   step('κρυπτογράφηση: στον δίσκο δεν φαίνεται περιεχόμενο');
   const disk = await page.evaluate(async () => {
@@ -660,6 +728,7 @@ async function webFlow(page, files) {
   assert.equal(await tab.locator('#d-notes').inputValue(), 'Καθάρισμα φίλτρου αντλίας κάθε 3 μήνες');
   await tab.waitForTimeout(500);
   await shot('14-ipad', tab);
+  await tab.getByRole('link', { name: 'Σπίτι' }).click();
   await tab.getByRole('link', { name: /Ασφάλεια σπιτιού/ }).click();                                // το ασφαλιστήριο ήρθε με το αντίγραφο, μαζί με το αρχείο του
   await tab.getByText('ΠΕΡ-778899').waitFor();
   const [policyPdf] = await Promise.all([ipad.waitForEvent('page'), tab.getByRole('button', { name: 'Άνοιγμα συμβόλαιο.pdf' }).click()]);

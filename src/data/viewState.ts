@@ -1,13 +1,31 @@
-/** Κατάσταση της λίστας (αναζήτηση, φίλτρα, ταξινόμηση) για όσο είναι ανοιχτή η εφαρμογή — μένει όταν ανοίγεις προϊόν και γυρνάς. */
+/**
+ * Κατάσταση των λιστών (αναζήτηση, φίλτρα, ταξινόμηση): μένει όταν ανοίγεις μια εγγραφή και γυρνάς. Η αναζήτηση και τα φίλτρα
+ * ισχύουν όσο είναι ανοιχτή η εφαρμογή· η ταξινόμηση θυμάται την τελευταία επιλογή σε αυτή τη συσκευή.
+ */
 import { useSyncExternalStore } from 'react';
-import { NO_FILTERS, type Filters, type Sort } from '@/domain/search';
+import { NO_FILTERS, sorts, type Filters, type Sort } from '@/domain/search';
+import { NO_TASK_FILTERS, taskSorts, type TaskFilters, type TaskSort } from '@/domain/taskSearch';
 
-export interface ViewState { query: string; filters: Filters; sort: Sort }
-let state: ViewState = { query: '', filters: NO_FILTERS, sort: 'relevance' };
-const listeners = new Set<() => void>();
-
-export const useViewState = () => useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l); }; }, () => state);
-export function setViewState(patch: Partial<ViewState>) {
-  state = { ...state, ...patch };
-  listeners.forEach((l) => l());
+function listView<F, S extends string>(key: string, filters: F, allowed: readonly S[], fallback: S) {
+  type State = { query: string; filters: F; sort: S };
+  const saved = (): S => { try { const v = localStorage.getItem(key); return allowed.find((s) => s === v) ?? fallback; } catch { return fallback; } };
+  let state: State = { query: '', filters, sort: saved() };
+  const listeners = new Set<() => void>();
+  const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
+  return {
+    use: (): State => useSyncExternalStore(subscribe, () => state),
+    set(patch: Partial<State>) {
+      state = { ...state, ...patch };
+      if (patch.sort) try { localStorage.setItem(key, patch.sort); } catch { /* ισχύει για αυτή τη συνεδρία */ }
+      listeners.forEach((l) => l());
+    },
+  };
 }
+
+const library = listView<Filters, Sort>('manuals-sort-library', NO_FILTERS, sorts, 'relevance');
+export const useViewState = library.use;
+export const setViewState = library.set;
+
+const tasks = listView<TaskFilters, TaskSort>('manuals-sort-tasks', NO_TASK_FILTERS, taskSorts, 'date');
+export const useTaskView = tasks.use;
+export const setTaskView = tasks.set;

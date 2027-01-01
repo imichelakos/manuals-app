@@ -1,11 +1,11 @@
-/** Βιβλιοθήκη → «Ασφάλεια σπιτιού»: μία γραμμή με ό,τι ενδιαφέρει τώρα (λήξη ή πρόσκληση για προσθήκη). */
+/** Σπίτι → «Ασφάλεια σπιτιού»: μία γραμμή με ό,τι ενδιαφέρει τώρα (λήξη ή πρόσκληση για προσθήκη). */
 import { Link } from 'react-router';
 import { usePolicies } from '@/data/policies';
 import { policyState } from '@/domain/policy';
 import { today } from '@/domain/dates';
 import { useDamages } from '@/data/damages';
 import { fmtDate, t } from '@/i18n';
-import { noticeText } from './DamageList';
+import { noticeText } from './noticeText';
 import { IconShield } from '@/components/icons';
 
 export function InsuranceLink() {

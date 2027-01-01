@@ -7,7 +7,7 @@ import { useNavigate } from 'react-router';
 import { getLang, t } from '@/i18n';
 import { sourceUrl } from '@/domain/recyclingTips';
 import { ExternalLink } from '@/components/ExternalLink';
-import { IconBack } from '@/components/icons';
+import { PageBack } from '@/components/PageBack';
 
 const EPA_WARM = 'https://www.epa.gov/system/files/documents/2023-12/warm_containers_packaging_and_non-durable_goods_materials_v16_dec.pdf';
 const CONSERVATREE = 'http://conservatree.org/learn/EnviroIssues/TreeStats.shtml';
@@ -30,7 +30,7 @@ export default function SourcesPage() {
   return (
     <div className="mx-auto max-w-2xl px-4 pb-10 pt-[calc(0.75rem+env(safe-area-inset-top))]">
       <div className="flex items-center gap-1 pb-3">
-        <button type="button" className="icon-btn -ml-2" onClick={() => nav(-1)} aria-label={t('Πίσω')}><IconBack className="text-2xl" /></button>
+        <PageBack label={t('Πίσω')} onBack={() => nav(-1)} />
         <h1 className="text-xl font-extrabold">{t('Πηγές και υπολογισμοί')}</h1>
       </div>
       <div className="flex flex-col gap-4">

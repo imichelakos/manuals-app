@@ -1,4 +1,4 @@
-/** Βιβλιοθήκη → το σπίτι: μία κάρτα με την ασφάλεια και τον χάρτη, μία γραμμή το καθένα. */
+/** Καρτέλα «Σπίτι»: μία κάρτα με την ασφάλεια και τον χάρτη, μία γραμμή το καθένα. */
 import { Link } from 'react-router';
 import { useFloors } from '@/data/floors';
 import { t, tn } from '@/i18n';
@@ -12,9 +12,9 @@ export function HomeCard() {
   return (
     <div className="card mb-3 divide-y divide-line">
       <InsuranceLink />
-      <Link to="/home" className="flex items-center gap-3 px-4 py-3">
+      <Link to="/home/map" className="flex items-center gap-3 px-4 py-3">
         <IconMap className="shrink-0 text-2xl text-accent" />
-        <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold">{t('Το σπίτι μου')}</span><span className="block text-[13px] leading-snug text-ink-2">{text}</span></span>
+        <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold">{t('Χάρτης')}</span><span className="block text-[13px] leading-snug text-ink-2">{text}</span></span>
         <span className="text-ink-3" aria-hidden="true">›</span>
       </Link>
     </div>

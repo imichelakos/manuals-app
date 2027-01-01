@@ -21,9 +21,10 @@ import { Sheet } from '@/components/Sheet';
 import { toast } from '@/components/Toast';
 import { toastDeleted } from '@/components/undoDelete';
 import { useCoverage } from '@/components/insurance/CoverageCard';
-import { noticeText } from '@/components/insurance/DamageList';
+import { noticeText } from '@/components/insurance/noticeText';
 import { damageAppendix, damageCsv, damageKindLabel, damageSpec, type DamageInput } from '@/components/insurance/insuranceDoc';
-import { IconBack, IconCamera, IconCheck, IconPhone, IconPlus, IconUpload } from '@/components/icons';
+import { PageBack } from '@/components/PageBack';
+import { IconCamera, IconCheck, IconPhone, IconPlus, IconUpload } from '@/components/icons';
 
 export default function DamagePage() {
   const { id } = useParams();
@@ -33,7 +34,7 @@ export default function DamagePage() {
   return (
     <div className="mx-auto max-w-2xl px-4 pb-10 pt-[calc(0.5rem+env(safe-area-inset-top))]">
       <div className="flex items-center justify-between">
-        <button type="button" className="icon-btn -ml-2" onClick={back} aria-label={t('Πίσω στην ασφάλεια σπιτιού')}><IconBack className="text-2xl" /></button>
+        <PageBack label={t('Πίσω στην ασφάλεια σπιτιού')} onBack={back} />
         {d && <ConfirmDelete label={t('Διαγραφή ζημιάς')} onConfirm={() => void deleteDamage(d.id).then(() => { toastDeleted(t('Η ζημιά διαγράφηκε'), d.id); back(); })} />}
       </div>
       <h1 className="pb-4 pt-1 text-[28px] font-extrabold leading-tight">{t('Δήλωση ζημιάς')}</h1>

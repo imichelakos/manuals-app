@@ -1,4 +1,4 @@
-/** Βιβλιοθήκη → κάρτα ανακύκλωσης: μπάρα προόδου και τρία πλήθη· κάθε πλήθος είναι και γρήγορο φίλτρο. */
+/** Σπίτι → κάρτα ανακύκλωσης: μπάρα προόδου και τρία πλήθη· κάθε πλήθος ανοίγει τα προϊόντα του στη Βιβλιοθήκη. */
 import type { RecyclingStats } from '@/domain/recycling';
 import { Link } from 'react-router';
 import { locale, t, tn } from '@/i18n';
@@ -26,7 +26,7 @@ const Stat = ({ value, label }: { value: string; label: string }) => (
 
 export type RecyclingFilter = 'recycled' | 'ready' | 'waiting';
 
-export function RecyclingCard({ stats: s, active, onPick }: { stats: RecyclingStats; active: RecyclingFilter | null; onPick: (f: RecyclingFilter) => void }) {
+export function RecyclingCard({ stats: s, onPick }: { stats: RecyclingStats; onPick: (f: RecyclingFilter) => void }) {
   if (!s.total) return null;
   const w = (n: number) => `${(n / s.total) * 100}%`;
   const rows: { key: RecyclingFilter; n: number; label: string; dot: string }[] = [
@@ -51,8 +51,8 @@ export function RecyclingCard({ stats: s, active, onPick }: { stats: RecyclingSt
       </div>
       <div className="mt-2.5 flex flex-wrap gap-1.5">
         {rows.map((r) => (
-          <button key={r.key} type="button" aria-pressed={active === r.key} disabled={!r.n && active !== r.key} onClick={() => onPick(r.key)}
-            className={`flex min-h-9 items-center gap-1.5 rounded-full px-3 text-[13px] transition disabled:opacity-40 ${active === r.key ? 'bg-ink text-bg' : 'bg-surface-2 text-ink-2'}`}>
+          <button key={r.key} type="button" disabled={!r.n} onClick={() => onPick(r.key)}
+            className="flex min-h-9 items-center gap-1.5 rounded-full px-3 text-[13px] transition bg-surface-2 text-ink-2 disabled:opacity-40">
             <span className={`size-2 rounded-full ${r.dot}`} aria-hidden="true" /><span className="font-bold">{r.n}</span> {r.label}
           </button>
         ))}

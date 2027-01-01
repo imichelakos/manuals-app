@@ -10,7 +10,8 @@ import { updateItem } from '@/data/library';
 import { addEstimate, deleteEstimate, updateEstimate, useEstimates } from '@/data/estimates';
 import { useCoverage } from '@/components/insurance/CoverageCard';
 import { AutoField, ConfirmDelete, Switch } from '@/components/controls';
-import { IconBack, IconPlus } from '@/components/icons';
+import { PageBack } from '@/components/PageBack';
+import { IconPlus } from '@/components/icons';
 import { toastDeleted } from '@/components/undoDelete';
 import { compareText, fmtMoney, t } from '@/i18n';
 
@@ -25,7 +26,7 @@ export default function ContentsPage() {
   const unused = suggestions().filter((s) => !estimates.some((e) => e.name === s));
   return (
     <div className="mx-auto max-w-2xl px-4 pb-10 pt-[calc(0.5rem+env(safe-area-inset-top))]">
-      <button type="button" className="icon-btn -ml-2" onClick={() => void nav('/insurance')} aria-label={t('Πίσω στην ασφάλεια σπιτιού')}><IconBack className="text-2xl" /></button>
+      <PageBack label={t('Πίσω στην ασφάλεια σπιτιού')} onBack={() => void nav('/insurance')} />
       <h1 className="pb-1 pt-1 text-[28px] font-extrabold leading-tight">{t('Αξίες περιεχομένου')}</h1>
       <p className="text-[15px] text-ink-2">{t('Σύνολο: {x}', { x: money(c.total) })}</p>
       <p className="pb-4 pt-2 text-[14px] leading-relaxed text-ink-2">{t('Γράψε πόσο κοστίζει σήμερα ένα αντίστοιχο καινούργιο. Αν το αφήσεις κενό, μετρά η τιμή αγοράς. Κλείσε όσα δεν ανήκουν στο περιεχόμενο του σπιτιού.')}</p>

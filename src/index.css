@@ -42,6 +42,7 @@
 
 @layer base {
   html {
+    overscroll-behavior-x: none; /* το «πίσω» με σύρσιμο του Chrome ακολουθεί το ιστορικό· εδώ ισχύει το hooks/useEdgeBack */
     -webkit-font-smoothing: antialiased;
     -webkit-tap-highlight-color: transparent;
     -webkit-text-size-adjust: 100%;

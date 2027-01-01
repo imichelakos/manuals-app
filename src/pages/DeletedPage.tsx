@@ -7,7 +7,7 @@ import { t, tn } from '@/i18n';
 import { ConfirmDelete } from '@/components/controls';
 import { recordText } from '@/components/recordText';
 import { restore } from '@/components/undoDelete';
-import { IconBack } from '@/components/icons';
+import { PageBack } from '@/components/PageBack';
 
 export default function DeletedPage() {
   const entries = useTrash();
@@ -16,7 +16,7 @@ export default function DeletedPage() {
   return (
     <div className="mx-auto max-w-2xl px-4 pb-10 pt-[calc(0.5rem+env(safe-area-inset-top))]">
       <div className="flex items-center justify-between">
-        <button type="button" className="icon-btn -ml-2" onClick={() => void nav('/settings')} aria-label={t('Πίσω στις ρυθμίσεις')}><IconBack className="text-2xl" /></button>
+        <PageBack label={t('Πίσω στις ρυθμίσεις')} onBack={() => void nav('/settings')} />
         {entries.length > 0 && <ConfirmDelete label={t('Οριστική διαγραφή όλων')} onConfirm={() => void purgeRecords(entries.map((e) => e.record.id))} />}
       </div>
       <h1 className="pb-2 pt-1 text-[28px] font-extrabold leading-tight">{t('Πρόσφατα διαγραμμένα')}</h1>

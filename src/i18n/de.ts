@@ -39,7 +39,6 @@ const DE: Record<string, string> = {
   'Φίλτρα': 'Filter',
   'Καθαρισμός': 'Zurücksetzen',
   'Ταξινόμηση': 'Sortieren nach',
-  'Συνάφεια / πρόσφατα': 'Relevanz / neueste',
   'Τελευταία αλλαγή': 'Zuletzt geändert',
   'Όνομα': 'Name',
   'Λήξη εγγύησης': 'Garantieende',
@@ -777,7 +776,6 @@ const DE: Record<string, string> = {
   // χάρτης σπιτιού
   'Κάτοψη': 'Grundriss',
   'Κάτοψη, και πού κλείνει το νερό': 'Grundriss, und wo man das Wasser abdreht',
-  'Το σπίτι μου': 'Mein Zuhause',
   '{n} χώρος': '{n} Raum',
   '{n} χώροι': '{n} Räume',
   '{n} σημείο': '{n} Punkt',
@@ -844,5 +842,14 @@ const DE: Record<string, string> = {
   'Δεν υπάρχει τίποτα εδώ.': 'Hier ist nichts.',
   'Επαναφορά': 'Wiederherstellen',
   'Οριστική διαγραφή: {name}': 'Endgültig löschen: {name}',
+  'Θέλει προσοχή': 'Braucht Aufmerksamkeit',
+  'Σπίτι': 'Zuhause',
+  'Χάρτης': 'Karte',
+  'Πίσω στο σπίτι': 'Zurück zu Zuhause',
+  'Συνάφεια': 'Relevanz',
+  'Εργασία, προϊόν, τεχνικός…': 'Aufgabe, Produkt, Techniker…',
+  'Επισκευές': 'Reparaturen',
+  'Συντηρήσεις': 'Wartungen',
+  'Όλες οι εργασίες': 'Alle Aufgaben',
 };
 export default DE;

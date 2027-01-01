@@ -107,3 +107,9 @@ test('search: η κατηγορία βρίσκεται με τη λέξη που
   const english = buildIndex([fridge, washer], { compare: new Intl.Collator('en-GB').compare, label: (x) => (x === 'Κουζίνα' ? 'Kitchen' : x) });
   assert.deepEqual(search(english, { query: 'kitchen', filters: NO_FILTERS, sort: 'relevance', today: TODAY }).map((i) => i.brand), ['Samsung']);
 });
+
+test('ταξινόμηση κατά μάρκα και ημερομηνία αγοράς: όσα δεν έχουν στοιχείο μένουν στο τέλος', () => {
+  const list = [mk({ name: 'Α', brand: '' }, 1), mk({ name: 'Β', brand: 'Miele', purchase: { date: '2024-01-01' } }, 2), mk({ name: 'Γ', brand: 'Bosch', purchase: { date: '2026-01-01' } }, 3), mk({ name: 'Δ', brand: 'Bosch' }, 4)];
+  const by = (sort: 'brand' | 'bought') => search(buildIndex(list, { compare: new Intl.Collator('el-GR').compare, label: (x) => x }), { query: '', filters: NO_FILTERS, sort, today: TODAY }).map((i) => i.name).join('');
+  assert.deepEqual([by('brand'), by('bought').slice(0, 2)], ['ΓΔΒΑ', 'ΓΒ']);
+});
