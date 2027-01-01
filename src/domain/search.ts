@@ -8,6 +8,7 @@
 import { groupOf, type GroupId } from './groups';
 import { categoryById, type CategoryId } from './categories';
 import { displayName, hasDigitalManual, hasReceipt, type Item } from './model';
+import { roomLabeler, sameRoom } from './rooms';
 import { isMissing, missingKinds, type Missing } from './missing';
 import { field as f, matchFields, queryWords, type Field } from './match';
 import { fold } from './text';
@@ -88,7 +89,7 @@ function passes(i: Item, f: Filters, todayIso: IsoDate, skip?: keyof Filters): b
   if (skip !== 'paper' && f.paper !== 'any' && i.paper !== f.paper) return false;
   if (skip !== 'groups' && f.groups.length && !f.groups.includes(groupOf(i) as GroupId)) return false;
   if (skip !== 'brands' && f.brands.length && !f.brands.includes(brandKey(i.brand))) return false;
-  if (skip !== 'rooms' && f.rooms.length && !f.rooms.includes(i.room)) return false;
+  if (skip !== 'rooms' && f.rooms.length && !f.rooms.some((r) => sameRoom(r, i.room))) return false;
   if (skip !== 'tags' && f.tags.length && !f.tags.some((t) => i.tags.includes(t))) return false;
   if (skip !== 'missing' && f.missing.length && !f.missing.some((k) => isMissing(i, k))) return false;
   return true;
@@ -165,7 +166,8 @@ export function facets(index: SearchIndex, p: Omit<SearchParams, 'sort'>): Facet
     inc(spellings.get(k) ?? spellings.set(k, new Map()).get(k)!, i.brand.trim());
   }
   for (const [k, m] of spellings) out.brands.get(k)!.label = [...m.entries()].sort((a, b) => b[1] - a[1])[0]![0];
-  for (const i of only('rooms')) if (i.room) inc(out.rooms, i.room);
+  const inRooms = only('rooms'), room = roomLabeler(index.entries.map((e) => e.item.room));
+  for (const i of inRooms) if (i.room.trim()) inc(out.rooms, room(i.room));
   for (const i of only('tags')) for (const t of i.tags) inc(out.tags, t);
   for (const i of only('missing')) for (const k of missingKinds) if (isMissing(i, k)) inc(out.missing, k);
   return out;

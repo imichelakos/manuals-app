@@ -6,6 +6,8 @@
 import { useTechnicians } from '@/data/technicians';
 import { useMemo, useState } from 'react';
 import { claimFor, type ClaimField, type ClaimKind } from '@/domain/claim';
+import { boughtProtections, partUntil } from '@/domain/warranty';
+import { TermsLink } from './BoughtProtection';
 import { today } from '@/domain/dates';
 import { displayName, type Item } from '@/domain/model';
 import { updateItem } from '@/data/library';
@@ -37,6 +39,7 @@ export function ClaimSheet({ item, onClose }: { item: Item; onClose: () => void 
   const history = useMemo(() => historyOf(tasks.filter((x) => x.itemId === item.id)), [tasks, item.id]);
   // κλειστό από προεπιλογή: επισκευή από τρίτο, κόστος και όνομα τεχνικού φεύγουν μόνο αν το ζητήσει ο χρήστης
   const [withHistory, setWithHistory] = useState(false);
+  const protections = useMemo(() => boughtProtections(item, day), [item, day]);
   const claim = useMemo(() => claimFor(item, kind, day), [item, kind, day]);
 
   const create = async () => {
@@ -77,6 +80,19 @@ export function ClaimSheet({ item, onClose }: { item: Item; onClose: () => void 
       <p className="mb-3 text-[15px] leading-relaxed text-ink-2">{t('Ένα PDF με όλα τα στοιχεία, για το κατάστημα ή την ασφάλεια.')}</p>
       <Segmented label={t('Για τι χρειάζεται')} value={kind} onChange={setKind}
         options={[['warranty', t('Εγγύηση')], ['return', t('Επιστροφή')], ['insurance', t('Ασφάλεια')]]} />
+
+      {protections.map((p) => {
+        const until = partUntil(item, p);
+        return (
+          <section key={p.id} className="mt-3 rounded-2xl bg-accent-soft p-3.5" aria-label={t('Προστασία που αγόρασες')}>
+            <p className="text-[13px] font-bold text-accent">{t('Προστασία που αγόρασες')}</p>
+            <p className="break-words text-[15px] font-semibold">{p.name}</p>
+            <p className="break-words text-[14px] leading-snug">{[p.note, until ? t('έως {d}', { d: fmtDate(until) }) : t('Δεν έχεις γράψει πόσο διαρκεί.')].filter(Boolean).join(' · ')}</p>
+            <p className="mt-1 text-[14px] leading-snug">{t('Δες πρώτα αν καλύπτει αυτό που έπαθε.')}</p>
+            <TermsLink item={item} part={p} />
+          </section>
+        );
+      })}
 
       <ul className="mt-3 divide-y divide-line">
         {claim.checks.map((c) => <CheckRow key={c.field} item={item} field={c.field} present={c.present} until={claim.warranty.until} expired={claim.warranty.state === 'expired'} receipts={claim.receipts.length} />)}

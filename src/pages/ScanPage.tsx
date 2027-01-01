@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { CATEGORIES, type CategoryId } from '@/domain/categories';
-import { newProduct, newId, type Item, type LinkRef } from '@/domain/model';
+import { displayName, newProduct, newId, type Item, type LinkRef } from '@/domain/model';
 import type { CodePayload } from '@/domain/codes';
 import { QrButton, noLinkMessage } from '@/components/QrButton';
 import { suggestCategory } from '@/domain/categorySuggest';
@@ -201,7 +201,9 @@ function Review({ preview, result, onSaved, onRetake }: { preview: string | null
   const { found, codes } = result;
   const [brand, setBrand] = useState(found.brands[0] ?? '');
   const [model, setModel] = useState(found.models[0] ?? '');
-  const [name, setName] = useState(found.productWord);
+  // χωρίς δικό του όνομα ακολουθεί μάρκα και μοντέλο· αποθηκεύεται κενό, ώστε να τα ακολουθεί και μετά (displayName)
+  const [typed, setName] = useState<string | null>(found.productWord || null);
+  const name = typed ?? '', auto = displayName({ name: '', brand, model });
   // κατηγορία: προτείνεται από όνομα / μάρκα / μοντέλο / κείμενο και ακολουθεί τις αλλαγές τους, μέχρι να τη διαλέξει ο χρήστης
   const library = useItems();
   const [chosenCategory, setCategory] = useState<CategoryId | null>(null);
@@ -272,7 +274,7 @@ function Review({ preview, result, onSaved, onRetake }: { preview: string | null
         </div>
         <div>
           <label className="label" htmlFor="sc-name">{t('Όνομα')} <span className="font-normal text-ink-3">({t('προαιρετικό')})</span></label>
-          <input id="sc-name" className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('π.χ. Πλυντήριο ρούχων')} />
+          <input id="sc-name" className="input" value={typed ?? auto} onChange={(e) => setName(e.target.value)} onBlur={() => { if (!name.trim()) setName(null); }} placeholder={t('π.χ. Πλυντήριο ρούχων')} />
         </div>
         <div>
           <label className="label" htmlFor="sc-cat">{t('Κατηγορία')}</label>

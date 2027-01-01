@@ -71,7 +71,7 @@ export function ReceiptItems({ item, fields, receiptId, onDone }: { item: Item; 
           </li>
         )))}
       </ul>
-      {choices.some((c) => c.startsWith('of-')) && <p className="mb-3 text-[13px] leading-relaxed text-ink-2">{t('Η προστασία μπαίνει στις «Εγγυήσεις για μέρη». Γράψε εκεί πόσο διαρκεί.')}</p>}
+      {choices.some((c) => c.startsWith('of-')) && <p className="mb-3 text-[13px] leading-relaxed text-ink-2">{t('Η προστασία μπαίνει στην εγγύηση του προϊόντος. Εκεί θα βρεις τι είναι και πού γράφονται οι όροι της.')}</p>}
       <button type="button" className="btn btn-primary w-full" disabled={busy || (!mine && !fresh)} onClick={() => void apply()}>
         {busy ? t('Αποθήκευση…') : mine && fresh ? tn(fresh, 'Συμπλήρωση και {n} νέα καρτέλα', 'Συμπλήρωση και {n} νέες καρτέλες') : fresh ? tn(fresh, '{n} νέα καρτέλα', '{n} νέες καρτέλες') : t('Συμπλήρωση της καρτέλας')}
       </button>

@@ -80,3 +80,11 @@ function productUrl(p: Subject, engine: SearchEngine, term: string): string | nu
 export const priceSearchUrl = (p: Subject, engine: SearchEngine, lang: string): string | null => productUrl(p, engine, PRICE_TERMS[lang] ?? PRICE_TERMS.en!);
 /** Πόσο πωλείται μεταχειρισμένο. */
 export const usedPriceUrl = (p: Subject, engine: SearchEngine, lang: string): string | null => productUrl(p, engine, USED_TERMS[lang] ?? USED_TERMS.en!);
+const TERMS_TERMS: Record<string, string> = { el: 'όροι κάλυψη', fr: 'conditions de garantie', de: 'Garantiebedingungen', it: 'condizioni di garanzia', es: 'condiciones de garantía', en: 'warranty terms' };
+/** Οι όροι μιας προστασίας που αγοράστηκε («ProtectionPlus» → «Protection Plus»), στη μάρκα ή, χωρίς μάρκα, στο κατάστημα. */
+export function termsSearchUrl(p: { brand: string; store: string; name: string }, engine: SearchEngine, lang: string): string | null {
+  const name = p.name.trim().replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2'), who = p.brand.trim() || p.store.trim();
+  if (!name) return null;
+  const subject = who && !name.toLowerCase().startsWith(who.toLowerCase()) ? `${who} ${name}` : name;
+  return ENGINES[engine].url + encodeURIComponent(`${subject} ${TERMS_TERMS[lang] ?? TERMS_TERMS.en!}`);
+}

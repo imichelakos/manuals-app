@@ -4,6 +4,7 @@ import { blobStore } from '@/data/blobs';
 import { updateFloor } from '@/data/floors';
 import type { Floor, HomePoint } from '@/domain/floor';
 import { newId, type Attachment } from '@/domain/model';
+import { roomLabeler, roomNames } from '@/domain/rooms';
 import { t } from '@/i18n';
 import { ConfirmDelete, FilePick, IMAGE_TYPES } from '@/components/controls';
 import { FileRow, storeFiles } from '@/components/FileRow';
@@ -19,7 +20,7 @@ export function PointSheet({ floor, point, room, onClose }: { floor: Floor; poin
   const { open, viewer } = useFileViewer();
   const saved = floor.attachments.find((a) => a.id === p.photo);
   const SUGGESTIONS = [t('Διακόπτης νερού'), t('Ηλεκτρικός πίνακας'), t('Παροχή αερίου'), t('Λέβητας'), t('Πυροσβεστήρας')];
-  const rooms = [...new Set([...floor.rooms.map((r) => r.name), p.room].filter(Boolean))];
+  const rooms = roomNames(floor.rooms.map((r) => r.name), [p.room]);
 
   /** Γράφει το σημείο (ή το αφαιρεί) και σβήνει τη φωτογραφία που δεν χρησιμοποιείται πια. */
   const write = async (next: HomePoint | null, added?: Attachment) => {
@@ -50,7 +51,7 @@ export function PointSheet({ floor, point, room, onClose }: { floor: Floor; poin
         </div>
         <div>
           <label className="label" htmlFor="pt-room">{t('Χώρος')}</label>
-          <select id="pt-room" className="input" value={p.room} onChange={(e) => setP({ ...p, room: e.target.value })}>
+          <select id="pt-room" className="input" value={roomLabeler(rooms)(p.room)} onChange={(e) => setP({ ...p, room: e.target.value })}>
             <option value="">—</option>
             {rooms.map((r) => <option key={r} value={r}>{r}</option>)}
           </select>

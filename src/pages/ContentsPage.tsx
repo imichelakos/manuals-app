@@ -3,6 +3,7 @@
  * εκτιμήσεις για όσα δεν καταγράφονται ένα ένα. Κάθε αλλαγή αποθηκεύεται μόνη της.
  */
 import { Link, useNavigate } from 'react-router';
+import { roomNames, sameRoom } from '@/domain/rooms';
 import { displayName } from '@/domain/model';
 import type { ValueLine } from '@/domain/coverage';
 import { amountInput, parseAmount } from '@/domain/currency';
@@ -23,7 +24,7 @@ export default function ContentsPage() {
   const c = useCoverage();
   const estimates = useEstimates();
   const money = (n: number) => fmtMoney(n, c.currency);
-  const rooms = [...new Set(c.lines.map((l) => l.item.room.trim()))].sort((a, b) => (a === '' ? 1 : b === '' ? -1 : compareText(a, b)));
+  const rooms = [...roomNames(c.lines.map((l) => l.item.room)).sort(compareText), ''];
   const unused = suggestions().filter((s) => !estimates.some((e) => e.name === s));
   return (
     <div className="mx-auto max-w-2xl px-4 pb-10 pt-[calc(0.5rem+env(safe-area-inset-top))]">
@@ -58,11 +59,11 @@ export default function ContentsPage() {
             <button type="button" className="chip" onClick={() => void addEstimate('')}><IconPlus />{t('Άλλο')}</button>
           </div>
         </section>
-        {rooms.map((room) => (
+        {rooms.filter((room) => c.lines.some((l) => sameRoom(l.item.room, room))).map((room) => (
           <section key={room} className="card p-5" aria-label={room || t('Χωρίς χώρο')}>
             <h2 className="section-title">{room || t('Χωρίς χώρο')}</h2>
             <ul className="mt-1 divide-y divide-line">
-              {c.lines.filter((l) => l.item.room.trim() === room).map((l) => <ItemValue key={l.item.id} l={l} currency={c.currency} />)}
+              {c.lines.filter((l) => sameRoom(l.item.room, room)).map((l) => <ItemValue key={l.item.id} l={l} currency={c.currency} />)}
             </ul>
           </section>
         ))}

@@ -5,6 +5,7 @@ import { useAllItems, useItems } from '@/data/library';
 import { useTasks } from '@/data/tasks';
 import { useTechnicians } from '@/data/technicians';
 import { setTaskView, useTaskView } from '@/data/viewState';
+import { roomNames } from '@/domain/rooms';
 import { today } from '@/domain/dates';
 import { displayName } from '@/domain/model';
 import { dueIn, openTasks, remindable, taskKinds, type Task } from '@/domain/task';
@@ -98,7 +99,7 @@ function PlaceFilter({ tasks, filters: f, onChange }: { tasks: Task[]; filters: 
   const items = useAllItems();
   const used = new Set(tasks.map((x) => x.itemId));
   const withTasks = items.filter((i) => used.has(i.id));
-  const rooms = [...new Set([...tasks.filter((x) => !x.itemId).map((x) => x.room.trim()), ...withTasks.map((i) => i.room.trim())])].filter(Boolean).sort(compareText);
+  const rooms = roomNames(tasks.filter((x) => !x.itemId).map((x) => x.room), withTasks.map((i) => i.room)).sort(compareText);
   const names = withTasks.map((i) => ({ id: i.id, name: displayName(i) || t('Χωρίς όνομα') })).sort((a, b) => compareText(a.name, b.name));
   if (!rooms.length && !names.length) return null;
   const value = f.itemId ? ITEM + f.itemId : f.room ? ROOM + f.room : '';

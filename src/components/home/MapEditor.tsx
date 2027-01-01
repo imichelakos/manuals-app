@@ -2,6 +2,8 @@
 import { useState } from 'react';
 import { deleteFloor, updateFloor } from '@/data/floors';
 import { addRooms, canPlace, placeRoom, type Floor, type PlacedRoom, type Rect } from '@/domain/floor';
+import { useRooms } from '@/data/rooms';
+import { sameRoom } from '@/domain/rooms';
 import { t } from '@/i18n';
 import { AutoField, ConfirmDelete } from '@/components/controls';
 import { toast } from '@/components/Toast';
@@ -12,15 +14,16 @@ import { FloorMap, type RoomInfo } from './FloorMap';
 export function MapEditor({ floor, unplaced, info, onDone }: { floor: Floor; unplaced: string[]; info: (name: string) => RoomInfo; onDone: () => void }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [name, setName] = useState('');
+  const { label } = useRooms();
   const room = floor.rooms.find((r) => r.name === selected);
   const change = (rooms: (cur: PlacedRoom[]) => PlacedRoom[]) => void updateFloor(floor.id, (f) => ({ ...f, rooms: rooms(f.rooms) }));
   const add = (value: string) => {
-    const v = value.trim().slice(0, 300);
+    const v = label(value).slice(0, 300);
     if (!v) return;
-    if (floor.rooms.some((r) => r.name === v)) toast(t('Ο χώρος υπάρχει ήδη στον όροφο.'), 'error');
+    if (floor.rooms.some((r) => sameRoom(r.name, v))) toast(t('Ο χώρος υπάρχει ήδη στον όροφο.'), 'error');
     else if (addRooms(floor.rooms, [v]).length === floor.rooms.length) toast(t('Δεν υπάρχει ελεύθερη θέση στον χάρτη.'), 'error');
     else { change((c) => addRooms(c, [v])); setName(''); }
-    setSelected(v);
+    setSelected(floor.rooms.find((r) => sameRoom(r.name, v))?.name ?? v);
   };
   const step = (label: string, sign: string, d: Partial<Rect>) => {
     if (!room) return null;

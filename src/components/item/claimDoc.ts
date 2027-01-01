@@ -1,4 +1,5 @@
 /** Το περιεχόμενο του PDF «Κάτι χάλασε;» στη γλώσσα της εφαρμογής: στοιχεία της καρτέλας + ό,τι έγραψε ο χρήστης. */
+import { boughtProtections, partUntil } from '@/domain/warranty';
 import type { HistoryRow } from '@/domain/task';
 import { costText, taskKindLabel } from '@/components/tasks/taskText';
 import { technicianNames, type Technician } from '@/domain/technician';
@@ -27,6 +28,7 @@ export function claimSpec({ item, kind, claim, problem, today, files, history, t
   const bought = rows([
     [t('Ημερομηνία αγοράς'), purchase.date && fmtDate(purchase.date)], [t('Κατάστημα'), purchase.store], [t('Τιμή'), priceText(item)],
     [t('Εγγύηση έως'), kind !== 'insurance' && claim.warranty.until ? fmtDate(claim.warranty.until) : undefined],
+    [t('Προστασία που αγόρασες'), kind === 'insurance' ? undefined : boughtProtections(item, today).map((p) => { const until = partUntil(item, p); return [p.name, until && t('έως {d}', { d: fmtDate(until) })].filter(Boolean).join(', '); }).join('\n')],
     [t('Σημείωση εγγύησης'), kind === 'warranty' ? item.warranty.note : undefined],
   ]);
   const blocks: PdfBlock[] = [

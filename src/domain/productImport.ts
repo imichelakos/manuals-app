@@ -9,6 +9,7 @@ import { isValid, toIso, type IsoDate } from './dates';
 import { findCategory } from './identify';
 import { columnFields } from './lexicon';
 import { emptyItem, type Item } from './model';
+import { roomLabeler } from './rooms';
 import { norm } from './text';
 
 export const importFields = [
@@ -87,7 +88,7 @@ export function planImport(table: ImportTable, library: Item[], o: ImportOptions
   };
   // φάκελοι σε στήλη είδους («Folder» / «Item»): δεν είναι προϊόντα
   const kind = table.headers.findIndex((_, i) => { const v = new Set(table.rows.map((r) => r[i]!.toLowerCase())); return v.has('folder') && v.has('item'); });
-  const same = duplicates(library);
+  const same = duplicates(library), room = roomLabeler(library.map((i) => i.room), table.rows.map((row) => one(row, 'room')));
   const plan: ImportPlan = { items: [], existing: [], ignored: 0 };
   for (const row of table.rows) {
     const name = one(row, 'name'), brand = one(row, 'brand'), model = one(row, 'model');
@@ -103,7 +104,7 @@ export function planImport(table: ImportTable, library: Item[], o: ImportOptions
       ...o.targets.flatMap((t, i) => (t === 'note' && row[i] ? [`${table.headers[i] || i + 1}: ${row[i]}`] : [])),
     ];
     const item: Item = {
-      ...emptyItem(o.now), name, brand, model, serial: one(row, 'serial'), category, room: one(row, 'room'),
+      ...emptyItem(o.now), name, brand, model, serial: one(row, 'serial'), category, room: room(one(row, 'room')),
       tags: [...new Set(tags)].slice(0, 30), notes: [...new Set(notes)].join('\n').slice(0, 20_000),
       purchase: { date: readDate(one(row, 'date'), o.order), store: one(row, 'store') || undefined, price: price?.amount, currency: price?.currency },
       // χωρίς εγγύηση στο αρχείο δεν υποθέτουμε καμία: θα έφερνε ψεύτικες υπενθυμίσεις

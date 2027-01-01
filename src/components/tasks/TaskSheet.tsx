@@ -2,6 +2,7 @@
 import { useId, useState } from 'react';
 import { useAllItems } from '@/data/library';
 import { saveTask, updateTask } from '@/data/tasks';
+import { useRooms } from '@/data/rooms';
 import { linkTechnicians, useTechnicians } from '@/data/technicians';
 import { currentTechnicians, technicianFields, type TaskTechnician } from '@/domain/technician';
 import { addMonths, today } from '@/domain/dates';
@@ -28,7 +29,8 @@ export function TaskSheet({ task, preset, onClose }: { task?: Task; preset?: Par
   const [technicians, setTechnicians] = useState(() => currentTechnicians(f, catalogue).map(({ id, name, phone }): TaskTechnician => ({ id, name, phone })));
   const [busy, setBusy] = useState(false);
   const set = (p: Partial<Task>) => setF((c) => ({ ...c, ...p }));
-  const rooms = [...new Set([...items.map((i) => i.room.trim()), f.room].filter(Boolean))].sort(compareText);
+  const known = useRooms(), room = known.label(f.room);
+  const rooms = room && !known.names.includes(room) ? [room, ...known.names] : known.names;
   const names = items.map((i) => ({ id: i.id, name: displayName(i) || t('Χωρίς όνομα') })).sort((a, b) => compareText(a.name, b.name));
   const orphan = f.itemId && !items.some((i) => i.id === f.itemId);
 
@@ -62,7 +64,7 @@ export function TaskSheet({ task, preset, onClose }: { task?: Task; preset?: Par
         </div>
         <div>
           <label className="label" htmlFor={`${id}-place`}>{t('Προϊόν ή χώρος')}</label>
-          <select id={`${id}-place`} className="input" value={f.itemId ?? (f.room ? ROOM + f.room : '')}
+          <select id={`${id}-place`} className="input" value={f.itemId ?? (room ? ROOM + room : '')}
             onChange={(e) => { const v = e.target.value; set(v.startsWith(ROOM) ? { itemId: undefined, room: v.slice(ROOM.length) } : { itemId: v || undefined, room: '' }); }}>
             <option value="">{t('Γενικά για το σπίτι')}</option>
             {orphan && <option value={f.itemId}>{t('Το προϊόν διαγράφηκε')}</option>}

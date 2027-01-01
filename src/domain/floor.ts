@@ -5,6 +5,7 @@
  */
 import { z } from 'zod';
 import { attachmentSchema, idSchema, newId, short } from './model';
+import { roomKey, roomNames, sameRoom } from './rooms';
 
 export const COLS = 6;
 export const MAX_ROWS = 40;
@@ -58,7 +59,7 @@ export const placeRoom = (rooms: PlacedRoom[], name: string, r: Rect): PlacedRoo
 export function addRooms(rooms: PlacedRoom[], names: string[], size: { w: number; h: number } = { w: 3, h: 2 }): PlacedRoom[] {
   const out = [...rooms];
   for (const name of names) {
-    if (!name || out.some((r) => r.name === name)) continue;
+    if (!name || out.some((r) => sameRoom(r.name, name))) continue;
     search: for (let y = 0; y + size.h <= MAX_ROWS; y++) {
       for (let x = 0; x + size.w <= COLS; x++) {
         const r = { x, y, ...size };
@@ -73,6 +74,6 @@ export const rowsOf = (rooms: PlacedRoom[]): number => rooms.reduce((n, r) => Ma
 
 /** Χώροι που χρησιμοποιούνται σε προϊόντα και δεν έχουν μπει σε κανέναν όροφο. */
 export function unplacedRooms(used: string[], floors: Pick<Floor, 'rooms'>[]): string[] {
-  const placed = new Set(floors.flatMap((f) => f.rooms.map((r) => r.name)));
-  return [...new Set(used.map((r) => r.trim()))].filter((r) => r && !placed.has(r));
+  const placed = new Set(floors.flatMap((f) => f.rooms.map((r) => roomKey(r.name))));
+  return roomNames(used).filter((r) => !placed.has(roomKey(r)));
 }

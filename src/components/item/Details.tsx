@@ -1,12 +1,14 @@
 /** Στοιχεία προϊόντος (όνομα, μάρκα, μοντέλο, σειριακός, κατηγορία, χώρος, ετικέτες) και ελεύθερες σημειώσεις. */
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { CATEGORIES, categoryById, type CategoryId } from '@/domain/categories';
 import { suggestCategory } from '@/domain/categorySuggest';
 import { GROUP_IDS, GROUP_LABELS, suggestGroup, type GroupId } from '@/domain/groups';
-import type { Item } from '@/domain/model';
+import { displayName, type Item } from '@/domain/model';
 import { updateItem, useItems } from '@/data/library';
-import { compareText, t } from '@/i18n';
+import { t } from '@/i18n';
+import { useRooms } from '@/data/rooms';
 import { AutoField } from '@/components/controls';
+import { RoomSelect } from '@/components/RoomSelect';
 import { FieldSuggestions } from './ReceiptReading';
 import { SerialScan } from './SerialScan';
 import { CategoryIcon } from '@/components/categoryIcons';
@@ -31,7 +33,7 @@ function DetailsSummary({ item, serials, onEdit }: { item: Item; serials?: strin
   const rows: [string, string, boolean?][] = [
     [t('Μάρκα'), item.brand], [t('Μοντέλο'), item.model], [t('Σειριακός αριθμός'), item.serial, true],
     ...(item.sku ? [[t('Κωδικός προϊόντος (SKU)'), item.sku] as [string, string]] : []),
-    [t('Κατηγορία'), t(categoryById(item.category).label)], [t('Χώρος'), item.room],
+    [t('Κατηγορία'), t(categoryById(item.category).label)], [t('Χώρος'), useRooms().label(item.room)],
     [t('Ομάδα'), group ? t(GROUP_LABELS[group]) : ''], [t('Ετικέτες'), item.tags.join(', ')],
   ];
   return (
@@ -54,8 +56,6 @@ function DetailsSummary({ item, serials, onEdit }: { item: Item; serials?: strin
 
 function DetailsForm({ item, serials, onDone }: { item: Item; serials?: string[]; onDone: () => void }) {
   const items = useItems();
-  const rooms = [...new Set(items.map((i) => i.room).filter(Boolean))].sort(compareText);
-  const listId = useId();
   // πρόταση μόνο όταν δεν έχει μπει κατηγορία («Άλλο»): δεν αλλάζει ποτέ μόνη της κάτι που διάλεξε ο χρήστης
   const suggested = item.category === 'other' ? suggestCategory(item, items) : null;
   const autoGroup = suggestGroup(item);
@@ -73,7 +73,7 @@ function DetailsForm({ item, serials, onDone }: { item: Item; serials?: string[]
         <h2 className="section-title">{t('Στοιχεία')}</h2>
         <button type="button" className="btn btn-ghost -my-2 -mr-3 min-h-9 px-3 text-sm" onClick={onDone}>{t('Τέλος')}</button>
       </div>
-      {field('name', t('Όνομα'), { placeholder: t('π.χ. Πλυντήριο ρούχων') })}
+      {field('name', t('Όνομα'), { placeholder: displayName({ ...item, name: '' }) || t('π.χ. Πλυντήριο ρούχων') })}
       <div className="grid grid-cols-2 gap-3">
         {field('brand', t('Μάρκα'))}
         {field('model', t('Μοντέλο'), { code: true })}
@@ -101,8 +101,7 @@ function DetailsForm({ item, serials, onDone }: { item: Item; serials?: string[]
         </div>
         <div>
           <label className="label" htmlFor="d-room">{t('Χώρος')}</label>
-          <AutoField id="d-room" value={item.room} list={listId} placeholder={t('π.χ. Κουζίνα')} onCommit={(v) => set({ room: v.trim() })} />
-          <datalist id={listId}>{rooms.map((r) => <option key={r} value={r} />)}</datalist>
+          <RoomSelect id="d-room" value={item.room} onChange={(room) => set({ room })} />
         </div>
       </div>
       <div>

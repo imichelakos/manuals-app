@@ -41,6 +41,10 @@ export function coveredParts(i: Pick<Item, 'purchase' | 'warranty'>, todayIso: I
   return (i.warranty.parts ?? []).filter((p) => { const s = partInfo(i, p, todayIso).state; return s === 'active' || s === 'expiring'; });
 }
 
+/** Προστασίες που αγοράστηκαν και δεν έχουν λήξει· και όσες δεν ξέρουμε ακόμη πόσο διαρκούν. */
+export const boughtProtections = (i: Pick<Item, 'purchase' | 'warranty'>, todayIso: IsoDate): WarrantyPart[] =>
+  (i.warranty.parts ?? []).filter((p) => p.kind === 'protection' && partInfo(i, p, todayIso).state !== 'expired');
+
 /** Ποιες εγγυήσεις λήγουν σε κάθε μήνα, από τον τρέχοντα και για `count` μήνες· οι μήνες χωρίς λήξη μένουν κενοί. */
 export function expiryMonths<T extends Pick<Item, 'purchase' | 'warranty'>>(items: T[], today: IsoDate, count: number): { month: string; items: T[] }[] {
   const months = Array.from({ length: count }, (_, i) => ({ month: addMonths(`${today.slice(0, 7)}-01`, i)!.slice(0, 7), items: [] as T[] }));
