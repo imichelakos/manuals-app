@@ -1,6 +1,7 @@
 /** Το περιεχόμενο του PDF «Κάτι χάλασε;» στη γλώσσα της εφαρμογής: στοιχεία της καρτέλας + ό,τι έγραψε ο χρήστης. */
 import type { HistoryRow } from '@/domain/task';
 import { costText, taskKindLabel } from '@/components/tasks/taskText';
+import { technicianNames, type Technician } from '@/domain/technician';
 import type { Claim, ClaimKind } from '@/domain/claim';
 import { currencyOf } from '@/domain/currency';
 import type { IsoDate } from '@/domain/dates';
@@ -13,8 +14,8 @@ export const claimTitle = (kind: ClaimKind): string =>
 
 export const priceText = (item: Item): string | undefined => (item.purchase.price === undefined ? undefined : fmtMoney(item.purchase.price, currencyOf(item.purchase)));
 
-export function claimSpec({ item, kind, claim, problem, today, files, history }: {
-  item: Item; kind: ClaimKind; claim: Claim; problem: string; today: IsoDate; files: PdfAppendix[]; history: HistoryRow[];
+export function claimSpec({ item, kind, claim, problem, today, files, history, technicians }: {
+  item: Item; kind: ClaimKind; claim: Claim; problem: string; today: IsoDate; files: PdfAppendix[]; history: HistoryRow[]; technicians: Technician[];
 }): PdfSpec {
   const title = claimTitle(kind);
   const { purchase } = item;
@@ -35,7 +36,7 @@ export function claimSpec({ item, kind, claim, problem, today, files, history }:
     ...(bought.length ? [{ type: 'heading', text: t('Η αγορά') } as const, { type: 'rows', rows: bought } as const] : []),
     ...(history.length ? [{ type: 'heading', text: t('Ιστορικό εργασιών') } as const,
       { type: 'table', columns: [{ title: t('Ημερομηνία'), width: 0.22 }, { title: t('Τι'), width: 0.58 }, { title: t('Κόστος'), width: 0.2, right: true }],
-        rows: history.map(({ task, entry }) => [fmtDate(entry.date), [task.title, [taskKindLabel(task.kind), task.technician, entry.note].filter(Boolean).join(' · ')].join('\n'), costText([entry]) || '—']) } as const] : []),
+        rows: history.map(({ task, entry }) => [fmtDate(entry.date), [task.title, [taskKindLabel(task.kind), technicianNames(task, technicians), entry.note].filter(Boolean).join(' · ')].join('\n'), costText([entry]) || '—']) } as const] : []),
     ...(files.length ? [{ type: 'heading', text: t('Συνημμένα') } as const, { type: 'text', text: files.map((f, i) => `${i + 1}. ${f.caption}`).join('\n') } as const] : []),
   ];
   return { title: `${title}: ${displayName(item)}`, lang: getLang(), blocks, appendix: files, footer: title };

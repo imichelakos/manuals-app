@@ -20,6 +20,7 @@ const MapPage = lazy(() => import('@/pages/MapPage'));
 const InsurancePage = lazy(() => import('@/pages/InsurancePage'));
 const TasksPage = lazy(() => import('@/pages/TasksPage'));
 const TaskPage = lazy(() => import('@/pages/TaskPage'));
+const TechniciansPage = lazy(() => import('@/pages/TechniciansPage'));
 const SourcesPage = lazy(() => import('@/pages/SourcesPage'));
 import { Toasts } from '@/components/Toast';
 import { SharedInboxSheet } from '@/components/SharedInboxSheet';
@@ -64,6 +65,7 @@ export default function App() {
           <Route path="/insurance/damage/:id" element={<DamagePage />} />
           <Route path="/insurance/contents" element={<ContentsPage />} />
           <Route path="/tasks" element={<TasksPage />} />
+          <Route path="/technicians" element={<TechniciansPage />} />
           <Route path="/tasks/:id" element={<TaskPage />} />
           <Route path="/sources" element={<SourcesPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
@@ -84,6 +86,7 @@ const tab = ({ isActive }: { isActive: boolean }) =>
 
 /** ασφάλεια, ζημιές και χάρτης ανήκουν στο «Σπίτι» */
 const inHome = (pathname: string) => pathname.startsWith('/home') || pathname.startsWith('/insurance');
+const inTasks = (pathname: string) => pathname.startsWith('/tasks') || pathname === '/technicians';
 /** κουκκίδα όταν μια ζημιά περιμένει ειδοποίηση της ασφαλιστικής: έχει προθεσμία και δεν φαίνεται αλλού */
 function HomeIcon() {
   const urgent = useDamages().some((d) => noticeText(d) !== null);
@@ -105,7 +108,7 @@ function Tabs() {
           <IconScan />
         </NavLink>
         <div className="flex min-w-0 flex-1">
-          <NavLink to="/tasks" className={tab}><IconTasks className="text-2xl" />{t('Εργασίες')}</NavLink>
+          <Link to="/tasks" aria-current={inTasks(pathname) ? 'page' : undefined} className={tab({ isActive: inTasks(pathname) })}><IconTasks className="text-2xl" />{t('Εργασίες')}</Link>
           <NavLink to="/settings" className={tab}><IconSettings className="text-2xl" />{t('Ρυθμίσεις')}</NavLink>
         </div>
       </div>
@@ -124,7 +127,7 @@ function Rail() {
       <NavLink to="/scan" aria-label={t('Σάρωση εντύπου')} className="mb-3 flex size-14 items-center justify-center rounded-2xl bg-accent text-3xl text-accent-ink shadow-[0_8px_24px_-8px_var(--accent)] transition active:scale-95"><IconScan /></NavLink>
       <NavLink to="/" end className={cls(inLibrary)}><IconLibrary className="text-2xl" />{t('Βιβλιοθήκη')}</NavLink>
       <Link to="/home" aria-current={inHome(pathname) ? 'page' : undefined} className={cls(inHome(pathname))}><HomeIcon />{t('Σπίτι')}</Link>
-      <NavLink to="/tasks" className={({ isActive }) => cls(isActive)}><IconTasks className="text-2xl" />{t('Εργασίες')}</NavLink>
+      <Link to="/tasks" aria-current={inTasks(pathname) ? 'page' : undefined} className={cls(inTasks(pathname))}><IconTasks className="text-2xl" />{t('Εργασίες')}</Link>
       <NavLink to="/settings" className={({ isActive }) => `${cls(isActive)} mt-auto`}><IconSettings className="text-2xl" />{t('Ρυθμίσεις')}</NavLink>
     </nav>
   );

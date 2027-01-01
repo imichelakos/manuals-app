@@ -2,6 +2,8 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import type { Attachment } from '@/domain/model';
+import { useTechnicians } from '@/data/technicians';
+import { currentTechnicians } from '@/domain/technician';
 import { dialable } from '@/domain/policy';
 import { isOpen, withoutDone, type Task, type TaskDone } from '@/domain/task';
 import { blobStore } from '@/data/blobs';
@@ -43,7 +45,8 @@ function TaskView({ task }: { task: Task }) {
   const { reminders } = useSettings();
   const [sheet, setSheet] = useState<'edit' | 'done' | TaskDone | null>(null);
   const { open, viewer } = useFileViewer();
-  const due = dueText(task), place = placeText(task, items), phone = dialable(task.phone);
+  const due = dueText(task), place = placeText(task, items);
+  const technicians = currentTechnicians(task, useTechnicians());
   const linked = items.some((i) => i.id === task.itemId);
   const removeEntry = async (e: TaskDone) => {
     const files = task.attachments.filter((a) => e.files.includes(a.id));
@@ -68,9 +71,21 @@ function TaskView({ task }: { task: Task }) {
           {isOpen(task) && task.due && remindersSupported && !reminders && (
             <p className="mt-2 text-[13px] text-ink-2">{t('Οι υπενθυμίσεις είναι κλειστές.')} <Link to="/settings" className="font-semibold text-accent">{t('Άνοιγμα στις Ρυθμίσεις')}</Link></p>
           )}
-          {task.technician && <p className="mt-3 text-[15px]"><span className="text-ink-2">{t('Τεχνικός')}</span> <span className="font-semibold">{task.technician}</span></p>}
           {task.notes && <p className="mt-3 whitespace-pre-line break-words text-[14px] leading-relaxed text-ink-2">{task.notes}</p>}
-          {phone && <a href={`tel:${phone}`} className="btn btn-soft mt-4 w-full"><IconPhone className="text-xl" />{task.phone}</a>}
+          {technicians.length > 0 && (
+            <ul className="mt-3 divide-y divide-line border-t border-line" aria-label={t('Τεχνικοί')}>
+              {technicians.map((x, i) => (
+                <li key={x.id ?? i} className="flex items-center gap-3 py-2.5">
+                  <div className="min-w-0 flex-1">
+                    <p className="break-words text-[15px] font-semibold">{x.name || t('Τεχνικός')}</p>
+                    <p className="break-words text-[13px] leading-snug text-ink-2">{[x.record?.specialty, x.phone].filter(Boolean).join(' · ')}</p>
+                    {x.record?.notes && <p className="whitespace-pre-line break-words text-[13px] leading-snug text-ink-2">{x.record.notes}</p>}
+                  </div>
+                  {dialable(x.phone) && <a href={`tel:${dialable(x.phone)}`} className="icon-btn shrink-0 bg-accent-soft text-accent" aria-label={t('Κλήση: {name}', { name: x.name || x.phone })}><IconPhone className="text-xl" /></a>}
+                </li>
+              ))}
+            </ul>
+          )}
           {isOpen(task) && <button type="button" className="btn btn-primary mt-2.5 w-full" onClick={() => setSheet('done')}><IconCheck className="text-xl" />{t('Έγινε')}</button>}
         </section>
         {task.done.length > 0 && (

@@ -2,6 +2,8 @@
 import { useId, useState } from 'react';
 import { useItems } from '@/data/library';
 import { saveTask, updateTask } from '@/data/tasks';
+import { linkTechnicians, useTechnicians } from '@/data/technicians';
+import { currentTechnicians, technicianFields, type TaskTechnician } from '@/domain/technician';
 import { addMonths, today } from '@/domain/dates';
 import { displayName } from '@/domain/model';
 import { emptyTask, MAX_REPEAT_MONTHS, withDone, type Task, type TaskKind } from '@/domain/task';
@@ -9,6 +11,7 @@ import { compareText, t } from '@/i18n';
 import { OtherNumber, Segmented, Switch } from '@/components/controls';
 import { Sheet } from '@/components/Sheet';
 import { toast } from '@/components/Toast';
+import { TechnicianFields } from './TechnicianFields';
 import { commitDone, DoneFields, doneDraft } from './DoneFields';
 import { repeatText, taskKindLabel } from './taskText';
 
@@ -17,10 +20,11 @@ const ROOM = 'room:';
 
 export function TaskSheet({ task, preset, onClose }: { task?: Task; preset?: Partial<Pick<Task, 'itemId' | 'kind'>>; onClose: () => void }) {
   const id = useId();
-  const items = useItems();
+  const items = useItems(), catalogue = useTechnicians();
   const [f, setF] = useState<Task>(() => task ?? { ...emptyTask(), ...preset });
   const [past, setPast] = useState(false);
   const [done, setDone] = useState(() => doneDraft());
+  const [technicians, setTechnicians] = useState(() => currentTechnicians(f, catalogue).map(({ id, name, phone }): TaskTechnician => ({ id, name, phone })));
   const [busy, setBusy] = useState(false);
   const set = (p: Partial<Task>) => setF((c) => ({ ...c, ...p }));
   const rooms = [...new Set([...items.map((i) => i.room.trim()), f.room].filter(Boolean))].sort(compareText);
@@ -33,7 +37,7 @@ export function TaskSheet({ task, preset, onClose }: { task?: Task; preset?: Par
       const { kind, itemId, repeatMonths, notes } = f;
       const last = f.done.map((d) => d.date).sort().at(-1) ?? today();
       const fields = {
-        kind, itemId, repeatMonths, notes: notes.trim().slice(0, 5000), title: f.title.trim(), room: itemId ? '' : f.room.trim(), technician: f.technician.trim(), phone: f.phone.trim(),
+        kind, itemId, repeatMonths, notes: notes.trim().slice(0, 5000), title: f.title.trim(), room: itemId ? '' : f.room.trim(), ...technicianFields(await linkTechnicians(technicians)),
         due: f.due ?? (repeatMonths ? addMonths(last, repeatMonths) ?? undefined : undefined), // επανάληψη χωρίς ημερομηνία: μετρά από σήμερα
       };
       if (task) { await updateTask(task.id, (c) => ({ ...c, ...fields })); }
@@ -46,9 +50,6 @@ export function TaskSheet({ task, preset, onClose }: { task?: Task; preset?: Par
     } catch { toast(t('Η αποθήκευση απέτυχε.'), 'error'); setBusy(false); }
   };
 
-  const input = (key: 'technician' | 'phone', label: string, extra?: { inputMode: 'tel' }) => (
-    <div className="min-w-0"><label className="label" htmlFor={`${id}-${key}`}>{label}</label><input id={`${id}-${key}`} className="input" maxLength={300} {...extra} value={f[key]} onChange={(e) => set({ [key]: e.target.value })} /></div>
-  );
   return (
     <Sheet title={task ? t('Στοιχεία εργασίας') : t('Νέα εργασία')} onClose={onClose}
       footer={<button type="button" className="btn btn-primary w-full" disabled={busy || !f.title.trim()} onClick={() => void save()}>{busy ? t('Αποθήκευση…') : t('Αποθήκευση')}</button>}>
@@ -93,7 +94,7 @@ export function TaskSheet({ task, preset, onClose }: { task?: Task; preset?: Par
             <input id={`${id}-due`} type="date" className="input" value={f.due ?? ''} onChange={(e) => set({ due: e.target.value || undefined })} />
           </div>
         )}
-        <div className="grid grid-cols-2 gap-3">{input('technician', t('Τεχνικός'))}{input('phone', t('Τηλέφωνο'), { inputMode: 'tel' })}</div>
+        <TechnicianFields value={technicians} onChange={setTechnicians} />
         <div>
           <label className="label" htmlFor={`${id}-notes`}>{t('Σημειώσεις')}</label>
           <textarea id={`${id}-notes`} className="input" rows={3} value={f.notes} onChange={(e) => set({ notes: e.target.value })} />

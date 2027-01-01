@@ -2,6 +2,7 @@
 import type { IsoDate } from './dates';
 import { field, matchFields, queryWords } from './match';
 import { displayName, type Item } from './model';
+import { currentTechnicians, type Technician } from './technician';
 import { dueIn, historyOf, openTasks, type HistoryRow, type Task, type TaskKind } from './task';
 
 export const taskSorts = ['date', 'name', 'place', 'cost'] as const;
@@ -22,6 +23,7 @@ export interface TaskSearchParams {
   compare: (a: string, b: string) => number;
   /** πού αφορά η εργασία, όπως φαίνεται στην οθόνη */
   place: (t: Task) => string;
+  technicians: Technician[];
 }
 
 export function searchTasks(tasks: Task[], items: Item[], p: TaskSearchParams): { open: Task[]; history: HistoryRow[] } {
@@ -36,7 +38,8 @@ export function searchTasks(tasks: Task[], items: Item[], p: TaskSearchParams): 
     const item = t.itemId ? byId.get(t.itemId) : undefined;
     return matchFields([
       field(t.title, 5), field(item ? `${displayName(item)} ${item.brand} ${item.model}` : '', 4), field(roomOf(t), 3),
-      field(t.technician, 3), field(t.phone, 2), field(t.notes, 1.5), field(t.done.map((d) => d.note).join(' '), 1),
+      ...currentTechnicians(t, p.technicians).flatMap((x) => [field(x.name, 3), field(x.phone, 2), field(x.record?.specialty ?? '', 2)]),
+       field(t.notes, 1.5), field(t.done.map((d) => d.note).join(' '), 1),
     ], words) > 0;
   });
   // openTasks / historyOf δίνουν ήδη τη σειρά ημερομηνίας· η sort είναι σταθερή, άρα μένει ως δεύτερο κριτήριο

@@ -1,13 +1,14 @@
 /** Περιεχόμενο των εγγράφων για την ασφαλιστική, στη γλώσσα της εφαρμογής: φάκελος περιεχομένου και δήλωση ζημιάς. */
 import type { Coverage, ValueLine } from '@/domain/coverage';
-import { toCsv, type CsvCell } from '@/domain/csv';
+import type { CsvCell } from '@/domain/csv';
+import { csvBlob } from '@/components/csvBlob';
 import { damageTotal, type Damage, type DamageKind } from '@/domain/damage';
 import { DEFAULT_CURRENCY } from '@/domain/currency';
 import type { IsoDate } from '@/domain/dates';
 import type { Estimate } from '@/domain/estimate';
 import { displayName, hasReceipt, type Item } from '@/domain/model';
 import type { Policy } from '@/domain/policy';
-import { fmtDate, fmtMoney, getLang, locale, t } from '@/i18n';
+import { fmtDate, fmtMoney, getLang, t } from '@/i18n';
 import type { PdfAppendix, PdfBlock, PdfSpec } from '@/services/pdf/writer';
 import type { StoredAppendix } from '@/services/pdf/build';
 
@@ -72,8 +73,6 @@ export function dossierSpec({ coverage: c, estimates, policies, today }: Dossier
   return { title, lang: getLang(), blocks, appendix: files, footer: title };
 }
 
-const decimalComma = () => new Intl.NumberFormat(locale()).format(1.5).includes(',');
-const csvBlob = (rows: CsvCell[][]) => new Blob([toCsv(rows, decimalComma())], { type: 'text/csv;charset=utf-8' });
 
 export function dossierCsv({ coverage: c, estimates }: DossierInput): Blob {
   return csvBlob([
