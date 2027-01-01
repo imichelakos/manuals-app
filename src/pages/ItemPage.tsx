@@ -22,6 +22,8 @@ import { PageBack } from '@/components/PageBack';
 import { IconWarn } from '@/components/icons';
 import type { ReceiptReading } from '@/components/item/ReceiptReading';
 import { ClaimSheet } from '@/components/item/ClaimSheet';
+import { RepairSheet } from '@/components/item/RepairSheet';
+import { TaskSheet } from '@/components/tasks/TaskSheet';
 import { CoverPhoto } from '@/components/item/CoverPhoto';
 
 export default function ItemPage() {
@@ -40,7 +42,7 @@ export default function ItemPage() {
   // ό,τι διαβάστηκε από το παραστατικό: μόνο για το προϊόν του, και μόνο όσο είναι ανοιχτή η καρτέλα
   const [reading, setReading] = useState<ReceiptReading | null>(null);
   const receipt = reading && reading.itemId === id ? reading.fields : undefined;
-  const [claiming, setClaiming] = useState(false);
+  const [broken, setBroken] = useState<'claim' | 'choose' | 'repair' | null>(null);
   const purchaseRef = useRef<HTMLDivElement>(null);
   const cover = item ? coverOf(item) : undefined;
   const coverUrl = useBlobUrl(cover?.blobId);
@@ -81,7 +83,10 @@ export default function ItemPage() {
         </div>
       </header>
 
-      <button type="button" className="btn btn-soft mb-4 w-full" onClick={() => setClaiming(true)}><IconWarn className="text-xl" />{t('Κάτι χάλασε;')}</button>
+      <div className="mb-4 grid grid-cols-2 gap-2.5">
+        <button type="button" className="btn btn-soft" onClick={() => setBroken('claim')}><IconWarn className="text-xl" />{t('Κάτι χάλασε;')}</button>
+        <button type="button" className="btn btn-soft leading-tight" onClick={() => setBroken('choose')}>{t('Επισκευή ή αλλαγή;')}</button>
+      </div>
 
       <div className="flex flex-col gap-4">
         {/* διάταξη «Ταυτότητα πρώτα» (23/11/2026) */}
@@ -97,7 +102,9 @@ export default function ItemPage() {
         <RecyclingTipsSection item={item} />
       </div>
 
-      {claiming && <ClaimSheet item={item} onClose={() => setClaiming(false)} />}
+      {broken === 'claim' && <ClaimSheet item={item} onClose={() => setBroken(null)} />}
+      {broken === 'choose' && <RepairSheet item={item} onClose={() => setBroken(null)} onClaim={() => setBroken('claim')} onRepair={() => setBroken('repair')} />}
+      {broken === 'repair' && <TaskSheet preset={{ itemId: item.id, kind: 'repair' }} onClose={() => setBroken(null)} />}
       {find && <FindManualSheet item={item} autoQr={autoQr} onClose={() => setFind(false)} />}
     </article>
   );
