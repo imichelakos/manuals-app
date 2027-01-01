@@ -16,6 +16,7 @@ export const IconClose = (p: P) => <I {...p}><path d="M6 6l12 12M18 6 6 18" /></
 export const IconBack = (p: P) => <I {...p}><path d="m14 6-6 6 6 6" /></I>;
 export const IconPlus = (p: P) => <I {...p}><path d="M12 5v14M5 12h14" /></I>;
 export const IconCamera = (p: P) => <I {...p}><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.2-2h6.6l1.2 2h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z" /><circle cx="12" cy="13" r="3.5" /></I>;
+export const IconCrop = (p: P) => <I {...p}><path d="M7 3v12a2 2 0 0 0 2 2h12M3 7h12a2 2 0 0 1 2 2v12" /></I>;
 export const IconImage = (p: P) => <I {...p}><rect x="4" y="5" width="16" height="14" rx="2" /><circle cx="9" cy="10" r="1.5" /><path d="m5 17 4.5-4.5 3 3 2.5-2.5L19 17" /></I>;
 export const IconFile = (p: P) => <I {...p}><path d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" /><path d="M14 3v5h5M9 13h6M9 17h4" /></I>;
 export const IconLink = (p: P) => <I {...p}><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></I>;

@@ -1149,5 +1149,15 @@ const DE: Record<string, string> = {
   'π.χ. πτώση, υγρά, δωρεάν αντικατάσταση': 'z. B. Sturz, Flüssigkeit, kostenloser Ersatz',
   'Η προστασία μπαίνει στην εγγύηση του προϊόντος. Εκεί θα βρεις τι είναι και πού γράφονται οι όροι της.': 'Der Schutz wird der Garantie des Produkts hinzugefügt. Dort siehst du, was er ist und wo die Bedingungen stehen.',
   'Διάρκεια προστασίας': 'Laufzeit des Schutzes',
+  'Όρια φωτογραφίας': 'Foto zuschneiden',
+  'Όρια': 'Zuschneiden',
+  'Πάνω αριστερή γωνία': 'Ecke oben links',
+  'Πάνω δεξιά γωνία': 'Ecke oben rechts',
+  'Κάτω αριστερή γωνία': 'Ecke unten links',
+  'Κάτω δεξιά γωνία': 'Ecke unten rechts',
+  'Η φωτογραφία δεν άνοιξε.': 'Das Foto konnte nicht geöffnet werden.',
+  'Σύρε τις γωνίες. Η αρχική φωτογραφία μένει, για να μπορείς να αλλάξεις τα όρια και αργότερα.': 'Zieh an den Ecken. Das Originalfoto bleibt erhalten, damit du den Zuschnitt später ändern kannst.',
+  'Περιστροφή': 'Drehen',
+  'Ολόκληρη': 'Ganzes Foto',
 };
 export default DE;

@@ -100,6 +100,17 @@ async function webFlow(page, files) {
   await shot('04-scan-review', page);
   await page.screenshot({ path: path.join(OUT, '04b-scan-review-full.png'), fullPage: true });
 
+  step('όρια στη σάρωση, με το πληκτρολόγιο');
+  const shotSize = () => page.evaluate(async () => { const i = document.querySelector('img.size-20'); await i.decode(); return i.naturalHeight / i.naturalWidth; });
+  const uncut = await shotSize();
+  await page.getByRole('button', { name: 'Όρια', exact: true }).click();
+  await page.waitForFunction(() => { const c = document.querySelector('[role=dialog] canvas'); return c && c.width > 300; });
+  await page.getByRole('button', { name: 'Κάτω δεξιά γωνία' }).focus();
+  for (let i = 0; i < 10; i++) await page.keyboard.press('ArrowUp');                                  // 10 × 2% → 80% του ύψους
+  await page.getByRole('dialog').getByRole('button', { name: 'Αποθήκευση' }).click();
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
+  assert.ok(Math.abs((await shotSize()) / uncut - 0.8) < 0.02);
+
   step('αποθήκευση → το PDF του QR κατεβαίνει μόνο του (χωρίς κουμπί)');
   await page.getByRole('button', { name: 'Αποθήκευση και εύρεση ψηφιακού' }).click();
   await page.getByRole('heading', { name: 'Το ψηφιακό αποθηκεύτηκε' }).waitFor();
@@ -201,6 +212,39 @@ async function webFlow(page, files) {
   await page.getByRole('dialog').locator('label:has-text("Από τις φωτογραφίες") input[type=file]').setInputFiles(files.receipt);
   await page.waitForFunction((old) => { const i = document.querySelector('header img'); return i && i.getAttribute('src') !== old; }, coverSrc);
   await page.getByRole('dialog').waitFor({ state: 'detached' });
+
+  step('όρια φωτογραφίας: σύρσιμο γωνίας, περιστροφή, ξανά ολόκληρη από την αρχική');
+  const coverSize = () => page.evaluate(async () => { const i = document.querySelector('header img'); await i.decode(); return [i.naturalWidth, i.naturalHeight]; });
+  const coverChanged = (old) => page.waitForFunction((o) => { const i = document.querySelector('header img'); return i && i.getAttribute('src') !== o; }, old);
+  const wholeSize = await coverSize();
+  const openCrop = async () => {
+    await page.getByRole('button', { name: 'Αλλαγή φωτογραφίας' }).click();
+    await page.getByRole('button', { name: 'Όρια φωτογραφίας' }).click();
+    const d = page.getByRole('dialog', { name: 'Όρια φωτογραφίας' });
+    await page.waitForFunction(() => { const c = document.querySelector('[role=dialog] canvas'); return c && c.width > 300; });
+    await page.waitForTimeout(350);
+    return d;
+  };
+  let cropBox = await openCrop();
+  const photoBox = await cropBox.locator('canvas').boundingBox(), se = await cropBox.getByRole('button', { name: 'Κάτω δεξιά γωνία' }).boundingBox();
+  await page.mouse.move(se.x + se.width / 2, se.y + se.height / 2); await page.mouse.down();
+  await page.mouse.move(se.x + se.width / 2 - photoBox.width / 4, se.y + se.height / 2 - photoBox.height / 4); await page.mouse.move(se.x + se.width / 2 - photoBox.width / 2, se.y + se.height / 2 - photoBox.height / 2);
+  await page.mouse.up();
+  await shot('71-photo-crop', page);
+  let coverUrl = await page.locator('header img').getAttribute('src');
+  await cropBox.getByRole('button', { name: 'Περιστροφή' }).click();
+  await cropBox.getByRole('button', { name: 'Αποθήκευση' }).click();
+  await coverChanged(coverUrl);
+  const ratio = ([w, h]) => w / h;
+  assert.ok(Math.abs(ratio(await coverSize()) - 1 / ratio(wholeSize)) < 0.03);                      // μισό πλάτος, μισό ύψος, γυρισμένο
+  cropBox = await openCrop();                                                                         // τα όρια είναι όπως έμειναν, πάνω στην αρχική
+  const frame = await cropBox.getByRole('button', { name: 'Κάτω δεξιά γωνία' }).boundingBox(), turned = await cropBox.locator('canvas').boundingBox();
+  assert.ok(Math.abs(frame.y + frame.height / 2 - (turned.y + turned.height / 2)) < 4);
+  await cropBox.getByRole('button', { name: 'Ολόκληρη' }).click();
+  coverUrl = await page.locator('header img').getAttribute('src');
+  await cropBox.getByRole('button', { name: 'Αποθήκευση' }).click();
+  await coverChanged(coverUrl);
+  assert.deepEqual(await coverSize(), wholeSize);
 
   step('σημειώσεις, χώρος, ετικέτες: αλλαγές που επικαλύπτονται δεν σβήνουν η μία την άλλη');
   // η πρώτη αποθήκευση (σημείωση) αργεί, όπως σε φορτωμένη συσκευή· οι επόμενες ξεκινούν πριν τελειώσει

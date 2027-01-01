@@ -5,6 +5,7 @@
  * με όποια σειρά κι αν συγχωνεύσουν. Οι διαγραφές ταξιδεύουν ως «ταφόπλακες» (deleted), άρα μια διαγραφή δεν
  * «ανασταίνεται» από παλιότερο αντίγραφο. Τον ίδιο κανόνα χρησιμοποιεί ο αυτόματος συγχρονισμός (data/syncEngine).
  */
+import { blobIdsOf } from './model';
 import type { LibraryRecord } from './records';
 
 /** added / updated / kept: πόσες από τις εισερχόμενες που μετρά ο καλών (π.χ. μόνο προϊόντα, για το μήνυμα στον χρήστη) */
@@ -47,13 +48,13 @@ export const revive = <T extends LibraryRecord>(record: T, grave: LibraryRecord 
 /** Τύπος (MIME) κάθε αρχείου που αναφέρουν οι εγγραφές — τα bytes ταξιδεύουν χωρίς τύπο, ο τύπος είναι στα στοιχεία. */
 export function blobMimes(records: LibraryRecord[]): Map<string, string> {
   const m = new Map<string, string>();
-  for (const r of records) for (const a of r.attachments ?? []) { m.set(a.blobId, a.mime); if (a.thumbId) m.set(a.thumbId, 'image/jpeg'); }
+  for (const r of records) for (const a of r.attachments ?? []) { m.set(a.blobId, a.mime); if (a.thumbId) m.set(a.thumbId, 'image/jpeg'); if (a.original) m.set(a.original.blobId, 'image/jpeg'); }
   return m;
 }
 
 /** Αναγνωριστικά αρχείων (blobs) που χρησιμοποιούν οι ζωντανές εγγραφές — ό,τι άλλο υπάρχει στην αποθήκη είναι ορφανό. */
 export function referencedBlobs(records: LibraryRecord[]): Set<string> {
   const ids = new Set<string>();
-  for (const r of records) if (!r.deleted) for (const a of r.attachments ?? []) { ids.add(a.blobId); if (a.thumbId) ids.add(a.thumbId); }
+  for (const r of records) if (!r.deleted) for (const a of r.attachments ?? []) for (const id of blobIdsOf(a)) ids.add(id);
   return ids;
 }

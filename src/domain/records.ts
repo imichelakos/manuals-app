@@ -23,7 +23,7 @@ const foreignSchema = z.looseObject({
   type: z.string().min(1).max(40),
   updatedAt: z.number().int(),
   deleted: z.boolean().optional(),
-  attachments: z.array(z.looseObject({ blobId: idSchema, thumbId: idSchema.optional(), mime: z.string().max(100) })).max(500).optional(),
+  attachments: z.array(z.looseObject({ blobId: idSchema, thumbId: idSchema.optional(), original: z.looseObject({ blobId: idSchema }).optional(), mime: z.string().max(100) })).max(500).optional(),
 });
 /** Εγγραφή άγνωστου είδους: μόνο ό,τι χρειάζονται οι κοινοί κανόνες, τα υπόλοιπα πεδία περνούν όπως ήρθαν. */
 export type ForeignRecord = z.infer<typeof foreignSchema>;

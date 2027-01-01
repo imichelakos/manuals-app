@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import type { Attachment, AttachmentKind, Item } from '@/domain/model';
-import { hasDigitalManual } from '@/domain/model';
+import { blobIdsOf, hasDigitalManual } from '@/domain/model';
 import { checkReceipt } from '@/domain/receiptHints';
 import { receiptFields, type ReceiptFields, type ReceiptSource } from '@/domain/receiptFields';
 import { today } from '@/domain/dates';
@@ -33,7 +33,7 @@ export async function addFiles(itemId: string, files: File[], kind: AttachmentKi
 
 async function removeAttachment(itemId: string, a: Attachment) {
   await updateItem(itemId, (c) => ({ ...c, attachments: c.attachments.filter((x) => x.id !== a.id) }));
-  await blobStore.remove(a.thumbId ? [a.blobId, a.thumbId] : [a.blobId]);
+  await blobStore.remove(blobIdsOf(a));
 }
 
 /** τίτλοι που προτείνονται για συμπληρωματικά έγγραφα (μέχρι να γράψει ο χρήστης δικό του) */

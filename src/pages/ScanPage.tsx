@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { CATEGORIES, type CategoryId } from '@/domain/categories';
-import { displayName, newProduct, newId, type Item, type LinkRef } from '@/domain/model';
+import { type Attachment, displayName, newProduct, newId, type Item, type LinkRef } from '@/domain/model';
 import type { CodePayload } from '@/domain/codes';
 import { QrButton, noLinkMessage } from '@/components/QrButton';
 import { suggestCategory } from '@/domain/categorySuggest';
@@ -14,12 +14,15 @@ import { saveItem, useItems } from '@/data/library';
 import { clearHandoff, doneShared, peekHandoff } from '@/data/sharedInbox';
 import { blobStore } from '@/data/blobs';
 import { scanCover, scanPdf, warmScan, type ScanResult, type ScanStep } from '@/services/scan';
-import { isPdf, storeFile } from '@/services/files';
+import { cropAttachment, isPdf, storeFile } from '@/services/files';
+import { isWhole, type Crop } from '@/domain/crop';
+import { cropImage } from '@/services/image';
+import { PhotoCrop } from '@/components/PhotoCrop';
 import { t } from '@/i18n';
 import { FilePick, IMAGE_TYPES } from '@/components/controls';
 import { linkLabel, LinkIcon } from '@/components/item/Links';
 import { toast } from '@/components/Toast';
-import { IconBack, IconCamera, IconCheck, IconFile, IconImage, IconPlus, IconQr, IconSpark, IconWarn } from '@/components/icons';
+import { IconBack, IconCamera, IconCrop, IconCheck, IconFile, IconImage, IconPlus, IconQr, IconSpark, IconWarn } from '@/components/icons';
 import { CameraPick } from '@/components/CameraPick';
 import { WebBrandLookup } from '@/components/WebBrandLookup';
 import type { BrandMatch } from '@/services/wikidata';
@@ -175,14 +178,17 @@ function Working({ source, preview, step, progress }: { source: Source; preview:
 type LinkCode = Extract<CodePayload, { type: 'link' }>;
 
 /** Νέο προϊόν από τη σάρωση: φωτογραφία, PDF (αν εισήχθη), στοιχεία και οι σύνδεσμοι των QR που κράτησε ο χρήστης. */
-async function saveScanned(result: ScanResult, f: { name: string; brand: string; model: string; category: CategoryId; ean?: string }, links: LinkCode[]): Promise<string> {
+async function saveScanned(result: ScanResult, f: { name: string; brand: string; model: string; category: CategoryId; ean?: string }, links: LinkCode[], crop: Crop | null): Promise<string> {
   const now = Date.now();
   const attachments: Item['attachments'] = [];
   if (result.cover && result.thumb) {
     const blobId = newId(), thumbId = newId();
     await blobStore.put(blobId, result.cover);
     await blobStore.put(thumbId, result.thumb);
-    attachments.push({ id: newId(), kind: 'cover', name: 'cover.jpg', mime: 'image/jpeg', size: result.cover.size, blobId, thumbId, addedAt: now, origin: result.pdf ? 'import' : 'scan' });
+    const whole: Attachment = { id: newId(), kind: 'cover', name: 'cover.jpg', mime: 'image/jpeg', size: result.cover.size, blobId, thumbId, addedAt: now, origin: result.pdf ? 'import' : 'scan' };
+    const cut = crop && await cropAttachment(whole, crop);
+    attachments.push(cut ? cut.next : whole);
+    if (cut) await blobStore.remove(cut.stale);
   }
   // «Εισαγωγή PDF»: το ίδιο το PDF γίνεται το ψηφιακό εγχειρίδιο του προϊόντος
   if (result.pdf) attachments.push(await storeFile(result.pdf.blob, { kind: 'manual', name: result.pdf.name, origin: 'import' }));
@@ -223,6 +229,15 @@ function Review({ preview, result, onSaved, onRetake }: { preview: string | null
     setKeep((k) => new Set([...k, ...newLinks]));
   };
   const [busy, setBusy] = useState(false);
+  // όρια της φωτογραφίας: η ανάγνωση έχει γίνει ήδη από ολόκληρη, αλλάζει μόνο ό,τι αποθηκεύεται
+  const [crop, setCrop] = useState<Crop | null>(null);
+  const [cutUrl, setCutUrl] = useState<string | null>(null);
+  const [cropping, setCropping] = useState(false);
+  useEffect(() => () => { if (cutUrl) URL.revokeObjectURL(cutUrl); }, [cutUrl]);
+  const applyCrop = async (c: Crop) => {
+    try { setCutUrl(isWhole(c) ? null : URL.createObjectURL((await cropImage(result.cover!, c)).thumb)); setCrop(isWhole(c) ? null : c); setCropping(false); }
+    catch { toast(t('Η φωτογραφία δεν αποθηκεύτηκε.'), 'error'); }
+  };
   const nothing = !found.brands.length && !found.models.length && !found.modelHints.length && !codes.length;
   // μάρκα που επιβεβαιώθηκε στο web: συμπληρώνεται (αν το πεδίο είναι κενό) και η λέξη της φεύγει από τις προτάσεις μοντέλου
   const [webMatch, setWebMatch] = useState<BrandMatch | null>(null);
@@ -232,7 +247,7 @@ function Review({ preview, result, onSaved, onRetake }: { preview: string | null
   const save = async () => {
     setBusy(true);
     try {
-      const id = await saveScanned(result, { name, brand, model, category, ean }, links.filter((l) => keep.has(l.url)));
+      const id = await saveScanned(result, { name, brand, model, category, ean }, links.filter((l) => keep.has(l.url)), crop);
       onSaved(id);
     } catch {
       setBusy(false);
@@ -246,7 +261,7 @@ function Review({ preview, result, onSaved, onRetake }: { preview: string | null
     <div className="pt-2">
       <div className="card flex items-center gap-4 p-3">
         {preview
-          ? <img src={preview} alt={result.pdf ? t('Η πρώτη σελίδα του PDF') : t('Το εξώφυλλο που φωτογράφισες')} className="size-20 rounded-2xl object-cover" />
+          ? <img src={cutUrl ?? preview} alt={result.pdf ? t('Η πρώτη σελίδα του PDF') : t('Το εξώφυλλο που φωτογράφισες')} className="size-20 rounded-2xl object-cover" />
           : <span className="flex size-20 shrink-0 items-center justify-center rounded-2xl bg-surface-2 text-4xl text-ink-3"><IconFile /></span>}
         <p className="text-[15px] leading-snug text-ink-2">
           {nothing
@@ -254,11 +269,15 @@ function Review({ preview, result, onSaved, onRetake }: { preview: string | null
             : <><IconSpark className="mr-1 inline text-lg text-accent" />{t('Έλεγξε ότι τα στοιχεία είναι σωστά. Μπορείς να τα αλλάξεις και αργότερα.')}</>}
         </p>
       </div>
-      {!result.pdf && (
-        <CameraPick mode="photo" onCapture={(c) => onRetake(c.files[0]!)} className="btn btn-plain mt-2.5 w-full">
-          <IconCamera className="text-xl" />{t('Ξανά φωτογραφία')}
-        </CameraPick>
-      )}
+      <div className="mt-2.5 flex gap-2.5">
+        {!result.pdf && (
+          <CameraPick mode="photo" onCapture={(c) => onRetake(c.files[0]!)} className="btn btn-plain flex-1">
+            <IconCamera className="text-xl" />{t('Ξανά φωτογραφία')}
+          </CameraPick>
+        )}
+        {result.cover && <button type="button" className="btn btn-plain flex-1" onClick={() => setCropping(true)}><IconCrop className="text-xl" />{t('Όρια')}</button>}
+      </div>
+      {cropping && result.cover && <PhotoCrop photo={result.cover} crop={crop ?? undefined} busy={false} onSave={(c) => void applyCrop(c)} onClose={() => setCropping(false)} />}
 
       <div className="card mt-4 space-y-4 p-5">
         <div>

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { blobStore } from '@/data/blobs';
 import { updateFloor } from '@/data/floors';
 import type { Floor, HomePoint } from '@/domain/floor';
-import { newId, type Attachment } from '@/domain/model';
+import { blobIdsOf, newId, type Attachment } from '@/domain/model';
 import { roomLabeler, roomNames } from '@/domain/rooms';
 import { t } from '@/i18n';
 import { ConfirmDelete, FilePick, IMAGE_TYPES } from '@/components/controls';
@@ -30,7 +30,7 @@ export function PointSheet({ floor, point, room, onClose }: { floor: Floor; poin
       points: next ? (f.points.some((x) => x.id === next.id) ? f.points.map((x) => (x.id === next.id ? next : x)) : [...f.points, next]) : f.points.filter((x) => x.id !== p.id),
       attachments: [...f.attachments.filter((a) => a.id !== old?.id), ...(added ? [added] : [])],
     }));
-    if (old) await blobStore.remove(old.thumbId ? [old.blobId, old.thumbId] : [old.blobId]);
+    if (old) await blobStore.remove(blobIdsOf(old));
     onClose();
   };
   const save = async () => {
