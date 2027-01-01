@@ -8,7 +8,8 @@ import type { Item } from '@/domain/model';
 import { today } from '@/domain/dates';
 import { currenciesIn, purchaseCurrency } from '@/domain/currency';
 import { extractDates } from '@/domain/receiptHints';
-import { amountsOf, type ReceiptFields } from '@/domain/receiptFields';
+import type { ReceiptFields } from '@/domain/receiptFields';
+import { amountsOf } from '@/domain/receiptText';
 import { updateItem } from '@/data/library';
 import { lastCurrency, useSettings } from '@/data/settings';
 import { fmtDate, t } from '@/i18n';
@@ -17,7 +18,8 @@ import { toast } from '@/components/Toast';
 import { IconPlus } from '@/components/icons';
 
 /** itemId: η ανάγνωση ανήκει σε ένα προϊόν (σε πλατιά οθόνη η ίδια σελίδα αλλάζει προϊόν) */
-export interface ReceiptReading { itemId: string; fields: ReceiptFields }
+/** receiptId: το συνημμένο από το οποίο διαβάστηκαν */
+export interface ReceiptReading { itemId: string; receiptId: string; fields: ReceiptFields }
 
 /** Ποσό όπως γράφεται στο πεδίο της τιμής: «499,00». */
 export const amountText = (n: number) => n.toFixed(2).replace('.', ',');
@@ -85,6 +87,8 @@ function PutInField({ item, line, currencies, onClose }: { item: Item; line: str
   const settings = useSettings();
   const [draft, setDraft] = useState(line);
   const text = draft.trim().slice(0, 200);
+  // κωδικοί και αριθμοί της γραμμής: ένα πάτημα αντί για σβήσιμο με το χέρι όλων των υπολοίπων
+  const bits = [...new Set(line.split(/\s+/).map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')).filter((w) => w.length >= 4 && /\d/.test(w) && w !== line.trim()))].slice(0, 6);
   const date = extractDates(draft, today())[0];
   const field = purchaseCurrency(item.purchase, lastCurrency(settings));
   const inLine = currenciesIn(draft, field);
@@ -95,6 +99,7 @@ function PutInField({ item, line, currencies, onClose }: { item: Item; line: str
     { label: t('Κατάστημα'), now: item.purchase.store ?? '', put: (c) => ({ ...c, purchase: { ...c.purchase, store: text } }) },
     { label: t('Μοντέλο'), now: item.model, put: (c) => ({ ...c, model: text }) },
     { label: t('Σειριακός αριθμός'), now: item.serial, put: (c) => ({ ...c, serial: text }) },
+    { label: t('Κωδικός προϊόντος (SKU)'), now: item.sku ?? '', put: (c) => ({ ...c, sku: text }) },
     { label: t('Όνομα'), now: item.name, put: (c) => ({ ...c, name: text }) },
     { label: t('Σημείωση εγγύησης'), now: item.warranty.note ?? '', put: (c) => ({ ...c, warranty: { ...c.warranty, note: text } }) },
   ];
@@ -102,6 +107,12 @@ function PutInField({ item, line, currencies, onClose }: { item: Item; line: str
     <Sheet title={t('Βάλε σε…')} onClose={onClose}>
       <label className="label" htmlFor={id}>{t('Κείμενο (διόρθωσέ το αν χρειάζεται)')}</label>
       <input id={id} className="input" value={draft} autoComplete="off" spellCheck={false} onChange={(e) => setDraft(e.target.value)} />
+      {bits.length > 0 && (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <span className="text-[13px] text-ink-2">{t('Κράτα μόνο:')}</span>
+          {bits.map((b) => <button key={b} type="button" aria-pressed={text === b} className={`chip min-h-8 px-2.5 text-[13px] ${text === b ? 'chip-on' : ''}`} onClick={() => setDraft(text === b ? line : b)}>{b}</button>)}
+        </div>
+      )}
       <ul className="mt-3 divide-y divide-line">
         {targets.map((x) => (
           <li key={`${x.label} ${x.next ?? ''}`}>

@@ -46,6 +46,7 @@ export default function ItemPage() {
   // ό,τι διαβάστηκε από το παραστατικό: μόνο για το προϊόν του, και μόνο όσο είναι ανοιχτή η καρτέλα
   const [reading, setReading] = useState<ReceiptReading | null>(null);
   const receipt = reading && reading.itemId === id ? reading.fields : undefined;
+  const read = reading && reading.itemId === id ? reading : undefined;
   const [broken, setBroken] = useState<'claim' | 'choose' | 'repair' | null>(null);
   const [leaving, setLeaving] = useState<'listing' | 'gone' | { soldFor: string } | null>(null);
   const purchaseRef = useRef<HTMLDivElement>(null);
@@ -100,7 +101,7 @@ export default function ItemPage() {
         {(collectible || item.appraisals?.length) && <AppraisalSection item={item} />}
         <ManualSection item={item} onFind={() => setFind(true)} />
         <div ref={purchaseRef} className="scroll-mt-4"><WarrantySection item={item} receipt={receipt} /></div>
-        <ReceiptSection item={item} reading={receipt} onReading={(fields) => setReading(fields && { itemId: item.id, fields })}
+        <ReceiptSection item={item} reading={read} onReading={(x) => setReading(x && { itemId: item.id, ...x })}
           onSeeFields={() => purchaseRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
         <HistorySection item={item} />
         <LinksSection item={item} />

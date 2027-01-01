@@ -13,6 +13,10 @@ export const fr: Lexicon = {
     notStoreWord: ['RECU', 'DATE', 'TEL', 'RCS'],
     street: ['RUE', 'AVENUE', 'BOULEVARD', 'PLACE', 'ROUTE', 'CHEMIN', 'CEDEX'],
     serial: ['(?<![A-Z])(?:N\\S{0,2}|NUMERO)\\s*(?:DE\\s+)?SERIE'],
+    sku: ['REF(?:ERENCE)?'],
+    protection: ['GARANTIE', 'ASSURANCE'],
+    service: ['LIVRAISON', 'REMISE', 'PORT', 'EXPEDITION', 'DONT'],
+    header: ['designation', 'qte', 'quantite', 'prix', 'prix unitaire', 'montant', 'reference', 'total', 'tva', 'article'],
   },
   categories: {
     collectible: ['bijou', 'bijoux', 'sculpture', 'montre bracelet', 'antiquite', 'timbres de collection'],

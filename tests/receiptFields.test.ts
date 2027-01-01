@@ -1,7 +1,8 @@
 /** Προτάσεις πεδίων από παραστατικό (domain/receiptFields): κείμενα όπως τα δίνει το OCR, με τα λάθη του. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { amountsOf, linesOf, receiptFields } from '@/domain/receiptFields';
+import { receiptFields } from '@/domain/receiptFields';
+import { amountsOf, linesOf } from '@/domain/receiptText';
 
 const ctx = { today: '2026-12-25', name: 'Πλυντήριο ρούχων', brand: 'Bosch', model: 'WAU28PH9BY', knownStores: [] as string[], currency: 'EUR' };
 const both = (main: string) => ({ main, digits: main });
@@ -55,7 +56,7 @@ test('κατάστημα που έχει ήδη γράψει ο χρήστης �
 
 test('περιγραφή προϊόντος σε μία γραμμή και τιμή στην επόμενη· χωρίς κείμενο → καμία πρόταση', () => {
   assert.deepEqual(receiptFields(both('ΠΛΥΝΤΗΡΙΟ BOSCH ΣΕΙΡΑ 6\n4242005 1 ΤΕΜ 499,00\nΣΥΝΟΛΟ 524,00'), ctx).prices, [499, 524]);
-  assert.deepEqual(receiptFields(both(''), ctx), { dates: [], stores: [], prices: [], currencies: [], serials: [], lines: [] });
+  assert.deepEqual(receiptFields(both(''), ctx), { dates: [], stores: [], prices: [], currencies: [], serials: [], items: [], lines: [] });
 });
 
 test('γραμμές: θόρυβος στις άκρες φεύγει, τα «σκουπίδια» δεν εμφανίζονται', () => {

@@ -1039,6 +1039,7 @@ async function iosFlow(files) {
           // η μάρκα μόνο ως λογότυπο: το κείμενο δεν τη γράφει· το εξώφυλλο (εικόνα) τη δείχνει → OCR
           return { pages: 12, locked: false, cover: window.__mockCover ?? null, page2: null, pageTexts: ['Owner manual\nModel: WAU28PH9BY', 'Washing machine safety instructions'] };
         }
+        if (plugin === 'PdfReader' && method === 'read' && window.__mockReceipt) return { pages: 1, locked: false, cover: null, page2: null, pageTexts: [window.__mockReceipt] };
         if (plugin === 'PdfReader' && method === 'read') {
           // «PDFKit»: κείμενο των πρώτων σελίδων και πρώτη σελίδα ως εικόνα (εδώ: το εξώφυλλο της δοκιμής)
           // 1η σελίδα: εξώφυλλο· 2η: περιεχόμενα με λέξεις που ΔΕΝ πρέπει να γίνουν μάρκα («Seat», «Smart»)
@@ -1533,6 +1534,52 @@ async function iosFlow(files) {
   assert.deepEqual(await lp.evaluate(() => window.__downloads), ['https://www.acme.com/d/02.pdf']);
   await lp.getByRole('button', { name: 'Όχι ακόμη' }).click();
   await lp.unroute('https://mock.local/**');
+
+  step('παραστατικό με πολλά προϊόντα: συμπλήρωση, νέα καρτέλα, προστασία στην εγγύηση, αναίρεση, ξανά ανάγνωση, «Κράτα μόνο»');
+  const itemUrl = lp.url();
+  await lp.evaluate(() => { window.__mockReceipt = 'INVOICE\nCompany Details\nAddress: Acme Store Ltd\nDate/Tax Point: 2026-12-12\nS/N: 8CBFEA9A12F4 ref 77\nProduct SKU Quantity Price/Unit SubTotal\nACME WM1234X WHITE 62542761263453 1 € 10.40 € 10.40\nProtectionPlus 55208702607709 1 € 1.04 € 1.04\nACME H&T SENSOR 56273481302365 2 € 30.56 € 61.12\nProtectionPlus 55208702607709 2 € 3.06 € 6.12\nItems Total € 78.68\nDelivery € 6.61\nOrder Total € 85.29\nTotal subject to 24% VAT € 85.29\nTotal VAT € 20.47\nTotal Invoice Amount € 105.76'; });
+  const receiptBox = lp.locator('section:has(> h2:text-is("Παραστατικό αγοράς"))');
+  await receiptBox.locator('label:has-text("Αρχείο") input[type=file]').setInputFiles({ name: 'acme-invoice.pdf', mimeType: 'application/pdf', buffer: PDF_BYTES });
+  const onReceipt = lp.getByRole('region', { name: 'Προϊόντα στο παραστατικό' });
+  await onReceipt.getByText('Βρήκα 2 προϊόντα στο παραστατικό').waitFor();
+  assert.deepEqual(await onReceipt.locator('select').evaluateAll((x) => x.map((k) => k.value)), ['this', 'of-0', 'new', 'of-2']);
+  await onReceipt.evaluate((e) => e.scrollIntoView({ block: 'start' }));
+  assert.equal(await onReceipt.getByRole('switch', { name: /Μία καρτέλα για κάθε τεμάχιο/ }).getAttribute('aria-checked'), 'true');
+  await onReceipt.getByText('10,40 € χωρίς ΦΠΑ', { exact: false }).waitFor();
+  await lp.waitForTimeout(300);
+  await shot('66-receipt-items', lp);
+  const apply = onReceipt.getByRole('button', { name: 'Συμπλήρωση και 2 νέες καρτέλες' });
+  await apply.click();
+  await lp.getByText('2 νέες καρτέλες από το παραστατικό').waitFor();
+  await lp.waitForFunction(() => document.querySelector('#w-price').value === '12,9');
+  assert.equal(await lp.locator('#w-date').inputValue(), '2026-12-12');
+  await lp.locator('dd', { hasText: '62542761263453' }).waitFor();                                                       // SKU στο δικό του πεδίο, όχι ως σειριακός
+  assert.equal(await lp.locator('input[id^=pw-name]').inputValue(), 'ProtectionPlus');
+  await lp.getByRole('button', { name: 'Αναίρεση' }).last().click();
+  await receiptBox.getByRole('button', { name: /Διάβασε ξανά/ }).last().click();                      // εκ των υστέρων
+  await onReceipt.waitFor();
+  assert.equal(await onReceipt.locator('select').nth(2).inputValue(), 'new');
+  await apply.click();
+  await lp.getByText('2 νέες καρτέλες από το παραστατικό').last().waitFor();
+  await receiptBox.getByRole('button', { name: /Διάβασε ξανά/ }).last().click();
+  await onReceipt.getByText('Υπάρχει ήδη στη βιβλιοθήκη.').waitFor();                                 // όχι δεύτερη φορά
+  assert.equal(await onReceipt.locator('select').nth(2).inputValue(), 'skip');
+  await receiptBox.getByRole('button', { name: /^\+\d+ ακόμη/ }).click();
+  await receiptBox.getByRole('button', { name: /8CBFEA9A12F4/ }).click();
+  const keepOnly = lp.getByRole('dialog', { name: 'Βάλε σε…' });
+  await keepOnly.getByRole('button', { name: '8CBFEA9A12F4', exact: true }).click();
+  await lp.waitForTimeout(300);
+  await shot('67-keep-only', lp);
+  await keepOnly.getByRole('button', { name: /^Σειριακός αριθμός/ }).click();
+  await lp.locator('section:has-text("Στοιχεία") dd', { hasText: /^8CBFEA9A12F4/ }).waitFor();
+  await lp.goto(BASE);
+  await lp.locator('a[href^="#/item/"]').filter({ hasText: 'Acme H&T Sensor (2)' }).first().click();
+  await lp.getByText('acme-invoice.pdf').waitFor();                                                  // δικό της αντίγραφο του παραστατικού
+  assert.equal(await lp.locator('#w-price').inputValue(), '37,89');
+  await lp.getByRole('button', { name: 'Διαγραφή προϊόντος' }).click();
+  await lp.getByRole('button', { name: 'Σίγουρα;' }).click();
+  await lp.evaluate(() => { window.__mockReceipt = null; });
+  await lp.goto(itemUrl);
 
   step('iOS: γλώσσα συσκευής που δεν έχει η εφαρμογή (γαλλικά) → αναζήτηση εγχειριδίου και σε αυτήν');
   await lp.evaluate(() => localStorage.setItem('mock-languages', JSON.stringify(['fr-FR', 'el-GR'])));

@@ -78,6 +78,8 @@ export const itemSchema = z.object({
   brand: short,
   model: short,
   serial: short,
+  /** κωδικός του προϊόντος στο κατάστημα· ίδιος σε όλα τα τεμάχια, δεν είναι σειριακός */
+  sku: short.optional(),
   category: z.enum(CATEGORY_IDS),
   /** ομάδα που διάλεξε ο χρήστης· λείπει → προτείνεται από όνομα/κατηγορία (domain/groups) */
   group: z.enum(GROUP_IDS).optional(),

@@ -8,6 +8,10 @@ export const de: Lexicon = {
     tax: ['MWST'],
     company: ['GMBH'],
     notStore: ['RECHNUNG'],
+    sku: ['ART(?:IKEL)?\\.?-?\\s?NR', 'BESTELL-?NR'],
+    protection: ['GARANTIE', 'SCHUTZBRIEF', 'GERATESCHUTZ', 'VERSICHERUNG'],
+    service: ['VERSAND', 'LIEFERUNG', 'RABATT', 'GUTSCHEIN', 'VERPACKUNG'],
+    header: ['artikel', 'artikelnummer', 'beschreibung', 'menge', 'anzahl', 'einzelpreis', 'preis', 'gesamt', 'gesamtpreis', 'betrag', 'pos', 'mwst'],
   },
   categories: {
     collectible: ['gemalde', 'schmuck', 'skulptur', 'armbanduhr', 'antiquitat', 'briefmarken'],

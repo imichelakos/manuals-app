@@ -14,6 +14,7 @@ import { storeFile } from '@/services/files';
 import { buildPdf, pdfName } from '@/services/pdf/build';
 import { AutoField, Segmented, Switch } from '@/components/controls';
 import { IconCheck } from '@/components/icons';
+import { SerialScan } from './SerialScan';
 import { PhotoPick, usePhotos } from '@/components/PhotoPick';
 import { historyOf } from '@/domain/task';
 import { useTasks } from '@/data/tasks';
@@ -115,8 +116,11 @@ function CheckRow({ item, field, present, until, expired, receipts }: {
         <span className={`badge shrink-0 ${warn ? 'badge-warn' : 'badge-ok'}`}>{!present ? t('Λείπει') : warn ? t('Έληξε') : <><IconCheck />{t('Υπάρχει')}</>}</span>
       </div>
       {field === 'serial' && !present && (
-        <AutoField value={item.serial} aria-label={t('Σειριακός αριθμός')} placeholder={t('Συνήθως στην ετικέτα της συσκευής')} className="input mono mt-2" autoCapitalize="characters" autoCorrect="off" spellCheck={false}
+        <>
+          <AutoField value={item.serial} aria-label={t('Σειριακός αριθμός')} placeholder={t('Συνήθως στην ετικέτα της συσκευής')} className="input mono mt-2" autoCapitalize="characters" autoCorrect="off" spellCheck={false}
           onCommit={(v) => void updateItem(item.id, (c) => ({ ...c, serial: v.trim() }))} />
+          <SerialScan item={item} />
+        </>
       )}
     </li>
   );

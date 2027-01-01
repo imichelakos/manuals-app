@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Attachment, AttachmentKind, Item } from '@/domain/model';
 import { hasDigitalManual } from '@/domain/model';
 import { checkReceipt } from '@/domain/receiptHints';
-import { receiptFields, type ReceiptFields } from '@/domain/receiptFields';
+import { receiptFields, type ReceiptFields, type ReceiptSource } from '@/domain/receiptFields';
 import { today } from '@/domain/dates';
 import { updateItem, useItems } from '@/data/library';
 import { clearHandoff, doneShared, peekHandoff } from '@/data/sharedInbox';
@@ -20,7 +20,8 @@ import { toast } from '@/components/Toast';
 import { IconCamera, IconCheck, IconPencil, IconRecycle, IconSearch, IconUpload } from '@/components/icons';
 import { FileRow, storeFiles } from '@/components/FileRow';
 import { CameraPick } from '@/components/CameraPick';
-import { ReceiptLines } from './ReceiptReading';
+import { ReceiptItems } from './ReceiptItems';
+import { ReceiptLines, type ReceiptReading } from './ReceiptReading';
 import { getSettings, lastCurrency } from '@/data/settings';
 
 /** Αποθηκεύει αρχεία ως συνημμένα του προϊόντος· επιστρέφει όσα μπήκαν. Τα σφάλματα εμφανίζονται ως μήνυμα. */
@@ -142,7 +143,7 @@ export function ManualSection({ item, onFind }: { item: Item; onFind: () => void
 
 /** reading: ό,τι διαβάστηκε από το τελευταίο παραστατικό· ζει στην καρτέλα, γιατί οι προτάσεις φαίνονται σε άλλες ενότητες */
 export function ReceiptSection({ item, reading, onReading, onSeeFields }: {
-  item: Item; reading?: ReceiptFields; onReading: (r: ReceiptFields | null) => void; onSeeFields: () => void;
+  item: Item; reading?: Omit<ReceiptReading, 'itemId'>; onReading: (r: Omit<ReceiptReading, 'itemId'> | null) => void; onSeeFields: () => void;
 }) {
   const items = useItems();
   const receipts = item.attachments.filter((a) => a.kind === 'receipt');
@@ -157,7 +158,7 @@ export function ReceiptSection({ item, reading, onReading, onSeeFields }: {
     setPhase('save');
     const added = await addFiles(item.id, files, 'receipt', origin);
     if (!added.length) return;
-    onReading(found); // μόνο προτάσεις· ο χρήστης αποφασίζει
+    onReading(found && { fields: found, receiptId: added[0]!.id }); // μόνο προτάσεις· ο χρήστης αποφασίζει
     if (sharedId) await doneShared(sharedId);
   };
 
@@ -168,13 +169,23 @@ export function ReceiptSection({ item, reading, onReading, onSeeFields }: {
     setPhase('check');
     return check(files, origin, firstPage);
   };
+  const fieldsOf = (r: ReceiptSource) => receiptFields(r, {
+    today: today(), name: item.name, brand: item.brand, model: item.model,
+    knownStores: items.flatMap((i) => i.purchase.store ?? []), currency: lastCurrency(getSettings()),
+  });
+  /** αποθηκευμένο παραστατικό, για όσα δεν συμπληρώθηκαν την πρώτη φορά */
+  const readAgain = async (a: Attachment) => {
+    setBusy(true);
+    setPhase('check');
+    try {
+      const blob = await blobStore.get(a.blobId), r = blob && await readReceipt([new File([blob], a.name, { type: a.mime })]);
+      if (r) onReading({ fields: fieldsOf(r), receiptId: a.id }); else toast(t('Το παραστατικό δεν μπόρεσε να διαβαστεί εδώ.'), 'error');
+    } finally { setBusy(false); }
+  };
   const check = async (files: File[], origin: Attachment['origin'], firstPage?: Blob | null, sharedId?: string) => {
     try {
       const r = await readReceipt(files, firstPage);
-      const found = r && receiptFields(r, {
-        today: today(), name: item.name, brand: item.brand, model: item.model,
-        knownStores: items.flatMap((i) => i.purchase.store ?? []), currency: lastCurrency(getSettings()),
-      });
+      const found = r && fieldsOf(r);
       // δεν μοιάζει με παραστατικό → ερώτηση πριν από την αποθήκευση· χωρίς κείμενο (π.χ. PDF στο web) δεν ρωτάμε
       if (r && !checkReceipt(`${r.main}\n${r.digits}`, today()).likely) { setDoubt({ files, origin, found, sharedId }); return; }
       await store(files, origin, found, sharedId);
@@ -214,7 +225,13 @@ export function ReceiptSection({ item, reading, onReading, onSeeFields }: {
           </div>
         </div>
       )}
-      {reading && <ReceiptLines item={item} fields={reading} onSeeFields={onSeeFields} onClose={() => onReading(null)} />}
+      {!reading && !doubt && receipts.length > 0 && (
+        <div className="mt-2 flex flex-col items-start">
+          {receipts.map((a) => <button key={a.id} type="button" disabled={busy} className="btn btn-ghost min-h-9 max-w-full px-1 text-left text-sm" onClick={() => void readAgain(a)}><IconSearch className="shrink-0 text-base" /><span className="min-w-0 truncate">{receipts.length > 1 ? t('Διάβασε ξανά: {name}', { name: a.name }) : t('Διάβασε ξανά τα στοιχεία')}</span></button>)}
+        </div>
+      )}
+      {reading && <ReceiptItems key={`i-${reading.receiptId}`} item={item} fields={reading.fields} receiptId={reading.receiptId} onDone={() => onReading(null)} />}
+      {reading && <ReceiptLines item={item} fields={reading.fields} onSeeFields={onSeeFields} onClose={() => onReading(null)} />}
       <div className="mt-3 grid grid-cols-2 gap-2.5">
         <CameraPick mode="document" disabled={busy || !!doubt} onCapture={(c) => void add(c.files, 'scan', c.firstPage)} className="btn btn-plain"><IconCamera className="text-xl" />{t('Σάρωση')}</CameraPick>
         <FilePick accept={DOC_TYPES} multiple disabled={busy || !!doubt} onFiles={(f) => void add(f, 'import')} className="btn btn-plain"><IconUpload className="text-xl" />{t('Αρχείο')}</FilePick>
