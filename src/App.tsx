@@ -14,6 +14,7 @@ const ScanPage = lazy(() => import('@/pages/ScanPage'));
 const SettingsPage = lazy(() => import('@/pages/SettingsPage'));
 const ContentsPage = lazy(() => import('@/pages/ContentsPage'));
 const StatsPage = lazy(() => import('@/pages/StatsPage'));
+const GonePage = lazy(() => import('@/pages/GonePage'));
 const ImportPage = lazy(() => import('@/pages/ImportPage'));
 const DeletedPage = lazy(() => import('@/pages/DeletedPage'));
 const DamagePage = lazy(() => import('@/pages/DamagePage'));
@@ -64,6 +65,7 @@ export default function App() {
           <Route path="/deleted" element={<DeletedPage />} />
           <Route path="/home" element={<HomePage />} />
           <Route path="/home/stats" element={<StatsPage />} />
+          <Route path="/home/old" element={<GonePage />} />
           <Route path="/home/map" element={<MapPage />} />
           <Route path="/insurance" element={<InsurancePage />} />
           <Route path="/insurance/damage/:id" element={<DamagePage />} />

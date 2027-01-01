@@ -22,6 +22,8 @@ import { PageBack } from '@/components/PageBack';
 import { IconWarn } from '@/components/icons';
 import type { ReceiptReading } from '@/components/item/ReceiptReading';
 import { ClaimSheet } from '@/components/item/ClaimSheet';
+import { GoneBanner } from '@/components/item/GoneBanner';
+import { GoneSheet } from '@/components/item/GoneSheet';
 import { RepairSheet } from '@/components/item/RepairSheet';
 import { TaskSheet } from '@/components/tasks/TaskSheet';
 import { CoverPhoto } from '@/components/item/CoverPhoto';
@@ -43,6 +45,7 @@ export default function ItemPage() {
   const [reading, setReading] = useState<ReceiptReading | null>(null);
   const receipt = reading && reading.itemId === id ? reading.fields : undefined;
   const [broken, setBroken] = useState<'claim' | 'choose' | 'repair' | null>(null);
+  const [leaving, setLeaving] = useState(false);
   const purchaseRef = useRef<HTMLDivElement>(null);
   const cover = item ? coverOf(item) : undefined;
   const coverUrl = useBlobUrl(cover?.blobId);
@@ -65,7 +68,7 @@ export default function ItemPage() {
   return (
     <article className="mx-auto max-w-2xl px-4 pb-10 pt-[calc(0.5rem+env(safe-area-inset-top))]">
       <div className="flex items-center justify-between">
-        {wide ? <span /> : <PageBack label={t('Πίσω στη βιβλιοθήκη')} onBack={() => nav('/')} />}
+        {item.gone ? <PageBack label={t('Πίσω στα παλιά προϊόντα')} onBack={() => nav('/home/old')} /> : wide ? <span /> : <PageBack label={t('Πίσω στη βιβλιοθήκη')} onBack={() => nav('/')} />}
         <ConfirmDelete label={t('Διαγραφή προϊόντος')} onConfirm={() => void remove()} className="icon-btn -mr-2" />
       </div>
 
@@ -78,15 +81,15 @@ export default function ItemPage() {
           {item.name && (item.brand || item.model) && <p className="mt-0.5 text-[15px] text-ink-2">{item.brand} {item.model}</p>}
           <div className="mt-2 flex flex-wrap gap-1.5">
             <span className="badge badge-mute"><CategoryIcon id={item.category} className="text-sm" />{t(categoryById(item.category).label)}</span>
-            <WarrantyBadge item={item} short />
+            {!item.gone && <WarrantyBadge item={item} short />}
           </div>
         </div>
       </header>
 
-      <div className="mb-4 grid grid-cols-2 gap-2.5">
+      {item.gone ? <GoneBanner item={item} /> : <div className="mb-4 grid grid-cols-2 gap-2.5">
         <button type="button" className="btn btn-soft" onClick={() => setBroken('claim')}><IconWarn className="text-xl" />{t('Κάτι χάλασε;')}</button>
         <button type="button" className="btn btn-soft leading-tight" onClick={() => setBroken('choose')}>{t('Επισκευή ή αλλαγή;')}</button>
-      </div>
+      </div>}
 
       <div className="flex flex-col gap-4">
         {/* διάταξη «Ταυτότητα πρώτα» (23/11/2026) */}
@@ -99,12 +102,14 @@ export default function ItemPage() {
         <LinksSection item={item} />
         <OtherDocsSection item={item} />
         <NotesSection item={item} />
-        <RecyclingTipsSection item={item} />
+        {!item.gone && <RecyclingTipsSection item={item} />}
+        {!item.gone && <button type="button" className="btn btn-ghost w-full" onClick={() => setLeaving(true)}>{t('Δεν το έχω πια')}</button>}
       </div>
 
       {broken === 'claim' && <ClaimSheet item={item} onClose={() => setBroken(null)} />}
       {broken === 'choose' && <RepairSheet item={item} onClose={() => setBroken(null)} onClaim={() => setBroken('claim')} onRepair={() => setBroken('repair')} />}
       {broken === 'repair' && <TaskSheet preset={{ itemId: item.id, kind: 'repair' }} onClose={() => setBroken(null)} />}
+      {leaving && <GoneSheet item={item} onClose={() => setLeaving(false)} />}
       {find && <FindManualSheet item={item} autoQr={autoQr} onClose={() => setFind(false)} />}
     </article>
   );

@@ -1,16 +1,23 @@
 /** Τα προϊόντα: η όψη τους πάνω στην κοινή αποθήκη εγγραφών (data/records). */
 import { useSyncExternalStore } from 'react';
 import { emptyItem, type Item } from '@/domain/model';
-import { isItem } from '@/domain/records';
+import { isGone } from '@/domain/gone';
+import { isItem, type LibraryRecord } from '@/domain/records';
 import { deleteRecord, mergeRecords, onRecordsChange, purgeRecords, recordView, saveRecord, updateRecord } from './records';
 
-const live = recordView(isItem, { deleted: false });
+const all = recordView(isItem, { deleted: false });
+const owned = recordView((r: LibraryRecord): r is Item => isItem(r) && !isGone(r), { deleted: false });
+const gone = recordView((r: LibraryRecord): r is Item => isItem(r) && isGone(r), { deleted: false });
 
-/** Τα ζωντανά προϊόντα (χωρίς διαγραμμένα). */
-export const useItems = (): Item[] => useSyncExternalStore(onRecordsChange, live);
-export const useItem = (id: string | undefined): Item | undefined => useItems().find((i) => i.id === id);
-export const liveItems = live;
-export const getItem = (id: string): Item | undefined => live().find((i) => i.id === id);
+/** Όσα έχει ο χρήστης: αυτά βλέπει όλη η εφαρμογή, εκτός αν χρειάζεται το ιστορικό. */
+export const useItems = (): Item[] => useSyncExternalStore(onRecordsChange, owned);
+/** Όσα δεν έχει πια (domain/gone). */
+export const useGoneItems = (): Item[] => useSyncExternalStore(onRecordsChange, gone);
+/** Και τα δύο: για ιστορικό εργασιών, έξοδα, ζημιές. Όχι τα διαγραμμένα. */
+export const useAllItems = (): Item[] => useSyncExternalStore(onRecordsChange, all);
+export const useItem = (id: string | undefined): Item | undefined => useAllItems().find((i) => i.id === id);
+export const liveItems = owned;
+export const getItem = (id: string): Item | undefined => all().find((i) => i.id === id);
 
 /** Αποθήκευση νέου ή αλλαγμένου προϊόντος. */
 export const saveItem = (item: Item): Promise<Item> => saveRecord(item);

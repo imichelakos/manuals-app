@@ -17,7 +17,7 @@ export function HistorySection({ item }: { item: Item }) {
   const [adding, setAdding] = useState<TaskKind | null>(null);
   const [exporting, setExporting] = useState(false);
   const tasks = useTasks().filter((x) => x.itemId === item.id);
-  const open = openTasks(tasks), history = historyOf(tasks);
+  const open = item.gone ? [] : openTasks(tasks), history = historyOf(tasks);
   const { price, currency, date } = item.purchase;
   const own = ownershipOf(item, tasks, currencyOf(item.purchase), today());
   const paid = history.some((h) => h.entry.cost !== undefined) || own.perYear !== null;
@@ -35,6 +35,7 @@ export function HistorySection({ item }: { item: Item }) {
         <dl className="border-t border-line pt-3 text-[15px]">
           {price !== undefined && <div className="flex justify-between gap-3 pb-1.5 text-ink-2"><dt>{t('Αγορά')}{date && ` · ${fmtDate(date)}`}</dt><dd className="tabular-nums">{costText([{ cost: price, currency }])}</dd></div>}
           <div className="flex justify-between gap-3 font-bold"><dt>{t('Έξοδα συνολικά')}</dt><dd className="tabular-nums">{costText([...(price !== undefined ? [{ cost: price, currency }] : []), ...history.map((h) => h.entry)])}</dd></div>
+          {own.sold > 0 && <div className="flex justify-between gap-3 pt-1.5 text-ink-2"><dt>{t('Από την πώληση')}</dt><dd className="tabular-nums">−{costText([{ cost: own.sold, currency: own.currency }])}</dd></div>}
           {own.perYear !== null && !own.otherCurrency && <div className="flex justify-between gap-3 pt-1.5 text-ink-2"><dt>{t('Ανά έτος κατοχής')} · {yearsText(own.years!)}</dt><dd className="tabular-nums">{costText([{ cost: own.perYear, currency: own.currency }])}</dd></div>}
         </dl>
       )}

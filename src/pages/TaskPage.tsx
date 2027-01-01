@@ -7,7 +7,7 @@ import { currentTechnicians } from '@/domain/technician';
 import { dialable } from '@/domain/policy';
 import { isOpen, withoutDone, type Task, type TaskDone } from '@/domain/task';
 import { blobStore } from '@/data/blobs';
-import { useItems } from '@/data/library';
+import { useAllItems } from '@/data/library';
 import { remindersSupported } from '@/data/reminderRuntime';
 import { useSettings } from '@/data/settings';
 import { deleteTask, updateTask, useTasks } from '@/data/tasks';
@@ -41,7 +41,7 @@ export default function TaskPage() {
 }
 
 function TaskView({ task }: { task: Task }) {
-  const items = useItems();
+  const items = useAllItems();
   const { reminders } = useSettings();
   const [sheet, setSheet] = useState<'edit' | 'done' | TaskDone | null>(null);
   const { open, viewer } = useFileViewer();

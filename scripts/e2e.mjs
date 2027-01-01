@@ -1614,6 +1614,50 @@ async function iosFlow(files) {
   await wp.screenshot({ path: path.join(OUT, '58-repair.png') });
   await choice.getByRole('button', { name: 'Καταγραφή επισκευής' }).click();
   await wp.getByRole('dialog', { name: 'Νέα εργασία' }).getByRole('radio', { name: 'Επισκευή', checked: true }).waitFor();
+
+  step('δεν το έχω πια: φεύγει από παντού, μένει στα παλιά με το ιστορικό του, αναίρεση, επιστροφή');
+  const inLibrary = wp.locator('a[href^="#/item/"]');
+  const leave = async () => {
+    await wp.goto(`${BASE}#/`);
+    await wp.getByRole('link', { name: /Πλυντήριο/ }).first().click();
+    await wp.getByRole('button', { name: 'Δεν το έχω πια' }).click();
+    const s = wp.getByRole('dialog', { name: 'Δεν το έχω πια' });
+    assert.equal(await s.getByRole('button', { name: 'Αποθήκευση' }).isDisabled(), true);                 // πρώτα τι έγινε
+    await s.getByRole('radio', { name: 'Πουλήθηκε' }).click();
+    await s.getByLabel('Πόσο πουλήθηκε').fill('180');
+    await s.getByLabel('Σε ποιον (προαιρετικά)').fill('Μαρία');
+    return s;
+  };
+  let leaving = await leave();
+  await wp.waitForTimeout(300);
+  await wp.screenshot({ path: path.join(OUT, '59-gone-sheet.png') });
+  await leaving.getByRole('button', { name: 'Αποθήκευση' }).click();
+  await expectCount(inLibrary, 2, 'έφυγε από τη Βιβλιοθήκη');
+  await wp.getByRole('button', { name: 'Αναίρεση' }).click();
+  await expectCount(inLibrary, 3, 'αναίρεση');
+  leaving = await leave();
+  await leaving.getByRole('button', { name: 'Αποθήκευση' }).click();
+  await expectCount(inLibrary, 2, 'έφυγε ξανά');
+  await wp.goto(`${BASE}#/tasks`);
+  await wp.getByRole('region', { name: 'Έγιναν' }).getByText('Πλυντήριο ρούχων', { exact: false }).waitFor(); // το ιστορικό κρατά το όνομα
+  await wp.goto(`${BASE}#/home/stats`);
+  await wp.getByRole('radio', { name: 'Αξία' }).click();
+  await region('Συνολική αξία').getByText('860 €').waitFor();                                               // χωρίς τα 520 του πλυντηρίου
+  await wp.getByRole('radio', { name: 'Έξοδα' }).click();
+  await region('Έξοδα ανά έτος').getByText('Από πωλήσεις: 180 €', { exact: false }).waitFor();
+  await region('Έξοδα ανά έτος').getByText('500 €', { exact: true }).waitFor();                             // η αγορά του 2021 έγινε
+  await wp.goto(`${BASE}#/home`);
+  await wp.getByRole('link', { name: /Παλιά προϊόντα/ }).click();
+  await wp.getByText('Από πωλήσεις: 180 €').waitFor();
+  await wp.getByRole('link', { name: /Πλυντήριο/ }).click();
+  await wp.getByRole('region', { name: 'Δεν το έχω πια' }).getByText('Σε: Μαρία').waitFor();
+  await wp.getByRole('region', { name: 'Εργασίες' }).getByText('−180 €').waitFor();
+  assert.equal(await wp.getByRole('button', { name: 'Επισκευή ή αλλαγή;' }).count(), 0);
+  await wp.screenshot({ path: path.join(OUT, '60-gone-item.png') });
+  await wp.getByRole('button', { name: 'Το έχω ξανά' }).click();
+  await wp.getByRole('button', { name: 'Επισκευή ή αλλαγή;' }).waitFor();
+  await wp.goto(`${BASE}#/`);
+  await expectCount(inLibrary, 3, 'το έχω ξανά');
   await worth.close();
 
   step('εισαγωγή PDF στη σάρωση — web (χωρίς PDFKit): από το όνομα του αρχείου');

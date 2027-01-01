@@ -4,7 +4,7 @@
  */
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { addItems, removeItems, useItems } from '@/data/library';
+import { addItems, removeItems, useAllItems } from '@/data/library';
 import { lastCurrency, useSettings } from '@/data/settings';
 import { decodeCsv, isSpreadsheetFile, MAX_CSV_BYTES, parseCsv } from '@/domain/csvParse';
 import { displayName } from '@/domain/model';
@@ -71,7 +71,7 @@ function Choose({ error, onFile }: { error: string; onFile: (f: File) => void })
 }
 
 function Review({ source, onHeader, onAdded }: { source: Source; onHeader: (row: number) => void; onAdded: (ids: string[]) => void }) {
-  const library = useItems(), currency = lastCurrency(useSettings());
+  const library = useAllItems(), currency = lastCurrency(useSettings());
   const table = useMemo(() => tableOf(source.rows, source.header), [source]);
   const [targets, setTargets] = useState<ColumnTarget[]>(() => suggestTargets(table));
   const [chosenOrder, setOrder] = useState<DateOrder>(userLanguages()[0] === 'en-US' ? 'mdy' : 'dmy');

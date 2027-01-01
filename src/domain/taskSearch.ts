@@ -49,7 +49,7 @@ export function searchTasks(tasks: Task[], items: Item[], p: TaskSearchParams): 
         : p.sort === 'cost' ? [...list].sort((a, b) => cost(b) - cost(a)) : list;
   const spent = (t: Task) => t.done.reduce((n, d) => n + (d.cost ?? 0), 0);
   return {
-    open: order(openTasks(found).filter((t) => !f.late || (dueIn(t, p.today) ?? 0) < 0), (t) => t, spent),
+    open: order(openTasks(found).filter((t) => !byId.get(t.itemId ?? '')?.gone && (!f.late || (dueIn(t, p.today) ?? 0) < 0)), (t) => t, spent),
     history: f.late ? [] : order(historyOf(found), (h) => h.task, (h) => h.entry.cost ?? -1),
   };
 }

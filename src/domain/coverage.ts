@@ -41,7 +41,7 @@ export interface Coverage {
 
 export const isIncluded = (i: Item): boolean => i.insurance?.included ?? i.category !== 'vehicle';
 
-function valueOf(i: Item, currency: string): Pick<ValueLine, 'source' | 'amount'> {
+export function valueOf(i: Item, currency: string): Pick<ValueLine, 'source' | 'amount'> {
   const r = i.insurance;
   const found = r?.value !== undefined ? { source: 'replacement' as const, amount: r.value, currency: r.currency ?? DEFAULT_CURRENCY }
     : i.purchase.price !== undefined ? { source: 'purchase' as const, amount: i.purchase.price, currency: currencyOf(i.purchase) } : null;
