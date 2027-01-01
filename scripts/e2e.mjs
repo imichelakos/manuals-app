@@ -1718,7 +1718,7 @@ async function iosFlow(files) {
   await wp.screenshot({ path: path.join(OUT, '63-listing-text.png') });
   await ad.getByRole('button', { name: 'Αντιγραφή κειμένου' }).click();
   const copied = (await wp.evaluate(() => navigator.clipboard.readText())).replace(/\u00a0/g, ' ');
-  assert.equal(copied, 'Πλυντήριο ρούχων · Bosch WAU28\n\nΚατάσταση: Σαν καινούργιο\nΑγορά: 2021\nΕπισκευές: Αλλαγή αντλίας (2026)\n\nΠαραλαβή από κοντά\n\nΤιμή: 200 €');
+  assert.equal(copied, `Πλυντήριο ρούχων · Bosch WAU28\n\nΚατάσταση: Σαν καινούργιο\nΑγορά: 2021\nΕπισκευές: Αλλαγή αντλίας (${new Date().getFullYear()})\n\nΠαραλαβή από κοντά\n\nΤιμή: 200 €`);
   await ad.getByRole('button', { name: 'Πουλήθηκε' }).click();
   const soldNow = wp.getByRole('dialog', { name: 'Δεν το έχω πια' });
   assert.equal(await soldNow.getByLabel('Πόσο πουλήθηκε').inputValue(), '200');
