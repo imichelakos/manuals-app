@@ -6,6 +6,7 @@ import { parseRobots } from '@/domain/manualFinder/robots';
 import { parseSitemap, sitemapScore } from '@/domain/manualFinder/sitemap';
 import { domainEnding, localeOf, localeScore } from '@/domain/manualFinder/locale';
 import { siblingUrl } from '@/domain/manualFinder/siblingUrl';
+import { docLanguage } from '@/domain/manualFinder/docLanguage';
 import { readPage } from '@/domain/manualFinder/pageManuals';
 import { SiteQueue, hostHasBrand, mainDomain } from '@/services/manualFinder/sites';
 import { findManual } from '@/services/manualFinder';
@@ -288,4 +289,29 @@ test('readPage: τίτλος για τον χρήστη και σύντομος 
   assert.deepEqual(page('<h4>Oδηγίες χρήσης</h4><a href="/1.pdf">Λήψεις</a>'), [['Oδηγίες χρήσης', false]]);
   assert.deepEqual(page("<b>Owner's Manual</b><a href=/2.pdf>English</a>"), [["Owner's Manual · English", false]]);
   assert.deepEqual(page('<a href="/3.pdf">Quick installation guide</a>'), [['Quick installation guide', true]]);
+});
+
+test('docLanguage: κωδικός στο όνομα, όνομα γλώσσας, αλφάβητο, λέξεις — και άγνωστο όταν δεν φαίνεται', () => {
+  const of = (title: string, file = 'x.pdf') => docLanguage(title, file);
+  assert.deepEqual(['EN_User and safety guide.pdf', 'EL_Οδηγός.pdf', 'IE_Treoir.pdf', 'Manual (DE)', 'Οδηγίες χρήσης · English', 'Bedienungsanleitung', 'Οδηγίες χρήσης'].map((x) => of(x)), ['en', 'el', 'ga', 'de', 'en', 'de', 'el']);
+  assert.deepEqual([of('Download', 'x7-manual-fr.pdf'), of('Download', 'de-de_900.pdf'), of('Multilingual guide'), of('English / Deutsch'), of('Download', '9001899509_C.pdf'), of('Gebruik it now')], ['fr', 'de', 'multi', 'multi', null, null]);
+});
+
+test('readPage: ένα PDF ανά γλώσσα (Shelly) — πρώτα η γλώσσα του χρήστη, μετά αγγλικά, μετά οι άλλες', () => {
+  const names = ['BG_Ръководство за употреба и безопасност', 'DE_Benutzer- und Sicherheitsleitfaden', 'EL_Οδηγός χρήσης και ασφάλειας'.normalize('NFD'), 'EN_User and safety guide', 'FR_Guide de l’utilisateur et informations de sécurité', 'LT_Naudojimo ir saugos vadovas', 'PT_Guia do usuário e informações de segurança', 'TR_Kullanıcı ve güvenlik kılavuzu'];
+  const html = names.map((n, i) => `<a href="/${i}.pdf">${n} Plug M Gen3.pdf</a>`).join('') + '<a href="/doc.pdf">EU declaration of conformity</a><a href="/b.pdf">Buying guide</a><a href="/c.pdf">Οδηγός αγοράς</a>';
+  const order = (tags: string[]) => readPage(html, 'https://kb.x.cloud/plug-m-gen3', modelMatcher('Plug M Gen3'), localeOf(tags)).manuals.map((m) => m.lang);
+  assert.equal(order(['el-GR']).length, names.length);
+  assert.deepEqual(order(['el-GR']).slice(0, 2), ['el', 'en']);
+  assert.deepEqual(order(['ja-JP']).slice(0, 1), ['en']);
+  assert.deepEqual(order(['fr-FR', 'el-GR']).slice(0, 3), ['fr', 'el', 'en']);
+});
+
+test('findManual: γλώσσες χωριστά· όταν λείπουν η γλώσσα του χρήστη και τα αγγλικά, το λέει', async () => {
+  const site = (links: string) => web({ ...WIKI, 'https://www.acme.com/sitemap.xml': '<urlset><url><loc>https://www.acme.com/p/wm1234x</loc></url></urlset>', 'https://www.acme.com/p/wm1234x': links, 'https://www.acme.com/d/*': '%PDF-1.7' });
+  const all = await findManual({ brand: 'Acme', model: 'WM1234X', locale: EL }, site('<a href="/d/1.pdf">BG_Ръководство.pdf</a><a href="/d/2.pdf">EN_User guide.pdf</a><a href="/d/3.pdf">LT_vadovas.pdf</a>').fetcher);
+  assert.ok(all.ok);
+  assert.deepEqual([all.manuals.map((m) => m.lang), all.others.map((m) => m.lang)], [['en'], ['bg', 'lt']]);
+  const none = await findManual({ brand: 'Acme', model: 'WM1234X', locale: EL }, site('<a href="/d/1.pdf">BG_Ръководство.pdf</a>').fetcher);
+  assert.ok(none.ok && !none.manuals.length && none.others.length === 1);
 });

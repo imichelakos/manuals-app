@@ -7,20 +7,10 @@
 import { attr, cleanText, decodeEntities } from '../linkPreview';
 import { fileNameOf } from '../pdfLinks';
 import { localeScore, type Locale } from './locale';
+import { docLanguage, languageRank, type DocLanguage } from './docLanguage';
+import { MANUAL } from './manualWords';
 import type { ModelMatch } from './modelMatch';
 
-/** «Εγχειρίδιο χρήσης» όπως γράφεται σε τίτλους και σε ονόματα αρχείων. */
-const MANUAL = new RegExp([
-  'user[\\s_-]*manuals?', 'owner.?s?[\\s_-]*manual', 'operat(?:ing|ion|or.?s)[\\s_-]*(?:manual|instructions?)', 'instruction[\\s_-]*(?:manual|book|for use)',
-  'instructions?', 'user[\\s_-]*guide', '(?:advanced|reference|help)[\\s_-]*(?:user[\\s_-]*)?guide', '(?:care|setup|installation|start(?:ing)?)[\\s_-]*guide', 'manuals?(?![a-z])', '(?<![a-z])(?:ifu|dfu|om|ug)(?![a-z])',
-  'bedienungsanleitung', 'gebrauchsanweisung', 'betriebsanleitung', 'gebrauchsanleitung', 'referenzanleitung', 'handbuch',
-  'mode[\\s_-]*d.?emploi', 'notice[\\s_-]*(?:d|technique)', 'manuel', 'manuale', 'istruzioni', 'manual de', 'instrucciones', 'instru[cç][oõ]es',
-  'handleiding', 'gebruiksaanwijzing', 'instrukcja', 'n[aá]vod', 'bruksanvisning', 'brugsanvisning', 'k[aä]ytt[oö]ohje', 'kullan[iı]m',
-  'utilizare', '[uú]tmutat[oó]', 'εγχειρ[ιί]δι', 'οδηγ[ιί]',
-  'uputstv', 'upute', 'priru[cč]nik', 'navodil', 'kasutusjuhend', 'instrukcij', 'vadov', 'rokasgr[aā]mat', 'panduan', 'h[uư][oớ]ng d[aẫ]n',
-  'руководств', 'инструкци', 'інструкці', 'посібник', 'ръководств', 'упътван', 'упутств',
-  '説明書', 'マニュアル', 'ユーザーガイド', '说明书', '說明書', '手册', '手冊', '설명서', '매뉴얼', 'دليل', 'تعليمات', 'מדריך', 'הוראות', 'คู่มือ',
-].join('|'), 'giu');
 /** Πιο σύντομο έντυπο: δεκτό, αλλά μετά από το πλήρες εγχειρίδιο. */
 const SHORT = /quick|(?<![a-z])qsg(?![a-z])|kurzanleitung|rapide|r[aá]pida|rapida|snelstart|краткое|быстр|クイック|かんたん|快速|빠른|간단|install|montage|einbau|setup|set-up|εγκατάστασ|γρήγορ/iu;
 /** Άλλα έγγραφα που συνοδεύουν το προϊόν. */
@@ -31,7 +21,7 @@ const OTHER = new RegExp([
   'гаранти', 'гарантій', 'декларац', 'каталог', '保証', '保修', '保固', 'カタログ', '仕様', '规格', '規格', '보증', '카탈로그', 'ضمان', 'אחריות', 'รับประกัน',
 ].join('|'), 'giu');
 
-export interface ManualCandidate { url: string; title: string; score: number; /** σύντομος οδηγός, όχι το πλήρες εγχειρίδιο */ short: boolean }
+export interface ManualCandidate { url: string; title: string; score: number; /** σύντομος οδηγός, όχι το πλήρες εγχειρίδιο */ short: boolean; lang: DocLanguage }
 export interface PageLinks { manuals: ManualCandidate[]; /** έγγραφα που δεν κρίθηκαν εγχειρίδια (για διάγνωση) */ rejected: ManualCandidate[]; /** σελίδες υποστήριξης για να συνεχιστεί η αναζήτηση */ support: string[] }
 
 /** από εδώ και πάνω ο σύνδεσμος θεωρείται εγχειρίδιο */
@@ -43,7 +33,7 @@ const unescape = (s: string) => s.replace(/\\u002[fF]/g, '/').replace(/\\u0026/g
 const words = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
 /** ελληνικές λέξεις γραμμένες με λατινικό πρώτο γράμμα («Oδηγίες» στο miele.gr) */
 const LOOKALIKE: Record<string, string> = { A: 'Α', B: 'Β', E: 'Ε', Z: 'Ζ', H: 'Η', I: 'Ι', K: 'Κ', M: 'Μ', N: 'Ν', O: 'Ο', P: 'Ρ', T: 'Τ', Y: 'Υ', X: 'Χ', o: 'ο', v: 'ν' };
-const spaced = (s: string) => s.replace(/[A-Za-z](?=[\u0370-\u03ff])/g, (c) => LOOKALIKE[c] ?? c).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_+]/g, ' ');
+const spaced = (s: string) => s.normalize('NFC').replace(/[A-Za-z](?=[\u0370-\u03ff])/g, (c) => LOOKALIKE[c] ?? c).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_+]/g, ' ');
 
 /** θέση του τελευταίου ταιριάσματος· -1 αν δεν υπάρχει */
 const last = (re: RegExp, s: string) => { let at = -1; for (const m of s.matchAll(re)) at = m.index; return at; };
@@ -84,7 +74,7 @@ export function readPage(html: string, pageUrl: string, match: (s: string) => Mo
     const old = found.get(url);
     if (old && n <= old.score) return;
     const title = titleOf(own, raw) || old?.title || fileNameOf(url);
-    found.set(url, { url, title, score: n, short: SHORT.test(spaced(`${title} ${words(fileNameOf(url))}`)) });
+    found.set(url, { url, title, score: n, short: SHORT.test(spaced(`${title} ${words(fileNameOf(url))}`)), lang: docLanguage(title, fileNameOf(url)) });
   };
   const resolve = (href: string): URL | null => {
     try { const u = new URL(decodeEntities(href).trim(), pageUrl); u.hash = ''; return u.protocol === 'https:' ? u : null; } catch { return null; }
@@ -127,7 +117,8 @@ export function readPage(html: string, pageUrl: string, match: (s: string) => Mo
   }
   const docs = [...found.values()].sort((a, b) => b.score - a.score);
   return {
-    manuals: docs.filter((c) => c.score >= MANUAL_SCORE),
+    // πρώτα η γλώσσα του χρήστη και τα αγγλικά, και μέσα σε αυτές το καλύτερο έγγραφο
+    manuals: docs.filter((c) => c.score >= MANUAL_SCORE).sort((a, b) => languageRank(a.lang, locale) - languageRank(b.lang, locale) || b.score - a.score),
     rejected: docs.filter((c) => c.score < MANUAL_SCORE),
     support: [...support].sort((a, b) => b[1] - a[1]).map(([u]) => u),
   };

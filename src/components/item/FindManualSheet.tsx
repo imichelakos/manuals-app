@@ -1,7 +1,8 @@
 /**
- * «Βρες το ψηφιακό εγχειρίδιο»: τέσσερις δρόμοι, από τον πιο εύκολο —
- *  1. σύνδεσμος από το QR του εντύπου, 2. αυτόματη εύρεση στον κατασκευαστή (iOS), 3. έτοιμη αναζήτηση στο διαδίκτυο, 4. εισαγωγή αρχείου ή φωτογράφιση των σελίδων.
- *  (Η επικόλληση διεύθυνσης PDF αφαιρέθηκε, 25/11/2026: όποιος την έχει, έχει ήδη και το αρχείο.)
+ * «Βρες το ψηφιακό εγχειρίδιο», μία ροή με ένα βήμα κάθε φορά (απόφαση 1/1/2027):
+ *  - QR του εντύπου που οδηγεί στο εγχειρίδιο, όταν υπάρχει· μετά ο κατασκευαστής, μόνος του (iOS)
+ *  - η αναζήτηση στο διαδίκτυο εμφανίζεται αν δεν βρεθεί εκεί ή αν τη ζητήσει ο χρήστης· πρώτα στη γλώσσα του
+ *  - η εισαγωγή αρχείου είναι πάντα διαθέσιμη στο τέλος
  * `autoQr` (αμέσως μετά τη σάρωση): αν ένα QR του εντύπου οδηγεί στο εγχειρίδιο, το κατέβασμα ξεκινά μόνο του —
  * πρώτα όσα είναι PDF· αν η σελίδα έχει πολλά PDF, ο χρήστης διαλέγει. Όταν αποθηκευτεί, προτείνεται η ανακύκλωση του εντύπου.
  * Το κατέβασμα δείχνει πρόοδο και ακυρώνεται· αν η διεύθυνση είναι ιστοσελίδα, προτείνονται τα PDF της (iOS).
@@ -17,7 +18,7 @@ import { rememberSearch } from '@/data/sharedInbox';
 import { downloadPdf, pageDownloadSupported, type DownloadProgress } from '@/services/download';
 import type { PdfLink } from '@/domain/pdfLinks';
 import { storeFile } from '@/services/files';
-import { makerSearchSupported } from '@/services/makerSearch';
+import { makerQuery, makerSearchSupported } from '@/services/makerSearch';
 import { manualBrowserAvailable, searchManual } from '@/services/manualBrowser';
 import { languageName, t, userLanguages } from '@/i18n';
 import { Sheet } from '@/components/Sheet';
@@ -25,7 +26,7 @@ import { ExternalLink } from '@/components/ExternalLink';
 import { DOC_TYPES, FilePick } from '@/components/controls';
 import { toast } from '@/components/Toast';
 import { addFiles } from './Documents';
-import { MakerStep } from './MakerStep';
+import { MakerStep, type MakerState } from './MakerStep';
 import { Step } from './FindStep';
 import { DownloadProgressBar, FoundPdfs, failText } from './DownloadStatus';
 import { IconCamera, IconCheck, IconDownload, IconExternal, IconQr, IconRecycle, IconSearch, IconUpload } from '@/components/icons';
@@ -53,6 +54,10 @@ export function FindManualSheet({ item, autoQr = false, onClose }: { item: Item;
   /** τα PDF που βρέθηκαν στη σελίδα που δόθηκε αντί για PDF */
   const [found, setFound] = useState<{ from: Source; page: string; links: PdfLink[] } | null>(null);
   const [saved, setSaved] = useState(false);
+  const [query] = useState(() => makerQuery(item, fromQr.map((l) => l.url)));
+  const autoMaker = !autoTarget && !hasDigitalManual(item) && query !== null;
+  const [maker, setMaker] = useState<MakerState>(autoMaker ? 'searching' : 'idle');
+  const [askedWeb, setAskedWeb] = useState(false);
   const queries = manualQueries(item, engine, localManualLanguage(userLanguages()));
   const labels = { pdf: t('PDF του εγχειριδίου (αγγλικά)'), support: t('Σελίδα υποστήριξης (αγγλικά)'), local: '' };
   const labelOf = (q: (typeof queries)[number]) => (q.id === 'local' ? t('Εγχειρίδιο στα {lang}', { lang: languageName(q.lang) }) : labels[q.id]);
@@ -135,14 +140,14 @@ export function FindManualSheet({ item, autoQr = false, onClose }: { item: Item;
     </>
   );
   const withMaker = makerSearchSupported && makerSearch;
-  const steps = Number(fromQr.length > 0) + Number(withMaker);
+  const showWeb = !withMaker || askedWeb || maker === 'idle' || maker === 'missing';
 
   return (
     <Sheet title={t('Βρες το ψηφιακό')} onClose={onClose}>
       <p className="text-[15px] text-ink-2">{displayName(item) || t('Συμπλήρωσε μάρκα και μοντέλο για καλύτερη αναζήτηση.')}{item.name && item.model ? <> · {item.model}</> : null}</p>
 
       {fromQr.length > 0 && (
-        <Step n={1} title={t('Από το QR του εντύπου')} icon={<IconQr />}>
+        <Step title={t('Από το QR του εντύπου')} icon={<IconQr />}>
           {fromQr.map((l) => (
             <div key={l.id}>
               <p className="truncate text-[13px] text-ink-2">{l.url.replace(/^https?:\/\//, '')}</p>
@@ -157,34 +162,31 @@ export function FindManualSheet({ item, autoQr = false, onClose }: { item: Item;
       )}
 
       {withMaker && (
-        <MakerStep n={steps} item={item} printed={fromQr.map((l) => l.url)} auto={!autoTarget && !hasDigitalManual(item)} busy={busy}
+        <MakerStep query={query} auto={autoMaker} busy={busy} onState={(x) => { setMaker(x); if (x === 'searching') setAskedWeb(false); }}
           onPick={(u) => void fetchPdf(u, 'maker', true)} onOpen={(u) => void search(u, 'maker')}>{status('maker')}</MakerStep>
       )}
 
-      <Step n={steps + 1} title={t('Αναζήτηση στο διαδίκτυο')} icon={<IconSearch />}>
-        {queries.length === 0
-          ? <p className="text-sm text-ink-2">{t('Συμπλήρωσε πρώτα μάρκα, μοντέλο ή όνομα στην καρτέλα του προϊόντος.')}</p>
-          : <>
-            <div className="flex flex-col gap-2">
-              {queries.map((q) => manualBrowserAvailable
-                ? (
-                  <button key={q.id} type="button" disabled={busy} className="btn btn-soft justify-between text-left" onClick={() => void search(q.url, 'search')}>
-                    <span>{labelOf(q)}</span><IconSearch className="shrink-0 text-lg" />
-                  </button>
-                ) : (
-                  <ExternalLink key={q.id} href={q.url} className="btn btn-soft justify-between text-left">
-                    <span>{labelOf(q)}</span><IconExternal className="shrink-0 text-lg" />
-                  </ExternalLink>
-                ))}
-            </div>
-            <p className="mt-2 text-[13px] leading-relaxed text-ink-3">{manualBrowserAvailable
-              ? t('Προτίμησε τη σελίδα του κατασκευαστή. Όταν βρεις το εγχειρίδιο ή τη σελίδα του, πάτα Κοινοποίηση και «Αποθήκευση στο προϊόν».')
-              : t('Ανοίγει στο {engine}. Προτίμησε τη σελίδα του κατασκευαστή. Αντίγραψε τη διεύθυνση του PDF και γύρνα εδώ.', { engine: ENGINES[engine].name })}</p>
-            {status('search')}
-          </>}
-      </Step>
+      {!showWeb && maker === 'found' && <button type="button" className="btn btn-ghost mt-2 w-full text-sm" onClick={() => setAskedWeb(true)}>{t('Δεν είναι αυτό; Αναζήτηση στο διαδίκτυο')}</button>}
+      {showWeb && (
+        <Step title={t('Αναζήτηση στο διαδίκτυο')} icon={<IconSearch />}>
+          {queries.length === 0
+            ? <p className="text-sm text-ink-2">{t('Συμπλήρωσε πρώτα μάρκα, μοντέλο ή όνομα στην καρτέλα του προϊόντος.')}</p>
+            : <>
+              {queries.map((q, i) => {
+                const look = `btn w-full justify-between text-left ${i ? 'btn-plain' : 'btn-primary'}`; // η γλώσσα του χρήστη πρώτη
+                return manualBrowserAvailable
+                  ? <button key={q.id} type="button" disabled={busy} className={look} onClick={() => void search(q.url, 'search')}><span>{labelOf(q)}</span><IconSearch className="shrink-0 text-lg" /></button>
+                  : <ExternalLink key={q.id} href={q.url} className={look}><span>{labelOf(q)}</span><IconExternal className="shrink-0 text-lg" /></ExternalLink>;
+              })}
+              <p className="text-[13px] leading-relaxed text-ink-2">{manualBrowserAvailable
+                ? t('Προτίμησε τη σελίδα του κατασκευαστή. Όταν βρεις το εγχειρίδιο ή τη σελίδα του, πάτα Κοινοποίηση και «Αποθήκευση στο προϊόν».')
+                : t('Ανοίγει στο {engine}. Προτίμησε τη σελίδα του κατασκευαστή. Αντίγραψε τη διεύθυνση του PDF και γύρνα εδώ.', { engine: ENGINES[engine].name })}</p>
+              {status('search')}
+            </>}
+        </Step>
+      )}
 
-      <Step n={steps + 2} title={t('Το έχεις ήδη ή δεν υπάρχει ψηφιακό;')} icon={<IconUpload />}>
+      <Step title={t('Το έχεις ήδη ή δεν υπάρχει ψηφιακό;')} icon={<IconUpload />}>
         <div className="flex flex-col gap-2.5">
           <FilePick accept={DOC_TYPES} multiple disabled={busy} onFiles={(f) => void addLocal(f, 'import')} className="btn btn-plain"><IconUpload className="text-xl" />{t('Εισαγωγή αρχείου')}</FilePick>
           <CameraPick mode="document" disabled={busy} onCapture={(c) => void addLocal(c.files, 'scan')} className="btn btn-plain"><IconCamera className="text-xl" />{t('Φωτογράφιση σελίδας')}</CameraPick>
