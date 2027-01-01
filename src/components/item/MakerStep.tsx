@@ -4,42 +4,47 @@
  * ανοίγει ο χρήστης μέσα στην εφαρμογή και αποθηκεύει το PDF από την Κοινοποίηση.
  */
 import { useEffect, useState } from 'react';
-import type { Item } from '@/domain/model';
-import type { FinderResult } from '@/services/manualFinder';
-import { makerQuery, searchMaker, siteName } from '@/services/makerSearch';
+import { useLatest } from '@/hooks/useLatest';
+import type { FinderInput, FinderResult } from '@/services/manualFinder';
+import type { ManualCandidate } from '@/domain/manualFinder/pageManuals';
+import { searchMaker, siteName } from '@/services/makerSearch';
 import { IconExternal, IconGlobe, IconSearch } from '@/components/icons';
-import { t } from '@/i18n';
+import { languageName, t, tn } from '@/i18n';
 import { PdfList } from './DownloadStatus';
 import { Step } from './FindStep';
 
-export function MakerStep({ n, item, printed, auto, busy, onPick, onOpen, children }: {
-  n: number; item: Item; printed: readonly string[];
+/** found: υπάρχει εγχειρίδιο ή η σελίδα του · missing: τίποτα, άρα σειρά έχει η αναζήτηση στο διαδίκτυο */
+export type MakerState = 'idle' | 'searching' | 'found' | 'missing';
+
+export function MakerStep({ query, auto, busy, onState, onPick, onOpen, children }: {
+  /** null: λείπει η μάρκα ή το μοντέλο */
+  query: FinderInput | null; onState: (s: MakerState) => void;
   /** ξεκινά μόνη της μόλις ανοίξει το φύλλο */
   auto: boolean; busy: boolean;
   onPick: (pdf: string) => void; onOpen: (page: string) => void;
   /** η κατάσταση του κατεβάσματος που ξεκίνησε από εδώ */
   children?: React.ReactNode;
 }) {
-  const [query] = useState(() => makerQuery(item, printed));
   /** 0: δεν έχει ξεκινήσει ή ακυρώθηκε· κάθε νέα προσπάθεια αυξάνει τον αριθμό */
   const [attempt, setAttempt] = useState(auto && query ? 1 : 0);
+  const tell = useLatest(onState);
   const [host, setHost] = useState('');
   const [done, setDone] = useState<{ attempt: number; r: FinderResult | null; offline: boolean } | null>(null);
   useEffect(() => {
     if (!attempt || !query) return;
     const ctl = new AbortController();
-    const finish = (r: FinderResult | null) => { if (!ctl.signal.aborted) setDone({ attempt, r, offline: !navigator.onLine }); };
+    const finish = (r: FinderResult | null) => { if (ctl.signal.aborted) return; setDone({ attempt, r, offline: !navigator.onLine }); tell.current(r?.page && r.site ? 'found' : 'missing'); };
     searchMaker(query, { signal: ctl.signal, onSite: setHost }).then(finish, () => finish(null));
     return () => ctl.abort(); // «Άκυρο» ή κλείσιμο του φύλλου
-  }, [attempt, query]);
+  }, [attempt, query, tell]);
 
-  const start = () => { setHost(''); setAttempt((done?.attempt ?? attempt) + 1); };
+  const start = () => { onState('searching'); setHost(''); setAttempt((done?.attempt ?? attempt) + 1); };
   const result = attempt > 0 && done?.attempt === attempt ? done : null;
   return (
-    <Step n={n} title={t('Στον κατασκευαστή')} icon={<IconGlobe />}>
+    <Step title={t('Στον κατασκευαστή')} icon={<IconGlobe />}>
       {!query ? <p className="text-sm text-ink-2">{t('Συμπλήρωσε μάρκα και μοντέλο στην καρτέλα του προϊόντος, για να ψάξω στον ιστότοπο του κατασκευαστή.')}</p>
         : !attempt ? <button type="button" className="btn btn-soft w-full" onClick={start}><IconSearch className="text-lg" />{t('Αναζήτηση στον κατασκευαστή')}</button>
-        : !result ? <Searching host={host} onCancel={() => setAttempt(0)} />
+        : !result ? <Searching host={host} onCancel={() => { setAttempt(0); onState('idle'); }} />
         : <Result r={result.r} offline={result.offline} brand={query.brand} busy={busy} onPick={onPick} onOpen={onOpen} onRetry={start} />}
       {children}
     </Step>
@@ -55,6 +60,19 @@ function Searching({ host, onCancel }: { host: string; onCancel: () => void }) {
         <span className="text-[13px] text-ink-2">{t('Έως 1 λεπτό')}</span>
         <button type="button" className="btn btn-plain min-h-9 px-3 py-1 text-sm" onClick={onCancel}>{t('Άκυρο')}</button>
       </div>
+    </div>
+  );
+}
+
+const linkOf = (m: ManualCandidate) => ({ url: m.url, title: m.title, detail: [m.lang === 'multi' ? t('Πολλές γλώσσες') : m.lang && languageName(m.lang), m.short ? t('PDF · σύντομος οδηγός') : 'PDF'].filter(Boolean).join(' · ') });
+
+/** Τα υπόλοιπα, κλειστά: με είκοσι γλώσσες στη λίστα, το σωστό χάνεται. */
+function OtherLanguages({ list, open, busy, onPick }: { list: ManualCandidate[]; open: boolean; busy: boolean; onPick: (pdf: string) => void }) {
+  const [shown, setShown] = useState(open);
+  return (
+    <div className="mt-2">
+      {!open && <button type="button" aria-expanded={shown} className="btn btn-ghost min-h-9 px-1 text-sm" onClick={() => setShown(!shown)}>{shown ? t('Απόκρυψη') : tn(list.length, 'Σε {n} άλλη γλώσσα', 'Σε {n} άλλες γλώσσες')}</button>}
+      {shown && <PdfList links={list.map(linkOf)} busy={busy} onPick={onPick} />}
     </div>
   );
 }
@@ -81,7 +99,10 @@ function Result({ r, offline, brand, busy, onPick, onOpen, onRetry }: {
     return (
       <div>
         <p className="mb-2 flex items-center gap-2 text-[13px] text-ink-2"><IconGlobe className="shrink-0 text-lg text-ok" />{t('Από το {host}', { host })}</p>
-        <PdfList links={r.manuals.map((m) => ({ url: m.url, title: m.title, detail: m.short ? t('PDF · σύντομος οδηγός') : 'PDF' }))} busy={busy} onPick={onPick} />
+        {r.manuals.length > 0
+          ? <PdfList links={r.manuals.map(linkOf)} busy={busy} onPick={onPick} />
+          : <p className="mb-2 text-[14px] leading-relaxed">{t('Το εγχειρίδιο υπάρχει, αλλά όχι στη γλώσσα σου ούτε στα αγγλικά.')}</p>}
+        {r.others.length > 0 && <OtherLanguages list={r.others} open={!r.manuals.length} busy={busy} onPick={onPick} />}
         {unsure}
         <button type="button" disabled={busy} className="btn btn-plain mt-2 min-h-9 px-3 py-1 text-sm" onClick={() => onOpen(page)}><IconExternal className="text-base" />{t('Σελίδα του προϊόντος')}</button>
       </div>

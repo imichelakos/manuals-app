@@ -2,7 +2,7 @@
 export interface Locale { countries: readonly string[]; languages: readonly string[] }
 
 /** Γλώσσες που γράφονται στις διευθύνσεις, για να ξεχωρίσει το «γλώσσα-χώρα» (el-gr) από το «χώρα-γλώσσα» (gr-el). */
-const LANGUAGES = new Set('ar bg cs da de el en es et fi fr he hr hu id it ja ko lt lv nl no pl pt ro ru sk sl sr sv th tr uk vi zh'.split(' '));
+export const LANGUAGES: ReadonlySet<string> = new Set('ar bg cs da de el en es et fi fr ga he hr hu id it ja ko lt lv mt nl no pl pt ro ru sk sl sr sv th tr uk vi zh'.split(' '));
 const country = (c: string) => (c === 'uk' ? 'gb' : c);
 const GENERIC_TLD = new Set(['eu', 'io', 'co', 'me', 'tv', 'ai', 'id']);
 

@@ -1094,5 +1094,10 @@ const IT: Record<string, string> = {
   'Αυτή {x}': 'Questa {x}',
   'Ένα καινούργιο': 'Uno nuovo',
   'Έξοδα ανά έτος, {c}': 'Spese per anno, {c}',
+  'Σε {n} άλλη γλώσσα': 'In {n} altra lingua',
+  'Σε {n} άλλες γλώσσες': 'In altre {n} lingue',
+  'Πολλές γλώσσες': 'Più lingue',
+  'Το εγχειρίδιο υπάρχει, αλλά όχι στη γλώσσα σου ούτε στα αγγλικά.': 'Il manuale esiste, ma non nella tua lingua né in inglese.',
+  'Δεν είναι αυτό; Αναζήτηση στο διαδίκτυο': 'Non è questo? Cerca sul web',
 };
 export default IT;

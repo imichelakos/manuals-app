@@ -8,13 +8,15 @@ import { parseSitemap, sitemapScore } from '@/domain/manualFinder/sitemap';
 import { localeScore, type Locale } from '@/domain/manualFinder/locale';
 import { siblingUrl, type Sibling } from '@/domain/manualFinder/siblingUrl';
 import { readPage, type ManualCandidate } from '@/domain/manualFinder/pageManuals';
+import { isForeign } from '@/domain/manualFinder/docLanguage';
 import { Client, type Fetcher, type Limits } from './client';
 import { applianceMakers, linkedSites, startingSites, type Site } from './sites';
 
 /** πού σταμάτησε η αναζήτηση, για τη μέτρηση και για το μήνυμα στον χρήστη */
 export type FinderStop = 'no-site' | 'no-page' | 'no-manual' | 'not-pdf' | 'by-hand';
 export type FinderResult = { requests: number; /** τελείωσαν τα όρια πριν ελεγχθούν όλα */ cut: boolean; log: string[] } & (
-  | { ok: true; manuals: ManualCandidate[]; page: string; site: Site }
+  /** manuals: ελεγμένα PDF στις γλώσσες του χρήστη ή στα αγγλικά (κενό: μόνο σε άλλες)· others: σε άλλες γλώσσες, χωρίς έλεγχο */
+  | { ok: true; manuals: ManualCandidate[]; others: ManualCandidate[]; page: string; site: Site }
   /** page: η σελίδα του μοντέλου· συχνά έχει το εγχειρίδιο, αλλά το εμφανίζει μόνο με JavaScript */
   /** manuals (μόνο με «by-hand»): βρέθηκαν, αλλά ο ιστότοπος δεν επιτρέπει αυτόματη πρόσβαση — τα ανοίγει ο χρήστης, χωρίς έλεγχο */
   | { ok: false; stop: FinderStop; manuals?: ManualCandidate[]; page?: string; site?: Site });
@@ -36,6 +38,7 @@ const MAX_PAGES = 3;
 const MAX_GUESSES = 2;
 const MAX_SUPPORT = 2;
 const MAX_RESULTS = 3;
+const MAX_OTHERS = 40;
 const STOPS: FinderStop[] = ['no-site', 'no-page', 'no-manual', 'not-pdf', 'by-hand'];
 
 type Match = (s: string) => ModelMatch;
@@ -60,6 +63,8 @@ async function search(client: Client, input: FinderInput, onSite?: (site: Site) 
   const queue = await startingSites(client, { brand: input.brand, printed: input.printed ?? [], locale });
   let stop: FinderStop = 'no-site';
   let best: (Page & { site: Site }) | null = null;
+  /** το εγχειρίδιο υπάρχει, αλλά μόνο σε γλώσσες που δεν ζήτησε ο χρήστης: συνεχίζει σε άλλες σελίδες πριν αρκεστεί σε αυτό */
+  let foreignOnly: { others: ManualCandidate[]; page: string; site: Site } | null = null;
   let byHand: { manuals: ManualCandidate[]; page: string; site: Site } | null = null;
   const reach = (s: FinderStop) => { if (STOPS.indexOf(s) > STOPS.indexOf(stop)) stop = s; };
 
@@ -78,12 +83,14 @@ async function search(client: Client, input: FinderInput, onSite?: (site: Site) 
       if (page.score >= GOOD_PAGE && (!best || page.score > best.score)) best = { ...page, site };
       const closed: ManualCandidate[] = [];
       const checked: ManualCandidate[] = [];
-      for (const c of r.slice(0, MAX_RESULTS + 1)) {
+      const wanted = r.filter((c) => !isForeign(c.lang, locale)), others = r.filter((c) => isForeign(c.lang, locale)).slice(0, MAX_OTHERS);
+      for (const c of (wanted.length ? wanted : others).slice(0, MAX_RESULTS + 1)) {
         if (!(await client.allowed(c.url))) closed.push(c);
         else if (await isPdfUrl(client, c.url)) checked.push(c);
         if (checked.length >= MAX_RESULTS) break;
       }
-      if (checked.length) return { ok: true, manuals: checked, page: page.url, site, ...done() };
+      if (checked.length && wanted.length) return { ok: true, manuals: checked, others, page: page.url, site, ...done() };
+      if (checked.length) { foreignOnly ??= { others, page: page.url, site }; continue; }
       if (closed.length) { reach('by-hand'); byHand = { manuals: closed.slice(0, MAX_RESULTS), page: page.url, site }; break; }
       if (r.length) reach('not-pdf');
     }
@@ -91,6 +98,7 @@ async function search(client: Client, input: FinderInput, onSite?: (site: Site) 
     if (!pages.length && !client.spent) await linkedSites(client, site, input.brand, queue);
     if (n === BEFORE_MAKERS && !best && !client.spent) for (const maker of await applianceMakers(client, input.brand)) await linkedSites(client, maker, input.brand, queue);
   }
+  if (foreignOnly) return { ok: true, manuals: [], ...foreignOnly, ...done() };
   if (byHand) return { ok: false, stop, ...byHand, ...done() };
   return { ok: false, stop, ...(best ? { page: best.url, site: best.site } : {}), ...done() };
 }

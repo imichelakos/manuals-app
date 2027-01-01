@@ -1477,18 +1477,20 @@ async function iosFlow(files) {
   await openFind();
   await find.getByText('Ψάχνω τον ιστότοπο της μάρκας…').waitFor();                             // ξεκίνησε μόνη της
   await lp.waitForTimeout(400);                                                                // τέλος της κίνησης του φύλλου
+  assert.equal(await find.getByText('Αναζήτηση στο διαδίκτυο').count(), 0);                     // ένα βήμα κάθε φορά
   await shot('28-maker-searching', lp);
   await find.getByRole('button', { name: 'Άκυρο' }).click();
   await find.getByRole('button', { name: 'Αναζήτηση στον κατασκευαστή' }).waitFor();
   await lp.evaluate(() => { window.__webGo(); window.__webHold = null; });
   await find.getByRole('button', { name: 'Αναζήτηση στον κατασκευαστή' }).click();
   await find.getByText('Δεν βρήκα το εγχειρίδιο στον ιστότοπο της Acme').waitFor();
+  await find.getByRole('button', { name: 'Εγχειρίδιο στα Ελληνικά' }).waitFor();                  // σειρά έχει το διαδίκτυο, πρώτα στη γλώσσα του χρήστη
   await shot('29-maker-nothing', lp);
   await lp.evaluate(() => {
     const p = 'https://www.acme.com';
     window.__mockWeb = {
       [`${p}/sitemap.xml`]: `<urlset><url><loc>${p}/gr/p/washer-wm1234x</loc></url><url><loc>${p}/gr/p/washer-wm5678x</loc></url></urlset>`,
-      [`${p}/gr/p/washer-wm1234x`]: '<h4>Energy label</h4><a href="/d/01.pdf">Download</a><h4>User manual</h4><a href="/d/02.pdf">Download</a><h4>Quick start guide</h4><a href="/d/03.pdf">Download</a>',
+      [`${p}/gr/p/washer-wm1234x`]: '<h4>Energy label</h4><a href="/d/01.pdf">Download</a><h4>User manual</h4><a href="/d/02.pdf">Download</a><h4>Quick start guide</h4><a href="/d/03.pdf">Download</a><a href="/d/04.pdf">HU_utmutato.pdf</a><a href="/d/05.pdf">LT_vadovas.pdf</a>',
       [`${p}/gr/p/washer-wm5678x`]: '<h1>WM5678X</h1>',
       [`${p}/d/`]: '%PDF-1.7',
     };
@@ -1496,8 +1498,12 @@ async function iosFlow(files) {
   });
   await find.getByRole('button', { name: 'Δοκίμασε ξανά' }).click();
   await find.getByText('Από το acme.com').waitFor();
-  assert.deepEqual(await find.locator('ul button').evaluateAll((b) => b.map((x) => x.innerText.split('\n').filter(Boolean))), [['User manual', 'PDF'], ['Quick start guide', 'PDF · σύντομος οδηγός']]);
+  assert.deepEqual(await find.locator('ul button').evaluateAll((b) => b.map((x) => x.innerText.split('\n').filter(Boolean))), [['User manual', 'Αγγλικά · PDF'], ['Quick start guide', 'Αγγλικά · PDF · σύντομος οδηγός']]);
   assert.deepEqual(await lp.evaluate(() => window.__downloads), []);                            // τίποτα χωρίς πάτημα
+  await find.getByRole('button', { name: 'Σε 2 άλλες γλώσσες' }).click();
+  await find.getByText('Ουγγρικά · PDF').waitFor();
+  await find.getByRole('button', { name: 'Απόκρυψη' }).click();
+  await find.getByRole('button', { name: 'Δεν είναι αυτό; Αναζήτηση στο διαδίκτυο' }).waitFor();
   await shot('30-maker-found', lp);
   await find.getByRole('button', { name: 'Κλείσιμο' }).click();
   await setModel('WM5678X');
@@ -1718,7 +1724,7 @@ async function iosFlow(files) {
   await wp.screenshot({ path: path.join(OUT, '63-listing-text.png') });
   await ad.getByRole('button', { name: 'Αντιγραφή κειμένου' }).click();
   const copied = (await wp.evaluate(() => navigator.clipboard.readText())).replace(/\u00a0/g, ' ');
-  assert.equal(copied, 'Πλυντήριο ρούχων · Bosch WAU28\n\nΚατάσταση: Σαν καινούργιο\nΑγορά: 2021\nΕπισκευές: Αλλαγή αντλίας (2026)\n\nΠαραλαβή από κοντά\n\nΤιμή: 200 €');
+  assert.equal(copied, `Πλυντήριο ρούχων · Bosch WAU28\n\nΚατάσταση: Σαν καινούργιο\nΑγορά: 2021\nΕπισκευές: Αλλαγή αντλίας (${new Date().getFullYear()})\n\nΠαραλαβή από κοντά\n\nΤιμή: 200 €`);
   await ad.getByRole('button', { name: 'Πουλήθηκε' }).click();
   const soldNow = wp.getByRole('dialog', { name: 'Δεν το έχω πια' });
   assert.equal(await soldNow.getByLabel('Πόσο πουλήθηκε').inputValue(), '200');
