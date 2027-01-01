@@ -20,7 +20,7 @@ import { DamageList } from '@/components/insurance/DamageList';
 import { CameraPick } from '@/components/CameraPick';
 import { FileRow, storeFiles } from '@/components/FileRow';
 import { useFileViewer } from '@/components/FileViewer';
-import { toast } from '@/components/Toast';
+import { toastDeleted } from '@/components/undoDelete';
 import { IconBack, IconCamera, IconPhone, IconPlus, IconShield, IconUpload } from '@/components/icons';
 
 export default function InsurancePage() {
@@ -146,7 +146,7 @@ function PolicyForm({ p, onDone }: { p: Policy; onDone: () => void }) {
       </div>
       <PolicyFiles p={p} />
       <div className="mt-4 flex justify-end">
-        <ConfirmDelete label={t('Διαγραφή ασφαλιστηρίου')} onConfirm={() => void deletePolicy(p.id).then(() => toast(t('Το ασφαλιστήριο διαγράφηκε')))} />
+        <ConfirmDelete label={t('Διαγραφή ασφαλιστηρίου')} onConfirm={() => void deletePolicy(p.id).then(() => { toastDeleted(t('Το ασφαλιστήριο διαγράφηκε'), p.id); onDone(); })} />
       </div>
     </>
   );

@@ -17,7 +17,7 @@ import { LinksSection } from '@/components/item/Links';
 import { WarrantySection } from '@/components/item/Warranty';
 import { DetailsSection, NotesSection } from '@/components/item/Details';
 import { RecyclingTipsSection } from '@/components/item/RecyclingTips';
-import { toast } from '@/components/Toast';
+import { toastDeleted } from '@/components/undoDelete';
 import { IconBack, IconWarn } from '@/components/icons';
 import type { ReceiptReading } from '@/components/item/ReceiptReading';
 import { ClaimSheet } from '@/components/item/ClaimSheet';
@@ -57,7 +57,7 @@ export default function ItemPage() {
   }
 
   const title = displayName(item) || t('Χωρίς όνομα');
-  const remove = async () => { await deleteItem(item.id); toast(t('Το προϊόν διαγράφηκε')); nav('/', { replace: true }); };
+  const remove = async () => { await deleteItem(item.id); toastDeleted(t('Το προϊόν διαγράφηκε'), item.id); nav('/', { replace: true }); };
 
   return (
     <article className="mx-auto max-w-2xl px-4 pb-10 pt-[calc(0.5rem+env(safe-area-inset-top))]">

@@ -11,7 +11,7 @@
 import type { Zippable } from 'fflate';
 import { z } from 'zod';
 import { isItem, parseRecord, type LibraryRecord } from '@/domain/records';
-import { blobMimes, referencedBlobs, type MergeResult } from '@/domain/merge';
+import { blobMimes, buriedIn, referencedBlobs, revive, type MergeResult } from '@/domain/merge';
 import { allRecords, mergeRecords } from './records';
 import { blobStore } from './blobs';
 import { BackupCryptoError, decryptBackup, encryptBackup, isEncryptedBackup } from './backupCrypto';
@@ -63,7 +63,11 @@ const withBytes = <A extends { blobId: string; thumbId?: string }>(list: A[], en
 
 export interface ImportResult extends MergeResult<LibraryRecord> { skipped: number }
 
-export async function importBackup(file: Blob, password?: string): Promise<ImportResult> {
+/**
+ * Εισαγωγή. `choose`: το αντίγραφο έχει εγγραφές που ο χρήστης έχει σβήσει εδώ αργότερα· επιστρέφει τα id όσων θέλει πίσω.
+ * Οι υπόλοιπες μένουν σβησμένες.
+ */
+export async function importBackup(file: Blob, choose: (deleted: LibraryRecord[]) => Promise<ReadonlySet<string>>, password?: string): Promise<ImportResult> {
   if (file.size > MAX_BYTES) throw new BackupError('too-big');
   let bytes = new Uint8Array(await file.arrayBuffer());
   if (isEncryptedBackup(bytes)) {
@@ -86,14 +90,18 @@ export async function importBackup(file: Blob, password?: string): Promise<Impor
   if (!manifest.success) throw new BackupError('not-backup');
 
   // εγγραφή που δεν περνά το σχήμα παραλείπεται (οι υπόλοιπες εισάγονται)· συνημμένο χωρίς τα bytes του αφαιρείται
-  const records: LibraryRecord[] = [];
+  const found: LibraryRecord[] = [];
   let skipped = 0;
   for (const r of manifest.data.items) {
     const rec = parseRecord(r);
     if (!rec) { skipped++; continue; }
     // ανά είδος, ώστε ο τύπος των συνημμένων να μένει του είδους
-    records.push(isItem(rec) ? { ...rec, attachments: withBytes(rec.attachments, entries) } : rec.attachments ? { ...rec, attachments: withBytes(rec.attachments, entries) } : rec);
+    found.push(isItem(rec) ? { ...rec, attachments: withBytes(rec.attachments, entries) } : rec.attachments ? { ...rec, attachments: withBytes(rec.attachments, entries) } : rec);
   }
+  const buried = new Set(buriedIn(allRecords(), found).map((r) => r.id));
+  const back = buried.size ? await choose(found.filter((r) => buried.has(r.id))) : buried;
+  const graves = new Map(allRecords().map((r) => [r.id, r]));
+  const records = found.filter((r) => !buried.has(r.id) || back.has(r.id)).map((r) => (buried.has(r.id) ? revive(r, graves.get(r.id), Date.now()) : r));
   // πρώτα τα αρχεία, μετά τα στοιχεία: μια εγγραφή δεν δείχνει ποτέ σε αρχείο που δεν έχει γραφτεί
   const mimes = blobMimes(records);
   for (const id of referencedBlobs(records)) {

@@ -35,6 +35,15 @@ export function mergeRecords<T extends LibraryRecord>(local: T[], incoming: T[],
   return { records: [...byId.values()], added, updated, kept };
 }
 
+/** Εισερχόμενες ζωντανές εγγραφές που δεν θα εμφανιστούν, επειδή εδώ έχουν διαγραφεί αργότερα από την εκδοχή που έρχεται. */
+export function buriedIn<T extends LibraryRecord>(local: T[], incoming: T[]): T[] {
+  const graves = new Map(local.filter((r) => r.deleted).map((r) => [r.id, r]));
+  return incoming.filter((r) => { const g = graves.get(r.id); return !r.deleted && !!g && !wins(r, g); });
+}
+/** Η εγγραφή ως νέα αλλαγή, νεότερη από τη διαγραφή της ακόμη κι αν εκείνη έγινε σε συσκευή με ρολόι μπροστά. */
+export const revive = <T extends LibraryRecord>(record: T, grave: LibraryRecord | undefined, now: number): T =>
+  ({ ...record, deleted: undefined, updatedAt: Math.max(now, (grave?.updatedAt ?? 0) + 1) });
+
 /** Τύπος (MIME) κάθε αρχείου που αναφέρουν οι εγγραφές — τα bytes ταξιδεύουν χωρίς τύπο, ο τύπος είναι στα στοιχεία. */
 export function blobMimes(records: LibraryRecord[]): Map<string, string> {
   const m = new Map<string, string>();

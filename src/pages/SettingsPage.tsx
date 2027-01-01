@@ -2,7 +2,7 @@
 import { makerSearchSupported } from '@/services/makerSearch';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { useHasRecords } from '@/data/records';
+import { useHasRecords, useTrash } from '@/data/records';
 import { useItems } from '@/data/library';
 import { wipeAll } from '@/data/records';
 import { setSettings, useSettings, type Theme } from '@/data/settings';
@@ -60,6 +60,7 @@ export default function SettingsPage() {
   const prefersDark = usePrefersDark();
   const items = useItems();
   const hasRecords = useHasRecords();
+  const deleted = useTrash().length;
   const [storage, setStorage] = useState<{ used: number; persisted: boolean | null } | null>(null);
   const [wipe, setWipe] = useState(false);
 
@@ -105,6 +106,9 @@ export default function SettingsPage() {
           <Row title={t('Αντίγραφο ασφαλείας')} hint={t('Κρυπτογραφημένο με κωδικό· η εισαγωγή συγχωνεύει, δεν σβήνει.')} stack>
             <BackupSettings />
           </Row>
+          <Link to="/deleted" className="flex items-center justify-between py-3 text-[15px] font-semibold">
+            {t('Πρόσφατα διαγραμμένα')}<span className="text-ink-3">{deleted > 0 && <span className="mr-2 text-[14px] font-normal">{deleted}</span>}<span aria-hidden="true">›</span></span>
+          </Link>
           <Row title={t('Συγχρονισμός iCloud')} stack>
             <SyncSettings />
           </Row>
@@ -125,7 +129,7 @@ export default function SettingsPage() {
                   location.reload(); // νέο κλειδί κρυπτογράφησης στην εκκίνηση
                 })()}>{t('Ναι, διαγραφή όλων')}</button>
               </div>
-            ) : <button type="button" className="btn btn-danger" disabled={!hasRecords} onClick={() => setWipe(true)}>{t('Διαγραφή όλων')}</button>}
+            ) : <button type="button" className="btn btn-danger" disabled={!hasRecords && !deleted} onClick={() => setWipe(true)}>{t('Διαγραφή όλων')}</button>}
           </Row>
         </Group>
 

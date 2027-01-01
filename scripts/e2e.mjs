@@ -674,6 +674,88 @@ async function webFlow(page, files) {
   assert.equal(await tcards.count(), 2);
   await shot('15-ipad-settings', tab);
 
+  step('διαγραφή: αναίρεση, πρόσφατα διαγραμμένα, οριστική διαγραφή, επιστροφή από αντίγραφο, λήξη σε 30 ημέρες');
+  const blobs = () => tab.evaluate(() => new Promise((res, rej) => {
+    const r = indexedDB.open('manuals-v1');
+    r.onerror = () => rej(r.error);
+    r.onsuccess = () => { const c = r.result.transaction('blobs').objectStore('blobs').count(); c.onsuccess = () => { res(c.result); r.result.close(); }; };
+  }));
+  const washer = tab.locator('aside').getByRole('link', { name: /Πλυντήριο|Bosch/ }).first();
+  const removeWasher = async () => {
+    await washer.click();
+    await tab.getByRole('button', { name: 'Διαγραφή προϊόντος' }).click();
+    await tab.getByRole('button', { name: 'Σίγουρα;' }).click();
+    await tab.getByText('Το προϊόν διαγράφηκε').last().waitFor();
+    await washer.waitFor({ state: 'detached' });
+  };
+  const manualIsBack = async () => { await washer.click(); await tab.getByText('WAU28PH9BY.pdf').waitFor(); };
+  /** ίδια σελίδα σε πλάτος κινητού, και πίσω */
+  const phoneShot = async (name, onlyLastToast = false) => {
+    // το τεστ πατά πιο γρήγορα από άνθρωπο: μηνύματα προηγούμενων βημάτων δεν ανήκουν στην εικόνα
+    const old = (hide) => tab.evaluate(([h, last]) => document.querySelectorAll('.animate-pop').forEach((e, i, all) => { if (e.closest('[aria-live=polite]')) e.style.display = h && !(last && i === all.length - 1) ? 'none' : ''; }), [hide, onlyLastToast]);
+    await tab.setViewportSize({ width: 390, height: 844 });
+    await tab.waitForTimeout(250);
+    await old(true);
+    await shot(name, tab);
+    await old(false);
+    await tab.setViewportSize({ width: 1180, height: 820 });
+  };
+  const allBlobs = await blobs();
+  await removeWasher();
+  assert.equal(await blobs(), allBlobs);                                     // τα αρχεία περιμένουν
+  await phoneShot('41-undo', true);
+  await tab.getByRole('button', { name: 'Αναίρεση' }).last().click();
+  await manualIsBack();
+  await removeWasher();
+  await tab.reload();                                                       // μένει και μετά από επανεκκίνηση
+  await tab.goto(`${BASE}#/deleted`);
+  await tab.getByText(/απομένουν 30 ημέρες/).waitFor();
+  await tab.waitForTimeout(300);
+  await phoneShot('42-deleted');
+  await tab.getByRole('button', { name: 'Επαναφορά' }).click();
+  await tab.getByText('Δεν υπάρχει τίποτα εδώ.').waitFor();
+  await manualIsBack();
+  assert.equal(await blobs(), allBlobs);
+  // οριστική διαγραφή: φεύγουν και τα αρχεία· το αντίγραφο ρωτά πριν τα φέρει πίσω
+  await removeWasher();
+  await tab.goto(`${BASE}#/deleted`);
+  await tab.getByRole('button', { name: /^Οριστική διαγραφή:/ }).click();
+  await tab.getByRole('button', { name: 'Σίγουρα;' }).click();
+  await tab.getByText('Δεν υπάρχει τίποτα εδώ.').waitFor();
+  const without = await blobs();
+  assert.ok(without < allBlobs);
+  const importAgain = async () => {
+    await tab.goto(`${BASE}#/settings`);
+    await tab.locator('label:has-text("Εισαγωγή") input[type=file]').setInputFiles(backup);
+    await tab.getByLabel('Κωδικός', { exact: true }).fill('Πορτοκαλί-ποδήλατο 42');
+    await tab.locator('button[form="backup-pw"]').click();
+    await tab.getByRole('dialog', { name: 'Επαναφορά διαγραμμένων;' }).waitFor({ timeout: 30_000 });
+  };
+  await importAgain();
+  await tab.getByRole('button', { name: 'Καμία επαναφορά' }).click();
+  await tab.getByText('0 νέα προϊόντα').last().waitFor();
+  assert.deepEqual([await tcards.count(), await blobs()], [1, without]);
+  await importAgain();
+  await tab.waitForTimeout(400);
+  await phoneShot('43-restore-from-backup');
+  await tab.getByRole('checkbox').first().click();
+  await tab.getByRole('button', { name: 'Επαναφορά (1)' }).click();
+  await manualIsBack();
+  // άλλο είδος, και λήξη: 31 ημέρες μετά δεν μένει ούτε καταχώριση ούτε αρχείο
+  await tab.goto(`${BASE}#/insurance`);
+  await tab.getByRole('button', { name: 'Επεξεργασία' }).first().click();
+  await tab.getByRole('button', { name: 'Διαγραφή ασφαλιστηρίου' }).click();
+  await tab.getByRole('button', { name: 'Σίγουρα;' }).click();
+  await tab.getByRole('button', { name: 'Αναίρεση' }).last().click();
+  await tab.getByText('ΠΕΡ-778899').waitFor();
+  await removeWasher();
+  const before = await blobs();
+  await tab.addInitScript(() => { const now = Date.now; Date.now = () => now() + 31 * 86_400_000; });
+  await tab.reload();
+  await tab.goto(`${BASE}#/deleted`);
+  await tab.getByText('Δεν υπάρχει τίποτα εδώ.').waitFor();
+  assert.ok(await blobs() < before);
+
 }
 
 /** παλιά δεδομένα και εφαρμογή iOS (προσομοίωση των native plugins), εισαγωγή PDF στο web, αγγλικά */
@@ -762,6 +844,15 @@ async function iosFlow(files) {
   // ---------- κλειδί web → Keychain (εφαρμογή iOS όπου τα plugins Swift εμφανίζονται αργότερα) ----------
   step('μετάβαση κλειδιού: δεδομένα με κλειδί web, μετά εμφανίζεται Keychain (προσομοίωση iOS)');
   // προσομοίωση της γέφυρας iOS του Capacitor: πλατφόρμα «ios», plugin SecureKey με «Keychain» στο localStorage
+  // κάτι σβησμένο πριν από τη μετάβαση κλειδιού (πιο κάτω): πρέπει να ανοίγει και με το νέο κλειδί
+  await lp.goto(`${BASE}#/tasks`);
+  await lp.getByRole('button', { name: 'Νέα εργασία' }).click();
+  await lp.getByLabel('Τι', { exact: true }).fill('Σβησμένη εργασία');
+  await lp.getByRole('button', { name: 'Αποθήκευση' }).click();
+  await lp.getByRole('link', { name: /^Σβησμένη εργασία/ }).click();
+  await lp.getByRole('button', { name: 'Διαγραφή εργασίας' }).click();
+  await lp.getByRole('button', { name: 'Σίγουρα;' }).click();
+  await lp.getByText('Η εργασία διαγράφηκε').waitFor();
   await legacy.addInitScript(() => {
     window.webkit = { messageHandlers: { bridge: { postMessage() {} } } };
     window.Capacitor = {
@@ -870,6 +961,10 @@ async function iosFlow(files) {
   await lp.getByText('Παλιό τοστιέρα').click();
   await lp.getByText('old.pdf').waitFor();                    // ξανακρυπτογραφήθηκαν με το νέο κλειδί χωρίς απώλεια
   assert.equal(await webKeyCount(), 0);                         // το κλειδί web σβήστηκε
+  await lp.goto(`${BASE}#/deleted`);
+  await lp.getByText('Σβησμένη εργασία').waitFor();             // και τα διαγραμμένα πέρασαν στο νέο κλειδί
+  await lp.goto(BASE);
+  await lp.getByText('Παλιό τοστιέρα').click();
   assert.equal(await lp.getByRole('combobox', { name: 'Νόμισμα' }).inputValue(), 'PLN'); // δεν έχει διαλέξει ποτέ νόμισμα: της περιοχής της συσκευής
   // χωρίς ασφαλιστήριο: και η σύγκριση αξίας στο νόμισμα της περιοχής, όχι σιωπηλά σε ευρώ
   await lp.goto(`${BASE}#/insurance/contents`);

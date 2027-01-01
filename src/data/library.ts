@@ -21,5 +21,5 @@ export const saveItem = (item: Item): Promise<Item> => saveRecord(item);
  */
 export const updateItem = (id: string, patch: (cur: Item) => Item): Promise<Item | undefined> => updateRecord(() => getItem(id), patch);
 
-/** Διαγραφή: το προϊόν γίνεται ταφόπλακα (χωρίς στοιχεία) και τα αρχεία του σβήνονται από τη συσκευή. */
+/** Διαγραφή: το προϊόν γίνεται ταφόπλακα (χωρίς στοιχεία) και πηγαίνει στα «Πρόσφατα διαγραμμένα». */
 export const deleteItem = (id: string): Promise<void> => deleteRecord(() => getItem(id), (cur) => emptyItem(cur.createdAt));

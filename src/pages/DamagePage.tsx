@@ -19,6 +19,7 @@ import { useFileViewer } from '@/components/FileViewer';
 import { PdfReady, type ReadyPdf } from '@/components/PdfReady';
 import { Sheet } from '@/components/Sheet';
 import { toast } from '@/components/Toast';
+import { toastDeleted } from '@/components/undoDelete';
 import { useCoverage } from '@/components/insurance/CoverageCard';
 import { noticeText } from '@/components/insurance/DamageList';
 import { damageAppendix, damageCsv, damageKindLabel, damageSpec, type DamageInput } from '@/components/insurance/insuranceDoc';
@@ -33,7 +34,7 @@ export default function DamagePage() {
     <div className="mx-auto max-w-2xl px-4 pb-10 pt-[calc(0.5rem+env(safe-area-inset-top))]">
       <div className="flex items-center justify-between">
         <button type="button" className="icon-btn -ml-2" onClick={back} aria-label={t('Πίσω στην ασφάλεια σπιτιού')}><IconBack className="text-2xl" /></button>
-        {d && <ConfirmDelete label={t('Διαγραφή ζημιάς')} onConfirm={() => void deleteDamage(d.id).then(() => { toast(t('Η ζημιά διαγράφηκε')); back(); })} />}
+        {d && <ConfirmDelete label={t('Διαγραφή ζημιάς')} onConfirm={() => void deleteDamage(d.id).then(() => { toastDeleted(t('Η ζημιά διαγράφηκε'), d.id); back(); })} />}
       </div>
       <h1 className="pb-4 pt-1 text-[28px] font-extrabold leading-tight">{t('Δήλωση ζημιάς')}</h1>
       {d ? <DamageForm d={d} /> : <p className="text-ink-2">{t('Η καταγραφή δεν υπάρχει πια.')}</p>}

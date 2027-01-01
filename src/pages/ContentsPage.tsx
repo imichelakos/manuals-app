@@ -11,6 +11,7 @@ import { addEstimate, deleteEstimate, updateEstimate, useEstimates } from '@/dat
 import { useCoverage } from '@/components/insurance/CoverageCard';
 import { AutoField, ConfirmDelete, Switch } from '@/components/controls';
 import { IconBack, IconPlus } from '@/components/icons';
+import { toastDeleted } from '@/components/undoDelete';
 import { compareText, fmtMoney, t } from '@/i18n';
 
 const suggestions = () => [t('Ρούχα και παπούτσια'), t('Έπιπλα'), t('Σκεύη κουζίνας'), t('Βιβλία'), t('Λευκά είδη')];
@@ -38,7 +39,7 @@ export default function ContentsPage() {
                 <li key={e.id} className="rounded-2xl bg-surface-2 p-2.5">
                   <div className="flex items-center gap-1">
                     <AutoField aria-label={t('Περιγραφή')} value={e.name} maxLength={300} onCommit={(v) => void updateEstimate(e.id, (x) => ({ ...x, name: v.trim() }))} />
-                    <ConfirmDelete label={t('Διαγραφή εκτίμησης {name}', { name: e.name })} onConfirm={() => void deleteEstimate(e.id)} />
+                    <ConfirmDelete label={t('Διαγραφή εκτίμησης {name}', { name: e.name })} onConfirm={() => void deleteEstimate(e.id).then(() => toastDeleted(t('Η εκτίμηση διαγράφηκε'), e.id))} />
                   </div>
                   <div className="mt-2 flex items-center gap-2 pr-1.5">
                     <AutoField aria-label={t('Αξία: {name}', { name: e.name || t('Εκτίμηση') })} inputMode="decimal" placeholder={t('Αξία σήμερα')}

@@ -5,6 +5,7 @@
 import { useState } from 'react';
 import { BACKUP_EXTENSION, BackupError, backupNeedsPassword, exportBackup, importBackup, type ImportResult } from '@/data/backup';
 import { useHasRecords } from '@/data/records';
+import type { LibraryRecord } from '@/domain/records';
 import { confirmIdentity } from '@/data/appLock';
 import { today } from '@/domain/dates';
 import { saveFile } from '@/services/platform';
@@ -12,6 +13,7 @@ import { t, tn } from '@/i18n';
 import { FilePick } from './controls';
 import { toast } from './Toast';
 import { BackupPasswordSheet } from './BackupPasswordSheet';
+import { RestoreSheet } from './RestoreSheet';
 import { IconDownload, IconUpload } from './icons';
 
 const errorText = (code: BackupError['code']): string =>
@@ -27,6 +29,10 @@ export function BackupSettings() {
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState<{ mode: 'export' } | { mode: 'import'; file: File } | null>(null);
 
+  const [ask, setAsk] = useState<{ records: LibraryRecord[]; done: (ids: ReadonlySet<string>) => void } | null>(null);
+  /** ο κωδικός έχει ήδη γίνει δεκτός: το φύλλο του κλείνει και τη θέση του παίρνει η ερώτηση */
+  const choose = (records: LibraryRecord[]) => new Promise<ReadonlySet<string>>((res) => { setSheet(null); setAsk({ records, done: (ids) => { setAsk(null); res(ids); } }); });
+
   const startExport = async () => {
     if (await confirmIdentity(t('Επιβεβαίωση για εξαγωγή αντιγράφου'))) setSheet({ mode: 'export' });
   };
@@ -34,7 +40,7 @@ export function BackupSettings() {
     if (!(await confirmIdentity(t('Επιβεβαίωση για εισαγωγή αντιγράφου')))) return;
     if (await backupNeedsPassword(file)) { setSheet({ mode: 'import', file }); return; }
     setBusy(true);
-    try { done(await importBackup(file)); } catch (e) { toast(errorText(e instanceof BackupError ? e.code : 'not-backup'), 'error'); }
+    try { done(await importBackup(file, choose)); } catch (e) { toast(errorText(e instanceof BackupError ? e.code : 'not-backup'), 'error'); }
     setBusy(false);
   };
 
@@ -43,7 +49,7 @@ export function BackupSettings() {
     if (!sheet) return null;
     try {
       if (sheet.mode === 'export') await saveFile(await exportBackup(password), `manualex-backup-${today()}.${BACKUP_EXTENSION}`);
-      else done(await importBackup(sheet.file, password));
+      else done(await importBackup(sheet.file, choose, password));
       setSheet(null);
       return null;
     } catch (e) {
@@ -61,6 +67,7 @@ export function BackupSettings() {
         <FilePick accept={`.${BACKUP_EXTENSION},.zip,application/zip,application/octet-stream`} disabled={busy} onFiles={(f) => void startImport(f[0]!)} className="btn btn-plain"><IconUpload className="text-xl" />{t('Εισαγωγή')}</FilePick>
       </div>
       {sheet && <BackupPasswordSheet mode={sheet.mode} onSubmit={submit} onClose={() => setSheet(null)} />}
+      {ask && <RestoreSheet records={ask.records} onDone={ask.done} />}
     </>
   );
 }

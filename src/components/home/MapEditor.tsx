@@ -5,6 +5,7 @@ import { addRooms, canPlace, placeRoom, type Floor, type PlacedRoom, type Rect }
 import { t } from '@/i18n';
 import { AutoField, ConfirmDelete } from '@/components/controls';
 import { toast } from '@/components/Toast';
+import { toastDeleted } from '@/components/undoDelete';
 import { IconPlus } from '@/components/icons';
 import { FloorMap, type RoomInfo } from './FloorMap';
 
@@ -66,7 +67,7 @@ export function MapEditor({ floor, unplaced, info, onDone }: { floor: Floor; unp
           </div>
         )}
       </form>
-      <div className="flex items-center justify-between border-t border-line pt-3 text-[14px] text-ink-2"><span aria-hidden="true">{t('Διαγραφή ορόφου')}</span><ConfirmDelete label={t('Διαγραφή ορόφου')} onConfirm={() => void deleteFloor(floor.id).then(() => { toast(t('Ο όροφος διαγράφηκε')); onDone(); })} /></div>
+      <div className="flex items-center justify-between border-t border-line pt-3 text-[14px] text-ink-2"><span aria-hidden="true">{t('Διαγραφή ορόφου')}</span><ConfirmDelete label={t('Διαγραφή ορόφου')} onConfirm={() => void deleteFloor(floor.id).then(() => { toastDeleted(t('Ο όροφος διαγράφηκε'), floor.id); onDone(); })} /></div>
     </section>
   );
 }

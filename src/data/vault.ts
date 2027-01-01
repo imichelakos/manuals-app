@@ -62,6 +62,15 @@ async function rekey(from: CryptoKey, to: CryptoKey): Promise<void> {
     put.push({ value: await sealItem(to, rec.id, await openItem(from, rec)) });
   }
   if (put.length) await idb.write('items', { put });
+  for (const key of await idb.allKeys('meta')) { // «Πρόσφατα διαγραμμένα» (data/trash)· τα σημάδια του συγχρονισμού είναι απλά
+    const rec = await idb.getOne<unknown>('meta', key);
+    if (!isSealed(rec)) continue;
+    const sealed = rec as SealedItem;
+    try { await openItem(to, sealed); continue; } catch { /* όχι ακόμη στο νέο κλειδί */ }
+    // κάτι σβησμένο που δεν ανοίγει δεν κλειδώνει τη βιβλιοθήκη: μένει όπως είναι, και το data/records δεν καθαρίζει αρχεία
+    const value = await openItem(from, sealed).catch(() => null);
+    if (value) await idb.write('meta', { put: [{ key, value: await sealItem(to, sealed.id, value) }] });
+  }
   for (const id of await idb.allKeys('blobs')) { // ένα-ένα: τα αρχεία μπορεί να είναι μεγάλα
     const rec = await idb.getOne<SealedBlob>('blobs', id);
     if (!rec || !isSealed(rec)) continue;

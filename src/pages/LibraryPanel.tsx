@@ -14,7 +14,7 @@ import { recyclingStats } from '@/domain/recycling';
 import { compareText, t, tn } from '@/i18n';
 import { ItemCard } from '@/components/ItemCard';
 import { SwipeRow } from '@/components/SwipeRow';
-import { toast } from '@/components/Toast';
+import { toastDeleted } from '@/components/undoDelete';
 import { FilterSheet } from '@/components/FilterSheet';
 import { RecyclingCard, type RecyclingFilter } from '@/components/RecyclingCard';
 import { HomeCard } from '@/components/home/HomeCard';
@@ -124,8 +124,8 @@ export default function LibraryPanel() {
             <ul className="flex flex-col gap-2.5">
               {results.map((i) => (
                 <li key={i.id}>
-                  {/* σύρσιμο αριστερά → κουμπί «Διαγραφή» (πρέπει να πατηθεί: η διαγραφή σβήνει και τα αρχεία) */}
-                  <SwipeRow mode="reveal" actionLabel={t('Διαγραφή')} className="rounded-3xl" onAction={() => void deleteItem(i.id).then(() => toast(t('Το προϊόν διαγράφηκε')))}>
+                  {/* σύρσιμο αριστερά → κουμπί «Διαγραφή» (πρέπει να πατηθεί) */}
+                  <SwipeRow mode="reveal" actionLabel={t('Διαγραφή')} className="rounded-3xl" onAction={() => void deleteItem(i.id).then(() => toastDeleted(t('Το προϊόν διαγράφηκε'), i.id))}>
                     <ItemCard item={i} selected={i.id === selected} />
                   </SwipeRow>
                 </li>
