@@ -120,12 +120,13 @@ export function WarrantySection({ item, receipt }: { item: Item; receipt?: Recei
             onPick={(text) => { const p = prices.find((x) => x.text === text)!; patch((c) => ({ ...c, purchase: { ...c.purchase, price: p.price, currency: p.currency } })); }} />
         </div>
       </div>
-      <div className="mt-3">
+      {/* με εκτιμήσεις, η αξία έρχεται από τη νεότερη */}
+      {!item.appraisals?.length && <div className="mt-3">
         <label className="label" htmlFor="w-value">{t('Αξία αντικατάστασης σήμερα ({c})', { c: valueCurrency })}</label>
         <AutoField id="w-value" inputMode="decimal" value={amountInput(item.insurance?.value)} placeholder={t('Πόσο κοστίζει σήμερα ένα αντίστοιχο καινούργιο')}
           onCommit={(v) => { const value = parseAmount(v) ?? undefined; patch((c) => ({ ...c, insurance: { ...c.insurance, value, currency: value === undefined ? undefined : valueCurrency } })); }} />
         <ReplacementHint item={item} onPick={(e) => patch((c) => ({ ...c, insurance: { ...c.insurance, value: e.amount, currency: e.currency } }))} />
-      </div>
+      </div>}
       <div className="mt-3">
         <label className="label" htmlFor="w-note">{t('Σημείωση εγγύησης')}</label>
         <AutoField id="w-note" value={item.warranty.note ?? ''} placeholder={t('π.χ. επέκταση 5 ετών στον συμπιεστή')} onCommit={(v) => patch((c) => ({ ...c, warranty: { ...c.warranty, note: v.trim() || undefined } }))} />

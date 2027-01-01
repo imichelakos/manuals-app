@@ -15,6 +15,7 @@ export const fr: Lexicon = {
     serial: ['(?<![A-Z])(?:N\\S{0,2}|NUMERO)\\s*(?:DE\\s+)?SERIE'],
   },
   categories: {
+    collectible: ['bijou', 'bijoux', 'sculpture', 'montre bracelet', 'antiquite', 'timbres de collection'],
     kitchen: ['refrigerateur', 'frigo', 'congelateur', 'cuisiniere', 'four encastrable', 'four electrique', 'four a micro-ondes', 'micro-ondes', 'micro ondes', 'plaque de cuisson', 'plaque a induction', 'table de cuisson', 'hotte', 'lave-vaisselle', 'lave vaisselle', 'cafetiere', 'machine a cafe', 'bouilloire', 'grille-pain', 'grille pain', 'mixeur', 'robot de cuisine', 'friteuse'],
     laundry: ['lave-linge', 'lave linge', 'machine a laver', 'seche-linge', 'seche linge', 'fer a repasser', 'centrale vapeur', 'aspirateur', 'nettoyeur vapeur'],
     av: ['televiseur', 'television', 'barre de son', 'enceinte bluetooth', 'haut-parleur', 'casque audio', 'ecouteurs', 'videoprojecteur', 'appareil photo', 'decodeur'],

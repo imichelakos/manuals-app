@@ -20,7 +20,7 @@ export const GROUP_LABELS: Record<GroupId, string> = {
 const BY_CATEGORY: Record<CategoryId, GroupId | null> = {
   kitchen: 'small', laundry: 'small', climate: 'small', tools: 'small', care: 'small',
   av: 'electronics', computing: 'electronics', smart: 'electronics',
-  furniture: 'unpowered', kids: null, vehicle: null, other: null,
+  furniture: 'unpowered', collectible: 'unpowered', kids: null, vehicle: null, other: null,
 };
 
 const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/ς/g, 'σ');
@@ -29,6 +29,7 @@ const startsWord = (words: string[]) => new RegExp(`[^\\p{L}](?:${words.map(norm
 const STARTS = { large: startsWord(groupWords('large')), electronics: startsWord(groupWords('electronics')), unpowered: startsWord(groupWords('unpowered')) };
 
 export function suggestGroup(p: { name: string; category: CategoryId; ocrText?: string }): GroupId | null {
+  if (p.category === 'collectible') return 'unpowered'; // «ρολόι» ή «πίνακας»: το όνομα θα παραπλανούσε
   const name = ` ${norm(p.name)} `;
   // σειρά: μεγάλες συσκευές πρώτα («πλυντήριο πιάτων» ≠ μικρή συσκευή), μετά ηλεκτρονικά, μετά χωρίς ρεύμα
   for (const g of ['large', 'electronics', 'unpowered'] as const) {

@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router';
 import { useAllItems, useItems } from '@/data/library';
 import { useTasks } from '@/data/tasks';
 import { setStatTab, setViewState, useStatTab } from '@/data/viewState';
+import { growthOf } from '@/domain/appraisal';
 import { categoryById } from '@/domain/categories';
 import { today } from '@/domain/dates';
 import { isMissing, missingKinds, type Missing } from '@/domain/missing';
@@ -13,6 +14,7 @@ import { ownershipList, spendByYear, type Spend } from '@/domain/stats';
 import { warrantyInfo, type WarrantyState } from '@/domain/warranty';
 import { fmtDate, fmtMoney, t, tn, yearsText } from '@/i18n';
 import { Segmented } from '@/components/controls';
+import { growthText } from '@/components/item/growthText';
 import { BarList, type BarRow } from '@/components/home/BarList';
 import { useCoverage } from '@/components/insurance/CoverageCard';
 import { missingLabel } from '@/components/missingLabel';
@@ -71,6 +73,7 @@ function ValueTab() {
     : [...categories].map(([id, x]) => row(id, t(categoryById(id as Item['category']).label), x.amount, x.n)).sort((a, b) => b.amount - a.amount);
   if (c.estimates > 0) rows.push(row('estimates', t('Εκτιμήσεις για όσα δεν έχεις καταγράψει'), c.estimates));
   const top = [...counted].sort((a, b) => b.amount - a.amount).slice(0, SHOWN);
+  const grown = c.lines.flatMap(({ item }) => { const g = growthOf(item); return g ? [{ item, g }] : []; }).sort((a, b) => b.g.ratio - a.g.ratio);
   const excluded = c.lines.filter((l) => !l.included).length;
   const notes = [
     c.fromPurchase > 0 && tn(c.fromPurchase, '{n} μετρά με την τιμή αγοράς', '{n} μετρούν με την τιμή αγοράς'),
@@ -89,6 +92,18 @@ function ValueTab() {
         <Card title={t('Πού βρίσκεται η αξία')}>
           <div className="mb-3 mt-2.5"><Segmented label={t('Ανά')} value={by} onChange={setBy} options={[['room', t('Ανά χώρο')], ['category', t('Ανά κατηγορία')]]} /></div>
           <Bars key={by} rows={rows} />
+        </Card>
+      )}
+      {grown.length > 0 && (
+        <Card title={t('Πώς άλλαξε η αξία')}>
+          <ul className="mt-1 divide-y divide-line">
+            {grown.map(({ item, g }) => (
+              <li key={item.id}><Link to={`/item/${item.id}`} className="flex items-baseline justify-between gap-3 py-2.5 text-[15px]">
+                <span className="min-w-0 break-words font-semibold">{nameOf(item)}</span>
+                <span className={`shrink-0 tabular-nums ${g.amount > 0 ? 'text-ok' : 'text-ink-2'}`}>{growthText(g.amount, g.ratio, g.currency)}</span>
+              </Link></li>
+            ))}
+          </ul>
         </Card>
       )}
       {top.length > 1 && <Card title={t('Τα πιο ακριβά')}><BarList rows={top.map((l) => ({ ...row(l.item.id, nameOf(l.item), l.amount), to: `/item/${l.item.id}` }))} /></Card>}

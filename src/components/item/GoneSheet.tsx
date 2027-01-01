@@ -17,12 +17,13 @@ import { Sheet } from '@/components/Sheet';
 import { toast } from '@/components/Toast';
 import { goneLabel } from './goneText';
 
-export function GoneSheet({ item, onClose }: { item: Item; onClose: () => void }) {
+/** soldFor: έρχεται από την αγγελία, με τη τιμή της */
+export function GoneSheet({ item, soldFor, onClose }: { item: Item; soldFor?: string; onClose: () => void }) {
   const nav = useNavigate(), last = lastCurrency(useSettings());
   const g = item.gone;
-  const [how, setHow] = useState<GoneKind | null>(g?.how ?? null);
+  const [how, setHow] = useState<GoneKind | null>(g?.how ?? (soldFor !== undefined ? 'sold' : null));
   const [date, setDate] = useState(g?.date ?? today());
-  const [amount, setAmount] = useState(amountInput(g?.amount));
+  const [amount, setAmount] = useState(soldFor ?? amountInput(g?.amount));
   const [currency, setCurrency] = useState(g?.currency ?? purchaseCurrency(item.purchase, last));
   const [to, setTo] = useState(g?.to ?? '');
   const [note, setNote] = useState(g?.note ?? '');

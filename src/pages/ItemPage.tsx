@@ -22,6 +22,8 @@ import { PageBack } from '@/components/PageBack';
 import { IconWarn } from '@/components/icons';
 import type { ReceiptReading } from '@/components/item/ReceiptReading';
 import { ClaimSheet } from '@/components/item/ClaimSheet';
+import { AppraisalSection } from '@/components/item/AppraisalSection';
+import { ListingSheet } from '@/components/item/ListingSheet';
 import { GoneBanner } from '@/components/item/GoneBanner';
 import { GoneSheet } from '@/components/item/GoneSheet';
 import { RepairSheet } from '@/components/item/RepairSheet';
@@ -45,7 +47,7 @@ export default function ItemPage() {
   const [reading, setReading] = useState<ReceiptReading | null>(null);
   const receipt = reading && reading.itemId === id ? reading.fields : undefined;
   const [broken, setBroken] = useState<'claim' | 'choose' | 'repair' | null>(null);
-  const [leaving, setLeaving] = useState(false);
+  const [leaving, setLeaving] = useState<'listing' | 'gone' | { soldFor: string } | null>(null);
   const purchaseRef = useRef<HTMLDivElement>(null);
   const cover = item ? coverOf(item) : undefined;
   const coverUrl = useBlobUrl(cover?.blobId);
@@ -62,6 +64,7 @@ export default function ItemPage() {
     );
   }
 
+  const collectible = item.category === 'collectible';
   const title = displayName(item) || t('Χωρίς όνομα');
   const remove = async () => { await deleteItem(item.id); toastDeleted(t('Το προϊόν διαγράφηκε'), item.id); nav('/', { replace: true }); };
 
@@ -86,14 +89,15 @@ export default function ItemPage() {
         </div>
       </header>
 
-      {item.gone ? <GoneBanner item={item} /> : <div className="mb-4 grid grid-cols-2 gap-2.5">
+      {item.gone ? <GoneBanner item={item} /> : <div className={`mb-4 grid gap-2.5 ${collectible ? '' : 'grid-cols-2'}`}>
         <button type="button" className="btn btn-soft" onClick={() => setBroken('claim')}><IconWarn className="text-xl" />{t('Κάτι χάλασε;')}</button>
-        <button type="button" className="btn btn-soft leading-tight" onClick={() => setBroken('choose')}>{t('Επισκευή ή αλλαγή;')}</button>
+        {!collectible && <button type="button" className="btn btn-soft leading-tight" onClick={() => setBroken('choose')}>{t('Επισκευή ή αλλαγή;')}</button>}
       </div>}
 
       <div className="flex flex-col gap-4">
         {/* διάταξη «Ταυτότητα πρώτα» (23/11/2026) */}
         <DetailsSection item={item} startEditing={startEditing || (!item.name && !item.brand && !item.model)} serials={receipt?.serials} />
+        {(collectible || item.appraisals?.length) && <AppraisalSection item={item} />}
         <ManualSection item={item} onFind={() => setFind(true)} />
         <div ref={purchaseRef} className="scroll-mt-4"><WarrantySection item={item} receipt={receipt} /></div>
         <ReceiptSection item={item} reading={receipt} onReading={(fields) => setReading(fields && { itemId: item.id, fields })}
@@ -103,13 +107,19 @@ export default function ItemPage() {
         <OtherDocsSection item={item} />
         <NotesSection item={item} />
         {!item.gone && <RecyclingTipsSection item={item} />}
-        {!item.gone && <button type="button" className="btn btn-ghost w-full" onClick={() => setLeaving(true)}>{t('Δεν το έχω πια')}</button>}
+        {!item.gone && (
+          <div className="grid grid-cols-2 gap-2.5">
+            <button type="button" className="btn btn-soft leading-tight" onClick={() => setLeaving('listing')}>{t('Ετοίμασε αγγελία')}</button>
+            <button type="button" className="btn btn-plain leading-tight" onClick={() => setLeaving('gone')}>{t('Δεν το έχω πια')}</button>
+          </div>
+        )}
       </div>
 
       {broken === 'claim' && <ClaimSheet item={item} onClose={() => setBroken(null)} />}
       {broken === 'choose' && <RepairSheet item={item} onClose={() => setBroken(null)} onClaim={() => setBroken('claim')} onRepair={() => setBroken('repair')} />}
       {broken === 'repair' && <TaskSheet preset={{ itemId: item.id, kind: 'repair' }} onClose={() => setBroken(null)} />}
-      {leaving && <GoneSheet item={item} onClose={() => setLeaving(false)} />}
+      {leaving === 'listing' && <ListingSheet item={item} onClose={() => setLeaving(null)} onSold={(soldFor) => setLeaving({ soldFor })} />}
+      {leaving && leaving !== 'listing' && <GoneSheet item={item} soldFor={leaving === 'gone' ? undefined : leaving.soldFor} onClose={() => setLeaving(null)} />}
       {find && <FindManualSheet item={item} autoQr={autoQr} onClose={() => setFind(false)} />}
     </article>
   );

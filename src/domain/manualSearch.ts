@@ -66,11 +66,17 @@ export function manualQueries(p: { brand: string; model: string; name: string },
   ];
 }
 
-/** «Τιμή» σε όσες γλώσσες έχει η εφαρμογή· αλλιώς αγγλικά. */
+/** «Τιμή» και «μεταχειρισμένο» σε όσες γλώσσες έχει η εφαρμογή· αλλιώς αγγλικά. */
 const PRICE_TERMS: Record<string, string> = { el: 'τιμή', fr: 'prix', de: 'Preis', it: 'prezzo', es: 'precio', en: 'price' };
-/** Αναζήτηση της σημερινής τιμής του προϊόντος· null χωρίς μοντέλο ή όνομα. */
-export function priceSearchUrl(p: { brand: string; model: string; name: string }, engine: SearchEngine, lang: string): string | null {
+const USED_TERMS: Record<string, string> = { el: 'μεταχειρισμένο', fr: 'occasion', de: 'gebraucht', it: 'usato', es: 'segunda mano', en: 'used' };
+type Subject = { brand: string; model: string; name: string };
+/** null χωρίς μοντέλο ή όνομα */
+function productUrl(p: Subject, engine: SearchEngine, term: string): string | null {
   const model = p.model.trim(), subject = model || p.name.trim();
   if (!subject) return null;
-  return ENGINES[engine].url + encodeURIComponent([p.brand.trim(), model ? `"${model}"` : subject, PRICE_TERMS[lang] ?? PRICE_TERMS.en].filter(Boolean).join(' '));
+  return ENGINES[engine].url + encodeURIComponent([p.brand.trim(), model ? `"${model}"` : subject, term].filter(Boolean).join(' '));
 }
+/** Αναζήτηση της σημερινής τιμής του προϊόντος. */
+export const priceSearchUrl = (p: Subject, engine: SearchEngine, lang: string): string | null => productUrl(p, engine, PRICE_TERMS[lang] ?? PRICE_TERMS.en!);
+/** Πόσο πωλείται μεταχειρισμένο. */
+export const usedPriceUrl = (p: Subject, engine: SearchEngine, lang: string): string | null => productUrl(p, engine, USED_TERMS[lang] ?? USED_TERMS.en!);

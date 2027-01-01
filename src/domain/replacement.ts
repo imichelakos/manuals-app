@@ -20,6 +20,7 @@ export function priceKind(i: Pick<Item, 'group' | 'name' | 'category'>): PriceKi
   switch (i.category) {
     case 'furniture': case 'tools': case 'computing': case 'av': return i.category;
     case 'smart': return 'computing';
+    case 'collectible': return null; // η αξία τους δεν ακολουθεί τον δείκτη τιμών: έχουν εκτιμήσεις (domain/appraisal)
     case 'climate': return 'large'; // θέρμανση και κλιματισμός ανήκουν στις μεγάλες συσκευές του δείκτη
     case 'kitchen': case 'laundry': return groupOf(i) === 'large' ? 'large' : 'small';
     default: return groupOf(i) === 'large' ? 'large' : null; // περιποίηση, παιδικά, οχήματα, άλλο: κανένας από τους δείκτες

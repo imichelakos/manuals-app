@@ -4,18 +4,17 @@
  * μόνο αν το στείλει ο χρήστης, και μένει στα «Άλλα έγγραφα» μόνο αν το ζητήσει.
  */
 import { useTechnicians } from '@/data/technicians';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { claimFor, type ClaimField, type ClaimKind } from '@/domain/claim';
 import { today } from '@/domain/dates';
 import { displayName, type Item } from '@/domain/model';
 import { updateItem } from '@/data/library';
-import { useLatest } from '@/hooks/useLatest';
 import { fmtDate, t, tn } from '@/i18n';
 import { storeFile } from '@/services/files';
-import { prepareImage } from '@/services/image';
 import { buildPdf, pdfName } from '@/services/pdf/build';
-import { AutoField, FilePick, IMAGE_TYPES, Segmented, Switch } from '@/components/controls';
-import { IconCamera, IconCheck, IconClose, IconImage } from '@/components/icons';
+import { AutoField, Segmented, Switch } from '@/components/controls';
+import { IconCheck } from '@/components/icons';
+import { PhotoPick, usePhotos } from '@/components/PhotoPick';
 import { historyOf } from '@/domain/task';
 import { useTasks } from '@/data/tasks';
 import { PdfReady, type ReadyPdf } from '@/components/PdfReady';
@@ -24,13 +23,12 @@ import { toast } from '@/components/Toast';
 import { claimSpec, claimTitle, priceText } from './claimDoc';
 
 const MAX_PHOTOS = 10;
-interface Photo { url: string; blob: Blob }
 
 export function ClaimSheet({ item, onClose }: { item: Item; onClose: () => void }) {
   const technicians = useTechnicians();
   const [kind, setKind] = useState<ClaimKind>('warranty');
   const [problem, setProblem] = useState('');
-  const [photos, setPhotos] = useState<Photo[]>([]);
+  const picker = usePhotos(MAX_PHOTOS), { photos } = picker;
   const [busy, setBusy] = useState(false);
   const [made, setMade] = useState<(ReadyPdf & { saved: boolean }) | null>(null);
   const day = today();
@@ -39,21 +37,6 @@ export function ClaimSheet({ item, onClose }: { item: Item; onClose: () => void 
   // κλειστό από προεπιλογή: επισκευή από τρίτο, κόστος και όνομα τεχνικού φεύγουν μόνο αν το ζητήσει ο χρήστης
   const [withHistory, setWithHistory] = useState(false);
   const claim = useMemo(() => claimFor(item, kind, day), [item, kind, day]);
-
-  const addPhotos = async (files: File[]) => {
-    const room = MAX_PHOTOS - photos.length;
-    if (files.length > room) toast(t('Έως {n} φωτογραφίες.', { n: MAX_PHOTOS }), 'error');
-    for (const f of files.slice(0, room)) {
-      try {
-        const { full } = await prepareImage(f);
-        setPhotos((p) => [...p, { blob: full, url: URL.createObjectURL(full) }]);
-      } catch { toast(t('Η φωτογραφία δεν μπόρεσε να διαβαστεί.'), 'error'); }
-    }
-  };
-  // οι προσωρινές διευθύνσεις απελευθερώνονται όταν κλείσει το φύλλο
-  const openUrls = useLatest(photos);
-  useEffect(() => () => { for (const p of openUrls.current) URL.revokeObjectURL(p.url); }, [openUrls]);
-  const removePhoto = (p: Photo) => { URL.revokeObjectURL(p.url); setPhotos((all) => all.filter((x) => x !== p)); };
 
   const create = async () => {
     setBusy(true);
@@ -110,20 +93,7 @@ export function ClaimSheet({ item, onClose }: { item: Item; onClose: () => void 
         placeholder={t('π.χ. δεν αδειάζει το νερό και δείχνει E18')} />
 
       <p className="label mt-3">{t('Φωτογραφίες της βλάβης (προαιρετικά)')}</p>
-      {photos.length > 0 && (
-        <ul className="mb-2.5 grid grid-cols-4 gap-2">
-          {photos.map((p, i) => (
-            <li key={p.url} className="relative aspect-square overflow-hidden rounded-xl bg-surface-2">
-              <img src={p.url} alt={t('Φωτογραφία βλάβης {n}', { n: i + 1 })} className="size-full object-cover" />
-              <button type="button" className="icon-btn absolute right-0 top-0 size-9 bg-surface" onClick={() => removePhoto(p)} aria-label={t('Αφαίρεση φωτογραφίας {n}', { n: i + 1 })}><IconClose className="text-base" /></button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className="grid grid-cols-2 gap-2.5">
-        <FilePick accept={IMAGE_TYPES} capture className="btn btn-plain" onFiles={(f) => void addPhotos(f)}><IconCamera className="text-xl" />{t('Κάμερα')}</FilePick>
-        <FilePick accept={IMAGE_TYPES} multiple className="btn btn-plain" onFiles={(f) => void addPhotos(f)}><IconImage className="text-xl" />{t('Φωτογραφίες')}</FilePick>
-      </div>
+      <PhotoPick {...picker} alt={(n) => t('Φωτογραφία βλάβης {n}', { n })} />
     </Sheet>
   );
 }

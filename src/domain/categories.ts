@@ -3,7 +3,7 @@
  * Οι λέξεις που δείχνουν κάθε κατηγορία είναι ανά γλώσσα στο lexicon/.
  */
 export const CATEGORY_IDS = [
-  'kitchen', 'laundry', 'av', 'computing', 'climate', 'tools', 'care', 'kids', 'smart', 'vehicle', 'furniture', 'other',
+  'kitchen', 'laundry', 'av', 'computing', 'climate', 'tools', 'care', 'kids', 'smart', 'vehicle', 'furniture', 'collectible', 'other',
 ] as const;
 export type CategoryId = (typeof CATEGORY_IDS)[number];
 
@@ -21,6 +21,7 @@ export const CATEGORIES: Category[] = [
   { id: 'smart', label: 'Έξυπνο σπίτι' },
   { id: 'vehicle', label: 'Όχημα & ποδήλατο' },
   { id: 'furniture', label: 'Έπιπλα' },
+  { id: 'collectible', label: 'Συλλεκτικά & τέχνη' },
   { id: 'other', label: 'Άλλο' },
 ];
 
