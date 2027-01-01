@@ -2,6 +2,7 @@
 import type { IsoDate } from './dates';
 import { field, matchFields, queryWords } from './match';
 import { displayName, type Item } from './model';
+import { sameRoom } from './rooms';
 import { currentTechnicians, type Technician } from './technician';
 import { dueIn, historyOf, openTasks, type HistoryRow, type Task, type TaskKind } from './task';
 
@@ -33,7 +34,7 @@ export function searchTasks(tasks: Task[], items: Item[], p: TaskSearchParams): 
   const found = tasks.filter((t) => {
     if (f.kind !== 'any' && t.kind !== f.kind) return false;
     if (f.itemId && t.itemId !== f.itemId) return false;
-    if (f.room && roomOf(t) !== f.room) return false;
+    if (f.room && !sameRoom(roomOf(t), f.room)) return false;
     if (!words.length) return true;
     const item = t.itemId ? byId.get(t.itemId) : undefined;
     return matchFields([

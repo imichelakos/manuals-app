@@ -1,3 +1,6 @@
+import { isMissing } from '@/domain/missing';
+import { termsSearchUrl } from '@/domain/manualSearch';
+import { boughtProtections } from '@/domain/warranty';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyItem, itemSchema, type Item } from '@/domain/model';
@@ -44,4 +47,16 @@ test('σχέδιο: τεμάχια — χωριστές καρτέλες με α
   assert.deepEqual(newItemsFrom(two, ['new', 'of-0'], [false], facts, 'Ποσότητα', []).map((i) => [i.name, i.purchase.price, i.notes]), [['IR Controller', 80, 'Ποσότητα: 4']]);
   assert.deepEqual(newItemsFrom(two, ['this', 'of-0'], [true], facts, 'Ποσότητα', [own]).map((i) => i.name), ['IR Controller (2)', 'IR Controller (3)', 'IR Controller (4)']);
   assert.deepEqual([fillFrom(own, two, ['this', 'of-0'], [true], facts).purchase.price, fillFrom(own, two, ['this', 'of-0'], [false], facts).purchase.price], [20, 80]);
+});
+
+test('αγορασμένη προστασία: κρατά τι πληρώθηκε, λείπει μέχρι να μπει διάρκεια, και ψάχνει τους όρους', () => {
+  const rows2 = receiptItems('Product Qty Price Subtotal\nIR Controller 2 € 20.00 € 40.00\nProtectionPlus 2 € 1.50 € 3.00\nTotal 43.00');
+  const [one] = newItemsFrom(rows2, ['new', 'of-0'], [true], facts, 'Ποσότητα', []), part = one!.warranty.parts![0]!;
+  assert.deepEqual([part.name, part.kind, part.price, part.currency], ['ProtectionPlus', 'protection', 1.5, facts.currency]);
+  assert.equal(newItemsFrom(rows2, ['new', 'of-0'], [false], facts, 'Ποσότητα', [])[0]!.warranty.parts![0]!.price, 3);
+  const with_ = (p: object): Item => ({ ...one!, purchase: { date: '2026-12-19' }, warranty: { parts: [{ ...part, ...p }] } });
+  assert.deepEqual([isMissing(with_({}), 'protection'), isMissing(with_({ months: 24 }), 'protection')], [true, false]);
+  assert.deepEqual([with_({}), with_({ months: 24 }), with_({ until: '2026-12-31' }), with_({ kind: undefined })].map((i) => boughtProtections(i, '2027-01-01').length), [1, 1, 0, 0]);
+  const q = (p: { brand: string; store: string }, lang: string) => decodeURIComponent(termsSearchUrl({ ...p, name: 'ProtectionPlus' }, 'google', lang)!.split('q=')[1]!);
+  assert.deepEqual([q({ brand: 'Shelly', store: 'X' }, 'el'), q({ brand: '', store: 'Acme Store' }, 'pt')], ['Shelly Protection Plus όροι κάλυψη', 'Acme Store Protection Plus warranty terms']);
 });

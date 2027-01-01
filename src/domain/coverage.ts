@@ -9,6 +9,7 @@ import type { Estimate } from './estimate';
 import { currencyOf, DEFAULT_CURRENCY } from './currency';
 import { hasReceipt, type Item } from './model';
 import type { IsoDate } from './dates';
+import { roomLabeler } from './rooms';
 import { policyState, type Policy } from './policy';
 
 export type ValueSource = 'replacement' | 'purchase' | 'none' | 'other-currency';
@@ -65,9 +66,9 @@ export function coverageOf(items: Item[], estimates: Estimate[], policies: Polic
   const lines = items.map((item): ValueLine => { const v = valueOf(item, currency); return { item, included: isIncluded(item), source: v.source, amount: v.amount }; });
   const counted = lines.filter((l) => l.included);
 
-  const rooms = new Map<string, RoomValue>();
+  const rooms = new Map<string, RoomValue>(), label = roomLabeler(items.map((i) => i.room));
   for (const l of counted) {
-    const room = l.item.room.trim();
+    const room = label(l.item.room);
     const r = rooms.get(room) ?? { room, count: 0, amount: 0 };
     rooms.set(room, { room, count: r.count + 1, amount: cents(r.amount + l.amount) });
   }

@@ -1,7 +1,7 @@
 /** Από τα είδη ενός παραστατικού σε καρτέλες: συμπλήρωση όσων λείπουν σε αυτήν, νέες καρτέλες, προστασίες στην εγγύηση του προϊόντος τους. */
 import { suggestCategory } from './categorySuggest';
 import type { IsoDate } from './dates';
-import { newId, newProduct, type Item } from './model';
+import { newId, newProduct, type Item, type WarrantyPart } from './model';
 import { matchItem, readableName, type ReceiptItem } from './receiptItems';
 import { norm } from './text';
 
@@ -21,15 +21,16 @@ export function defaultChoices(rows: ReceiptItem[], item: Item, library: Item[],
   return rows.map((r, i): Choice => (r.kind === 'protection' && r.of !== undefined && choices[r.of] !== 'skip' ? `of-${r.of}` : choices[i]!));
 }
 
-const partsFor = (n: number, rows: ReceiptItem[], choices: Choice[], have: Item['warranty']['parts'] = []) =>
-  rows.filter((_, i) => choices[i] === `of-${n}`).map((r) => readableName(r.name)).filter((name) => !have.some((p) => same(p.name, name))).map((name) => ({ id: newId(), name }));
-const withParts = (i: Item, n: number, rows: ReceiptItem[], choices: Choice[]): Item => {
-  const parts = [...(i.warranty.parts ?? []), ...partsFor(n, rows, choices, i.warranty.parts)].slice(0, 20);
-  return parts.length ? { ...i, warranty: { ...i.warranty, parts } } : i;
-};
-
 /** Περισσότερα τεμάχια σε μία καρτέλα: η τιμή όλων μαζί, ώστε η αξία να βγαίνει σωστή. */
 const priceFor = (r: ReceiptItem, each: boolean) => (r.price === undefined ? undefined : each ? r.price : Math.round(r.price * r.quantity * 100) / 100);
+
+const partsFor = (n: number, rows: ReceiptItem[], choices: Choice[], split: boolean[], currency: string, have: WarrantyPart[]): WarrantyPart[] =>
+  rows.filter((_, i) => choices[i] === `of-${n}`).map((r) => ({ r, name: readableName(r.name) })).filter(({ name }) => !have.some((p) => same(p.name, name)))
+    .map(({ r, name }) => { const price = priceFor(r, !!split[n]); return { id: newId(), name, kind: 'protection', ...(price === undefined ? {} : { price, currency }) }; });
+const withParts = (i: Item, n: number, rows: ReceiptItem[], choices: Choice[], split: boolean[], currency: string): Item => {
+  const have = i.warranty.parts ?? [], parts = [...have, ...partsFor(n, rows, choices, split, currency, have)].slice(0, 20);
+  return parts.length ? { ...i, warranty: { ...i.warranty, parts } } : i;
+};
 
 /** Συμπληρώνει μόνο κενά πεδία· ό,τι έγραψε ο χρήστης μένει. `split`: μία καρτέλα για κάθε τεμάχιο, ανά είδος. */
 export function fillFrom(i: Item, rows: ReceiptItem[], choices: Choice[], split: boolean[], f: ReceiptFacts): Item {
@@ -37,7 +38,7 @@ export function fillFrom(i: Item, rows: ReceiptItem[], choices: Choice[], split:
   if (!row) return i;
   const p = i.purchase, priced = p.price === undefined && row.price !== undefined;
   return withParts({ ...i, sku: i.sku || row.sku, serial: i.serial || f.serial || '',
-    purchase: { ...p, date: p.date ?? f.date, store: p.store || f.store, ...(priced ? { price: priceFor(row, !!split[n]), currency: f.currency } : {}) } }, n, rows, choices);
+    purchase: { ...p, date: p.date ?? f.date, store: p.store || f.store, ...(priced ? { price: priceFor(row, !!split[n]), currency: f.currency } : {}) } }, n, rows, choices, split, f.currency);
 }
 
 /** Πόσες νέες καρτέλες θα γίνουν από ένα είδος. */
@@ -56,6 +57,6 @@ export function newItemsFrom(rows: ReceiptItem[], choices: Choice[], split: bool
       ...newProduct(now + n * 100 + k), name: split[n] && row.quantity > 1 ? `${name} (${k + 1 + skipped})` : name, brand, model, category, sku: row.sku,
       notes: !split[n] && row.quantity > 1 ? `${quantityLabel}: ${row.quantity}` : '',
       purchase: { date: f.date, store: f.store, price: priceFor(row, !!split[n]), currency: row.price === undefined ? undefined : f.currency },
-    }, n, rows, choices));
+    }, n, rows, choices, split, f.currency));
   });
 }

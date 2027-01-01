@@ -1,6 +1,7 @@
 /** Μια ζημιά: αιτία, πότε, τι έπαθε ζημιά, φωτογραφίες → PDF και κατάλογος για την ασφαλιστική. Αποθηκεύεται μόνη της. */
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
+import { roomNames, sameRoom } from '@/domain/rooms';
 import { newId, displayName, type Attachment, type Item } from '@/domain/model';
 import { damageKinds, damageTotal, type Damage, type DamageKind, type DamageLine } from '@/domain/damage';
 import { amountInput, DEFAULT_CURRENCY, parseAmount } from '@/domain/currency';
@@ -153,7 +154,7 @@ function PickItems({ d, items, onClose }: { d: Damage; items: Item[]; onClose: (
   const already = new Set(d.lines.map((l) => l.itemId));
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const toggle = (id: string) => setPicked((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; });
-  const rooms = [...new Set(items.map((i) => i.room.trim()))].sort((a, b) => (a === '' ? 1 : b === '' ? -1 : compareText(a, b)));
+  const rooms = [...roomNames(items.map((i) => i.room)).sort(compareText), ''];
   const add = () => {
     const currency = d.currency ?? DEFAULT_CURRENCY;
     const lines = items.filter((i) => picked.has(i.id)).map((i): DamageLine => {
@@ -167,7 +168,7 @@ function PickItems({ d, items, onClose }: { d: Damage; items: Item[]; onClose: (
     <Sheet title={t('Ποια προϊόντα;')} onClose={onClose}
       footer={<button type="button" className="btn btn-primary w-full" disabled={picked.size === 0} onClick={add}>{picked.size ? tn(picked.size, 'Προσθήκη {n} προϊόντος', 'Προσθήκη {n} προϊόντων') : t('Προσθήκη')}</button>}>
       {rooms.map((room) => {
-        const list = items.filter((i) => i.room.trim() === room && !already.has(i.id));
+        const list = items.filter((i) => sameRoom(i.room, room) && !already.has(i.id));
         return list.length > 0 && (
           <fieldset key={room} className="mb-4">
             <legend className="section-title mb-1.5">{room || t('Χωρίς χώρο')}</legend>

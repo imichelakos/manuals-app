@@ -6,11 +6,12 @@ import type { Missing } from '@/domain/missing';
 import { NO_FILTERS, type Facets, type Filters, type YesNo } from '@/domain/search';
 import type { WarrantyState } from '@/domain/warranty';
 import { compareText, t, tn } from '@/i18n';
+import { roomNames, sameRoom } from '@/domain/rooms';
 import { missingLabel } from './missingLabel';
 import { Sheet } from './Sheet';
 
 /** εγχειρίδιο και παραστατικό: στις δικές τους ομάδες, με «Υπάρχει» και «Λείπει» */
-const MISSING: Missing[] = ['photo', 'serial', 'date', 'value'];
+const MISSING: Missing[] = ['photo', 'serial', 'date', 'value', 'room', 'protection'];
 
 const toggle = <T,>(list: T[], v: T): T[] => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
@@ -38,7 +39,7 @@ export function FilterSheet({ filters: f, counts, onChange, onClose }: {
   const warranty: [WarrantyState, string][] = [['active', t('Ενεργή')], ['expiring', t('Λήγει σύντομα')], ['expired', t('Έχει λήξει')], ['none', t('Χωρίς στοιχεία')]];
   const brands = [...new Set([...counts.brands.keys(), ...f.brands])].map((k) => ({ k, label: counts.brands.get(k)?.label ?? k, n: counts.brands.get(k)?.n ?? 0 }))
     .sort((a, b) => compareText(a.label, b.label));
-  const rooms = [...new Set([...counts.rooms.keys(), ...f.rooms])].sort(compareText);
+  const rooms = roomNames([...counts.rooms.keys()], f.rooms).sort(compareText);
   const tags = [...new Set([...counts.tags.keys(), ...f.tags])].sort(compareText);
   const cats = CATEGORIES.filter((c) => counts.categories.has(c.id) || f.categories.includes(c.id));
 
@@ -86,7 +87,7 @@ export function FilterSheet({ filters: f, counts, onChange, onClose }: {
       )}
       {rooms.length > 0 && (
         <Group title={t('Χώρος')}>
-          {rooms.map((r) => <Opt key={r} on={f.rooms.includes(r)} n={counts.rooms.get(r) ?? 0} onClick={() => onChange({ ...f, rooms: toggle(f.rooms, r) })}>{r}</Opt>)}
+          {rooms.map((r) => <Opt key={r} on={f.rooms.some((x) => sameRoom(x, r))} n={counts.rooms.get(r) ?? 0} onClick={() => onChange({ ...f, rooms: f.rooms.some((x) => sameRoom(x, r)) ? f.rooms.filter((x) => !sameRoom(x, r)) : [...f.rooms, r] })}>{r}</Opt>)}
         </Group>
       )}
       {tags.length > 0 && (

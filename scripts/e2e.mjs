@@ -210,7 +210,9 @@ async function webFlow(page, files) {
   });
   await page.locator('#d-notes').fill('Καθάρισμα φίλτρου αντλίας κάθε 3 μήνες');
   await page.locator('section:has-text("Στοιχεία")').getByRole('button', { name: 'Επεξεργασία' }).click();   // συμπαγής μορφή → φόρμα
-  await page.locator('#d-room').fill('Μπάνιο');
+  await page.locator('#d-room').selectOption({ label: 'Νέος χώρος…' });
+  await page.getByRole('dialog', { name: 'Νέος χώρος' }).getByRole('button', { name: 'Μπάνιο' }).click();
+  await page.waitForFunction(() => document.querySelector('#d-room').value === 'Μπάνιο');
   await page.locator('#d-tags').fill('δώρο, εξοχικό');
   await page.locator('#d-tags').blur();
   await page.locator('section:has-text("Στοιχεία")').getByRole('button', { name: 'Τέλος' }).click();
@@ -592,6 +594,10 @@ async function webFlow(page, files) {
     await page.getByRole('button', { name: 'Προσθήκη', exact: true }).click();
     await tile(r).waitFor();
   }
+  await page.getByLabel('Νέος χώρος').fill('μπανιο');                                                 // ίδιος χώρος, άλλη γραφή
+  await page.getByRole('button', { name: 'Προσθήκη', exact: true }).click();
+  await page.getByText('Ο χώρος υπάρχει ήδη στον όροφο.').waitFor();
+  await page.getByLabel('Νέος χώρος').fill('');
   const dragTile = async (name, cx, cy, corner) => {
     await plan.scrollIntoViewIfNeeded();
     const cell = (await plan.boundingBox()).width / 6, b = await tile(name).boundingBox();
@@ -613,9 +619,14 @@ async function webFlow(page, files) {
   await page.screenshot({ path: path.join(OUT, '39-map-edit.png'), fullPage: true });
   await page.getByRole('button', { name: 'Τέλος' }).click();
   await tile('Μπάνιο').click();
-  const bath = page.getByRole('region', { name: 'Μπάνιο' });
+  const bath = page.getByRole('dialog', { name: 'Μπάνιο' });
   await bath.getByRole('link', { name: /Πλυντήριο ρούχων/ }).first().waitFor();
   await bath.getByRole('link', { name: /Καθάρισμα φίλτρου/ }).waitFor();                             // η εργασία του προϊόντος φαίνεται στον χώρο του
+  await page.waitForTimeout(350);
+  await shot('68-room-sheet', page);
+  await bath.getByRole('button', { name: 'Προϊόν εδώ' }).click();
+  await page.getByRole('dialog', { name: 'Τι υπάρχει εδώ: Μπάνιο' }).getByRole('checkbox').first().waitFor();
+  await page.getByRole('dialog').getByRole('button', { name: 'Κλείσιμο' }).click();
   await bath.getByRole('button', { name: 'Σημείο εδώ' }).click();
   const pointForm = page.getByRole('dialog', { name: 'Νέο σημείο' });
   await pointForm.getByRole('button', { name: 'Διακόπτης νερού' }).click();
@@ -623,6 +634,8 @@ async function webFlow(page, files) {
   await pointForm.getByLabel('Πού ακριβώς').fill('Κάτω από τον νιπτήρα');
   await pointForm.locator('label:has-text("Φωτογραφίες") input[type=file]').setInputFiles(files.cover);
   await pointForm.getByRole('button', { name: 'Αποθήκευση' }).click();
+  await bath.getByRole('button', { name: /Διακόπτης νερού/ }).waitFor();                              // πίσω στον χώρο
+  await bath.getByRole('button', { name: 'Κλείσιμο' }).click();
   await page.getByRole('region', { name: 'Σημεία' }).getByRole('button', { name: /Διακόπτης νερού.*Κάτω από τον νιπτήρα/ }).waitFor();
   await page.waitForTimeout(300);
   await page.screenshot({ path: path.join(OUT, '38-map.png'), fullPage: true });
@@ -1555,6 +1568,19 @@ async function iosFlow(files) {
   assert.equal(await lp.locator('#w-date').inputValue(), '2026-12-12');
   await lp.locator('dd', { hasText: '62542761263453' }).waitFor();                                                       // SKU στο δικό του πεδίο, όχι ως σειριακός
   assert.equal(await lp.locator('input[id^=pw-name]').inputValue(), 'ProtectionPlus');
+  const guard = lp.locator('li:has(input[id^=pw-name])');
+  await guard.getByText('1,29 € · 12 Δεκ 2026 · Acme Store Ltd').waitFor();
+  assert.match(decodeURIComponent(await guard.getByRole('link', { name: 'Βρες τους όρους' }).getAttribute('href')), /Acme Protection Plus όροι κάλυψη$/);
+  await guard.getByLabel('Τι καλύπτει').fill('Δωρεάν αντικατάσταση, ατυχήματα');
+  await guard.getByLabel('Τι καλύπτει').blur();
+  await guard.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+  await lp.waitForTimeout(2500);
+  await shot('69-protection', lp);
+  await lp.getByRole('button', { name: 'Κάτι χάλασε;' }).click();
+  await lp.getByRole('dialog').getByRole('region', { name: 'Προστασία που αγόρασες' }).getByText('Δωρεάν αντικατάσταση, ατυχήματα · Δεν έχεις γράψει πόσο διαρκεί.').waitFor();
+  await lp.waitForTimeout(350);
+  await shot('70-claim-protection', lp);
+  await lp.getByRole('dialog').getByRole('button', { name: 'Κλείσιμο' }).click();
   await lp.getByRole('button', { name: 'Αναίρεση' }).last().click();
   await receiptBox.getByRole('button', { name: /Διάβασε ξανά/ }).last().click();                      // εκ των υστέρων
   await onReceipt.waitFor();

@@ -105,7 +105,12 @@ export const itemSchema = z.object({
       name: short,
       months: z.number().int().min(1).max(600).optional(),
       until: isoDate.optional(),
+      /** τι καλύπτει */
       note: short.optional(),
+      /** προστασία που αγοράστηκε μαζί με το προϊόν, όχι εγγύηση του κατασκευαστή για μέρος */
+      kind: z.literal('protection').optional(),
+      price: z.number().nonnegative().max(1_000_000_000).optional(),
+      currency: z.string().regex(CURRENCY_CODE).optional(),
     })).max(20).optional(),
   }),
   /** για τη σύγκριση με το κεφάλαιο περιεχομένου (domain/coverage) */

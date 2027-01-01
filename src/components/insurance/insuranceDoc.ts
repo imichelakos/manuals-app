@@ -8,6 +8,7 @@ import type { IsoDate } from '@/domain/dates';
 import type { Estimate } from '@/domain/estimate';
 import { displayName, hasReceipt, type Item } from '@/domain/model';
 import type { Policy } from '@/domain/policy';
+import { sameRoom } from '@/domain/rooms';
 import { fmtDate, fmtMoney, getLang, t } from '@/i18n';
 import type { PdfAppendix, PdfBlock, PdfSpec } from '@/services/pdf/writer';
 import type { StoredAppendix } from '@/services/pdf/build';
@@ -43,7 +44,7 @@ export interface DossierInput { coverage: Coverage; estimates: Estimate[]; polic
 
 const valueText = (l: ValueLine, c: Coverage) =>
   l.source === 'none' ? '—' : l.source === 'other-currency' ? t('άλλο νόμισμα') : `${fmtMoney(l.amount, c.currency)}${l.source === 'purchase' ? ' *' : ''}`;
-const inRoom = (c: Coverage, room: string) => c.lines.filter((l) => l.included && l.item.room.trim() === room);
+const inRoom = (c: Coverage, room: string) => c.lines.filter((l) => l.included && sameRoom(l.item.room, room));
 
 export function dossierSpec({ coverage: c, estimates, policies, today }: DossierInput, files: PdfAppendix[]): PdfSpec {
   const title = t('Περιεχόμενο κατοικίας');

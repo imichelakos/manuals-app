@@ -1,19 +1,19 @@
 /** Σπίτι → «Χάρτης»: κάτοψη ανά όροφο. Πάτημα σε χώρο → τα προϊόντα, οι εργασίες και τα σημεία του. */
 import { useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 import { addFloor, useFloors } from '@/data/floors';
 import { useItems } from '@/data/library';
 import { useTasks } from '@/data/tasks';
 import { today } from '@/domain/dates';
 import { addRooms, unplacedRooms, type Floor, type HomePoint } from '@/domain/floor';
-import { displayName } from '@/domain/model';
 import { dueIn, openTasks } from '@/domain/task';
 import { fmtMoney, t, tn } from '@/i18n';
-import { Thumb } from '@/components/Thumb';
 import { useBlobUrl } from '@/hooks/useBlobUrl';
 import { FloorMap, type RoomInfo } from '@/components/home/FloorMap';
 import { MapEditor } from '@/components/home/MapEditor';
 import { PointSheet } from '@/components/home/PointSheet';
+import { RoomSheet } from '@/components/home/RoomSheet';
+import { sameRoom } from '@/domain/rooms';
 import { useCoverage } from '@/components/insurance/CoverageCard';
 import { OpenTaskRow } from '@/components/tasks/TaskRows';
 import { placeText } from '@/components/tasks/taskText';
@@ -34,9 +34,9 @@ export default function MapPage() {
 
   const unplaced = useMemo(() => unplacedRooms(items.map((i) => i.room), floors), [items, floors]);
   const open = openTasks(tasks);
-  const itemsIn = (r: string) => items.filter((i) => i.room.trim() === r);
+  const itemsIn = (r: string) => items.filter((i) => sameRoom(i.room, r));
   // η εργασία ενός προϊόντος φαίνεται εκεί όπου βρίσκεται το προϊόν
-  const tasksIn = (r: string) => open.filter((x) => (x.itemId ? items.find((i) => i.id === x.itemId)?.room.trim() : x.room) === r);
+  const tasksIn = (r: string) => open.filter((x) => sameRoom((x.itemId ? items.find((i) => i.id === x.itemId)?.room : x.room) ?? '', r));
   const info = (r: string): RoomInfo => {
     const n = itemsIn(r).length, late = tasksIn(r).filter((x) => (dueIn(x, now) ?? 1) <= 0).length;
     return late ? { sub: tn(late, '{n} εργασία', '{n} εργασίες'), warn: true } : { sub: n ? tn(n, '{n} προϊόν', '{n} προϊόντα') : '' };
@@ -48,7 +48,7 @@ export default function MapPage() {
   };
   const points = floors.flatMap((f) => f.points.map((point) => ({ floor: f, point })));
   const picked = floor?.rooms.some((r) => r.name === room) ? room! : null;
-  const amount = picked ? coverage.rooms.find((r) => r.room === picked)?.amount ?? 0 : 0;
+  const amount = picked ? coverage.rooms.find((r) => sameRoom(r.room, picked))?.amount ?? 0 : 0;
 
   return (
     <div className="mx-auto max-w-2xl px-4 pb-10 pt-[calc(0.5rem+env(safe-area-inset-top))]">
@@ -71,25 +71,9 @@ export default function MapPage() {
             )}
             <section className="card p-4" aria-label={floorName(floor)}>
               {floors.length === 1 && <h2 className="section-title mb-3">{floorName(floor)}</h2>}
-              {floor.rooms.length ? <FloorMap rooms={floor.rooms} info={info} selected={picked} onSelect={(r) => setRoom(r === room ? null : r)} /> : <p className="py-4 text-center text-[15px] text-ink-2">{t('Δεν υπάρχουν ακόμη χώροι σε αυτόν τον όροφο.')}</p>}
+              {floor.rooms.length ? <FloorMap rooms={floor.rooms} info={info} selected={picked} onSelect={setRoom} /> : <p className="py-4 text-center text-[15px] text-ink-2">{t('Δεν υπάρχουν ακόμη χώροι σε αυτόν τον όροφο.')}</p>}
               {unplaced.length > 0 && <p className="mt-3 text-[13px] leading-snug text-ink-2">{t('Εκτός χάρτη: {list}', { list: unplaced.join(', ') })}</p>}
             </section>
-            {picked && (
-              <section className="card p-5" aria-label={picked}>
-                <div className="flex items-baseline justify-between gap-3">
-                  <h2 className="min-w-0 break-words text-lg font-bold">{picked}</h2>
-                  {amount > 0 && <span className="shrink-0 font-bold tabular-nums">{fmtMoney(amount, coverage.currency)}</span>}
-                </div>
-                <ul className="mt-1 divide-y divide-line">
-                  {itemsIn(picked).map((i) => (
-                    <li key={i.id}><Link to={`/item/${i.id}`} className="flex items-center gap-3 py-2.5"><Thumb item={i} className="size-11 text-xl" /><span className="min-w-0 flex-1 break-words text-[15px] font-semibold">{displayName(i) || t('Χωρίς όνομα')}</span><span className="text-ink-3" aria-hidden="true">›</span></Link></li>
-                  ))}
-                  {tasksIn(picked).map((x) => <OpenTaskRow key={x.id} task={x} place={placeText(x, items)} />)}
-                  {floor.points.filter((p) => p.room === picked).map((p) => <PointRow key={p.id} floor={floor} point={p} onOpen={() => setSheet({ floor, point: p })} />)}
-                </ul>
-                <button type="button" className="btn btn-plain mt-3 w-full" onClick={() => setSheet({ floor, room: picked })}><IconPlus className="text-xl" />{t('Σημείο εδώ')}</button>
-              </section>
-            )}
             <section className="card p-5" aria-label={t('Σημεία')}>
               <h2 className="section-title">{t('Σημεία')}</h2>
               {points.length === 0 && <p className="mt-2 text-[15px] leading-relaxed text-ink-2">{t('Πού κλείνει το νερό; Πού είναι ο πίνακας; Γράψε το τώρα, για να το βρεις όταν βιάζεσαι.')}</p>}
@@ -103,6 +87,12 @@ export default function MapPage() {
           </>
         )}
       </div>
+      {picked && floor && !editing && !sheet && (
+        <RoomSheet room={picked} value={amount > 0 ? fmtMoney(amount, coverage.currency) : undefined} items={itemsIn(picked)} others={items.filter((i) => !sameRoom(i.room, picked))}
+          tasks={tasksIn(picked).map((x) => <OpenTaskRow key={x.id} task={x} place={placeText(x, items)} />)}
+          points={floor.points.filter((p) => sameRoom(p.room, picked)).map((p) => <PointRow key={p.id} floor={floor} point={p} onOpen={() => setSheet({ floor, point: p })} />)}
+          onPoint={() => setSheet({ floor, room: picked })} onClose={() => setRoom(null)} />
+      )}
       {sheet && <PointSheet floor={sheet.floor} point={sheet.point} room={sheet.room} onClose={() => setSheet(null)} />}
     </div>
   );

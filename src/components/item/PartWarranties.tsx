@@ -11,6 +11,7 @@ import { updateItem } from '@/data/library';
 import { t } from '@/i18n';
 import { AutoField, ConfirmDelete } from '@/components/controls';
 import { warrantyText } from '@/components/WarrantyBadge';
+import { ProtectionNote } from './BoughtProtection';
 import { IconPlus } from '@/components/icons';
 
 const MAX_PARTS = 20;
@@ -23,7 +24,7 @@ export function PartWarranties({ item }: { item: Item }) {
 
   return (
     <div className="mt-4">
-      {parts.length > 0 && <p className="label">{t('Εγγυήσεις για μέρη')}</p>}
+      {parts.length > 0 && <p className="label">{parts.some((p) => p.kind === 'protection') ? t('Επιπλέον εγγυήσεις') : t('Εγγυήσεις για μέρη')}</p>}
       <ul className="space-y-2.5">
         {parts.map((p) => <PartRow key={p.id} item={item} part={p} onChange={(patch) => setPart(p.id, patch)} onRemove={() => save((ps) => ps.filter((x) => x.id !== p.id))} />)}
       </ul>
@@ -52,13 +53,20 @@ function PartRow({ item, part, onChange, onRemove }: { item: Item; part: Warrant
 
   return (
     <li className="rounded-2xl bg-surface-2 p-3.5">
+      {part.kind === 'protection' && <ProtectionNote item={item} part={part} />}
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          <label className="label" htmlFor={ids.name}>{t('Μέρος')}</label>
+          <label className="label" htmlFor={ids.name}>{part.kind === 'protection' ? t('Όνομα') : t('Μέρος')}</label>
           <AutoField id={ids.name} value={part.name} placeholder={t('π.χ. Συμπιεστής, Μοτέρ, Μπαταρία')} onCommit={(v) => onChange({ name: v.trim() })} />
         </div>
         <ConfirmDelete label={t('Διαγραφή εγγύησης μέρους')} onConfirm={onRemove} className="icon-btn mt-6" />
       </div>
+      {part.kind === 'protection' && (
+        <div className="mt-2.5">
+          <label className="label" htmlFor={`pw-note-${part.id}`}>{t('Τι καλύπτει')}</label>
+          <AutoField id={`pw-note-${part.id}`} value={part.note ?? ''} maxLength={300} placeholder={t('π.χ. πτώση, υγρά, δωρεάν αντικατάσταση')} onCommit={(v) => onChange({ note: v.trim() || undefined })} />
+        </div>
+      )}
       <div className="mt-2.5 grid grid-cols-2 gap-2.5">
         <div>
           <label className="label" htmlFor={ids.len}>{t('Διάρκεια')}</label>
