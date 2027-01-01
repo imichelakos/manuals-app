@@ -2,6 +2,7 @@
  * «Ασφάλεια σπιτιού»: τα ασφαλιστήρια του χρήστη. Κάθε ένα δείχνει τα στοιχεία του και ανοίγει σε φόρμα με «Επεξεργασία»
  * (όπως τα «Στοιχεία» του προϊόντος)· κάθε αλλαγή αποθηκεύεται μόνη της.
  */
+import { blobIdsOf } from '@/domain/model';
 import { useId, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import type { Attachment } from '@/domain/model';
@@ -163,7 +164,7 @@ function PolicyFiles({ p }: { p: Policy }) {
   };
   const remove = async (a: Attachment) => {
     await updatePolicy(p.id, (c) => ({ ...c, attachments: c.attachments.filter((x) => x.id !== a.id) }));
-    await blobStore.remove(a.thumbId ? [a.blobId, a.thumbId] : [a.blobId]);
+    await blobStore.remove(blobIdsOf(a));
   };
   return (
     <div className="mt-4">

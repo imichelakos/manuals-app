@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { roomNames, sameRoom } from '@/domain/rooms';
-import { newId, displayName, type Attachment, type Item } from '@/domain/model';
+import { blobIdsOf, newId, displayName, type Attachment, type Item } from '@/domain/model';
 import { damageKinds, damageTotal, type Damage, type DamageKind, type DamageLine } from '@/domain/damage';
 import { amountInput, DEFAULT_CURRENCY, parseAmount } from '@/domain/currency';
 import { today } from '@/domain/dates';
@@ -198,7 +198,7 @@ function Files({ d }: { d: Damage }) {
   };
   const remove = async (a: Attachment) => {
     await updateDamage(d.id, (c) => ({ ...c, attachments: c.attachments.filter((x) => x.id !== a.id) }));
-    await blobStore.remove(a.thumbId ? [a.blobId, a.thumbId] : [a.blobId]);
+    await blobStore.remove(blobIdsOf(a));
   };
   return (
     <section className="card p-5" aria-label={t('Φωτογραφίες και έγγραφα')}>

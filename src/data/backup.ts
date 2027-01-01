@@ -58,8 +58,9 @@ export async function backupNeedsPassword(file: Blob): Promise<boolean> {
 }
 
 /** Μόνο τα συνημμένα που ήρθαν μαζί με τα bytes τους· μικρογραφία που λείπει απλώς αφαιρείται. */
-const withBytes = <A extends { blobId: string; thumbId?: string }>(list: A[], entries: Record<string, Uint8Array>): A[] =>
-  list.filter((a) => entries[`files/${a.blobId}`]).map((a) => (a.thumbId && !entries[`files/${a.thumbId}`] ? { ...a, thumbId: undefined } : a));
+const withBytes = <A extends { blobId: string; thumbId?: string; original?: { blobId: string } }>(list: A[], entries: Record<string, Uint8Array>): A[] =>
+  list.filter((a) => entries[`files/${a.blobId}`]).map((a) => (a.thumbId && !entries[`files/${a.thumbId}`] ? { ...a, thumbId: undefined } : a))
+    .map((a) => (a.original && !entries[`files/${a.original.blobId}`] ? { ...a, original: undefined } : a));
 
 export interface ImportResult extends MergeResult<LibraryRecord> { skipped: number }
 

@@ -2,9 +2,10 @@
  * Αρχεία που δίνει ο χρήστης (εισαγωγή) ή που κατεβαίνουν από διεύθυνση: έλεγχος ΠΕΡΙΕΧΟΜΕΝΟΥ, όχι κατάληξης.
  * Δεκτά: PDF (αρχίζει με «%PDF-») και εικόνες που ανοίγει ο browser.
  */
-import { newId, type Attachment, type AttachmentKind } from '@/domain/model';
+import { blobIdsOf, newId, type Attachment, type AttachmentKind } from '@/domain/model';
 import { blobStore } from '@/data/blobs';
-import { prepareImage } from './image';
+import { isWhole, type Crop } from '@/domain/crop';
+import { cropImage, prepareImage } from './image';
 import { pdfPageCount } from './pdfPages';
 
 export const MAX_FILE_BYTES = 200 * 1024 ** 2; // 200 MB ανά αρχείο
@@ -34,6 +35,25 @@ export async function storeFile(file: Blob, o: { kind: AttachmentKind; name: str
   await blobStore.put(base.blobId, img.full);
   await blobStore.put(thumbId, img.thumb);
   return { ...base, name: withExt(o.name, 'jpg'), mime: 'image/jpeg', size: img.full.size, thumbId, pages: 1 };
+}
+
+/** Η ολόκληρη φωτογραφία ενός συνημμένου, πριν από κάθε αλλαγή ορίων. */
+export const wholePhoto = (a: Attachment): Promise<Blob | null> => blobStore.get(a.original?.blobId ?? a.blobId);
+
+/**
+ * Νέα όρια, πάντα από την αρχική φωτογραφία: οι διαδοχικές αλλαγές δεν χάνουν ποιότητα. `stale`: αρχεία που δεν χρειάζονται πια·
+ * τα σβήνει ο καλών αφού γράψει την εγγραφή, ώστε μια αποτυχία να μην αφήσει προϊόν χωρίς φωτογραφία.
+ */
+export async function cropAttachment(a: Attachment, crop: Crop): Promise<{ next: Attachment; stale: string[] }> {
+  const whole = await wholePhoto(a), originalId = a.original?.blobId ?? a.blobId;
+  if (!whole) throw new FileError('empty');
+  const thumbId = newId(), stale = blobIdsOf(a).filter((id) => id !== originalId), { original: _, ...rest } = a;
+  const cut = await cropImage(whole, crop);
+  await blobStore.put(thumbId, cut.thumb);
+  if (isWhole(crop)) return { next: { ...rest, blobId: originalId, size: whole.size, thumbId }, stale };
+  const blobId = newId();
+  await blobStore.put(blobId, cut.full);
+  return { next: { ...rest, blobId, size: cut.full.size, thumbId, original: { blobId: originalId, crop } }, stale };
 }
 
 const withExt = (name: string, ext: string) => {

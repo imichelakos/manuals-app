@@ -1,4 +1,5 @@
 /** Μια εργασία: πότε, για τι, ποιος την κάνει, και το ιστορικό της με κόστος και αποδείξεις. */
+import { blobIdsOf } from '@/domain/model';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import type { Attachment } from '@/domain/model';
@@ -22,7 +23,7 @@ import { toastDeleted } from '@/components/undoDelete';
 import { PageBack } from '@/components/PageBack';
 import { IconCheck, IconPhone } from '@/components/icons';
 
-const removeBlobs = (list: Attachment[]) => blobStore.remove(list.flatMap((a) => (a.thumbId ? [a.blobId, a.thumbId] : [a.blobId])));
+const removeBlobs = (list: Attachment[]) => blobStore.remove(list.flatMap(blobIdsOf));
 
 export default function TaskPage() {
   const { id } = useParams();

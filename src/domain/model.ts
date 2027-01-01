@@ -4,6 +4,7 @@
  * χωρίς να περάσει από εδώ.
  */
 import { z } from 'zod';
+import { cropSchema } from './crop';
 import { CURRENCY_CODE } from './currency';
 import { CATEGORY_IDS } from './categories';
 import { GROUP_IDS } from './groups';
@@ -32,12 +33,17 @@ export const attachmentSchema = z.object({
   /** από πού ήρθε: σάρωση με κάμερα, εισαγωγή αρχείου ή κατέβασμα από διεύθυνση */
   origin: z.enum(['scan', 'import', 'download']),
   sourceUrl: z.string().max(2000).optional(),
+  /** φωτογραφία με αλλαγμένα όρια: το blobId είναι το κομμένο αντίγραφο, εδώ μένει η αρχική και τι κόπηκε */
+  original: z.object({ blobId: id, crop: cropSchema }).optional(),
   /** σελίδες: του PDF (μετρημένες κατά την αποθήκευση) ή 1 για φωτογραφία σελίδας */
   pages: z.number().int().min(1).max(100_000).optional(),
   /** σύντομη περιγραφή από τον χρήστη (κυρίως στα «Άλλα έγγραφα», π.χ. «για το σέρβις του 2026») */
   note: z.string().max(500).optional(),
 });
 export type Attachment = z.infer<typeof attachmentSchema>;
+/** Όλα τα αρχεία ενός συνημμένου στην αποθήκη: το ίδιο, η μικρογραφία και η αρχική φωτογραφία. */
+export const blobIdsOf = (a: { blobId: string; thumbId?: string; original?: { blobId: string } }): string[] =>
+  [a.blobId, a.thumbId, a.original?.blobId].filter((x): x is string => !!x);
 
 export const linkKinds = ['video', 'pdf', 'app', 'web'] as const;
 export type LinkKind = (typeof linkKinds)[number];
