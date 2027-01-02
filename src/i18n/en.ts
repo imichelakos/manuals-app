@@ -241,6 +241,7 @@ const EN: Record<string, string> = {
   'Δεν υπάρχει σύνδεση με το iCloud αυτή τη στιγμή. Θα ξαναδοκιμάσω αυτόματα.': 'iCloud can’t be reached right now. I will try again automatically.',
   'Ο χώρος σου στο iCloud γέμισε. Ελευθέρωσε χώρο από τις Ρυθμίσεις της συσκευής.': 'Your iCloud storage is full. Free up space from the device Settings.',
   'Τα δεδομένα της εφαρμογής διαγράφηκαν από το iCloud. Ο συγχρονισμός έκλεισε· άνοιξέ τον ξανά για να ανέβουν από αυτή τη συσκευή.': 'The app’s data was deleted from iCloud. Sync was turned off; turn it on again to upload from this device.',
+  'Άλλαξε ο λογαριασμός iCloud της συσκευής. Ο συγχρονισμός έκλεισε, για να μην ανέβουν τα προϊόντα σου σε άλλον λογαριασμό.': 'The iCloud account on this device changed. Sync was turned off so your products are not uploaded to another account.',
   'Ο συγχρονισμός απέτυχε. Δοκίμασε ξανά σε λίγο.': 'Sync failed. Try again in a moment.',
   '{n} αρχείο δεν συγχρονίζεται επειδή ξεπερνά τα 100 MB. Μένει μόνο σε αυτή τη συσκευή.': '{n} file is not synced because it is larger than 100 MB. It stays on this device only.',
   '{n} αρχεία δεν συγχρονίζονται επειδή ξεπερνούν τα 100 MB. Μένουν μόνο σε αυτή τη συσκευή.': '{n} files are not synced because they are larger than 100 MB. They stay on this device only.',

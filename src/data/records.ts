@@ -13,6 +13,7 @@ import * as idb from './idb';
 import { isSealed, openItem, sealItem, type SealedItem } from './codec';
 import { destroyLocalData, vaultKey } from './vault';
 import { blobStore } from './blobs';
+import { orphansOf } from './freshBlobs';
 import { serial } from './serial';
 import { addTrash, dropTrash, forgetTrash, loadTrash, trashEntries } from './trash';
 import { clearShared } from '@/services/sharedInbox';
@@ -156,8 +157,7 @@ export const mergeRecords = (incoming: LibraryRecord[]): Promise<MergeResult<Lib
 /** Σβήνει αρχεία που δεν ανήκουν πια σε καμία εγγραφή (π.χ. μετά από συγχώνευση που έφερε διαγραφές). */
 async function pruneBlobs(): Promise<void> {
   if (unreadable) return;
-  const used = usedBlobs();
-  await blobStore.remove((await blobStore.keys()).filter((k) => !used.has(k)));
+  await blobStore.remove(orphansOf(await blobStore.keys(), usedBlobs()));
 }
 
 /** Διαγραφή ΟΛΩΝ των δεδομένων αυτής της συσκευής, μαζί με το κλειδί κρυπτογράφησης και όσα περιμένουν από την Κοινοποίηση. Μετά χρειάζεται επανεκκίνηση. */

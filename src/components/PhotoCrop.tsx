@@ -79,7 +79,8 @@ export function PhotoCrop({ photo, crop: initial, busy, onSave, onClose }: {
     // null: το σχήμα θα διπλωνόταν — μένει η τελευταία σωστή θέση
     edit((c) => (s.corner === null ? moveCrop(s.from, dx, dy) : dragCorner(s.from, s.corner, dx, dy) ?? c));
   };
-  const up = () => {
+  const up = (e: PointerEvent) => {
+    if (!e.isPrimary) return; // δεύτερο δάχτυλο: η κίνηση του πρώτου συνεχίζεται
     start.current = null; setDrag(null);
     if (waiting.current) { place(waiting.current); waiting.current = null; }
   };

@@ -58,8 +58,19 @@ export interface SyncReport { pulled: number; pushed: number; blobsDown: number;
 export async function syncOnce({ provider, library, blobs, memo: store, now = Date.now, maxBlobBytes = Infinity }: SyncDeps): Promise<SyncReport> {
   const memo = await store.load();
   const report: SyncReport = { pulled: 0, pushed: 0, blobsDown: 0, blobsUp: 0, blobsRemoved: 0, blobsTooBig: 0 };
-  if (!(await provider.available())) throw new SyncError('no-account');
+  const account = await provider.account();
+  if (account === null) throw new SyncError('no-account');
+  // άλλος λογαριασμός: η βιβλιοθήκη δεν ανεβαίνει σιωπηλά στον χώρο κάποιου άλλου — χρειάζεται νέα απόφαση του χρήστη
+  if (memo.account !== undefined && memo.account !== account) throw new SyncError('account-changed');
+  memo.account = account;
   const uploaded = new Set(memo.uploaded);
+  /** Ό,τι θυμόμαστε για τον πάροχο δεν ισχύει πια (κενός χώρος, ληγμένο σημάδι): ελέγχεται από την αρχή. */
+  const distrust = async () => {
+    memo.cursor = null;
+    memo.pushed = {};
+    const there = new Set(uploaded.size ? await provider.existingBlobs([...uploaded]) : []);
+    for (const id of uploaded) if (!there.has(id)) uploaded.delete(id);
+  };
   const save = () => store.save({ ...memo, uploaded: [...uploaded] });
 
   // 1. κατέβασμα
@@ -69,13 +80,20 @@ export async function syncOnce({ provider, library, blobs, memo: store, now = Da
     try { page = await provider.pull(memo.cursor); }
     catch (e) {
       // ληγμένο σημάδι: μία φορά από την αρχή (η συγχώνευση αντέχει να ξαναδεί τα ίδια)
-      if (e instanceof SyncError && e.code === 'cursor-expired' && !expiredOnce) { expiredOnce = true; memo.cursor = null; continue; }
+      if (e instanceof SyncError && e.code === 'cursor-expired' && !expiredOnce) { expiredOnce = true; await distrust(); continue; }
       throw e;
     }
+    // είχαμε ανεβάσει και τώρα δεν υπάρχει τίποτα (νέο περιβάλλον CloudKit, επαναφορά iCloud Keychain): ξανανεβαίνουν όλα
+    if (page.cursor === '' && (memo.cursor || Object.keys(memo.pushed).length)) await distrust();
     // ό,τι έρχεται από τον πάροχο είναι ανέλεγκτο: περνά από το σχήμα, τα άκυρα αγνοούνται
     const incoming = page.records.flatMap((raw) => parseRecord(raw) ?? []);
     if (incoming.length) {
+      const ids = new Set(incoming.map((i) => i.id));
+      const before = referencedBlobs(library.records().filter((r) => ids.has(r.id)));
       await library.merge(incoming);
+      // αρχείο που άφησε μια εγγραφή αλλά κρατά άλλη (κοινό εγχειρίδιο): η άλλη συσκευή ίσως το έσβησε από τον πάροχο
+      const after = referencedBlobs(library.records().filter((r) => ids.has(r.id))), used = referencedBlobs(library.records());
+      for (const id of before) if (!after.has(id) && used.has(id)) uploaded.delete(id);
       const local = new Map(library.records().map((i) => [i.id, i]));
       for (const inc of incoming) {
         const cur = local.get(inc.id);
@@ -87,7 +105,7 @@ export async function syncOnce({ provider, library, blobs, memo: store, now = Da
       }
       report.pulled += incoming.length;
     }
-    memo.cursor = page.cursor;
+    memo.cursor = page.cursor || null;
     await save();
     if (!page.more) break;
   }
@@ -107,23 +125,31 @@ export async function syncOnce({ provider, library, blobs, memo: store, now = Da
   await save();
 
   // 3. ανέβασμα
-  const dirty = library.records().filter((i) => memo.pushed[i.id] !== i.updatedAt);
-  for (const batch of pushBatches(dirty)) {
-    for (const id of referencedBlobs(batch)) {
-      if (uploaded.has(id)) continue;
+  const tooBig = new Set<string>();
+  const upload = async (records: LibraryRecord[]) => {
+    for (const id of referencedBlobs(records)) {
+      if (uploaded.has(id) || tooBig.has(id)) continue;
       const b = await blobs.get(id);
       if (!b) continue;
-      if (b.size > maxBlobBytes) { report.blobsTooBig++; continue; }
+      if (b.size > maxBlobBytes) { tooBig.add(id); continue; }
       await provider.putBlob(id, b);
       uploaded.add(id);
       report.blobsUp++;
       await save();
     }
+  };
+  const dirty = library.records().filter((i) => memo.pushed[i.id] !== i.updatedAt);
+  for (const batch of pushBatches(dirty)) {
+    await upload(batch);
     await provider.push(batch);
     for (const i of batch) memo.pushed[i.id] = i.updatedAt;
     report.pushed += batch.length;
     await save();
   }
+
+  // αρχεία που λείπουν από τον πάροχο ενώ η εγγραφή τους είναι ήδη εκεί (π.χ. τα έσβησε άλλη συσκευή)
+  await upload(library.records());
+  report.blobsTooBig = tooBig.size;
 
   // 4. αρχεία του παρόχου που δεν ανήκουν πια σε καμία εγγραφή
   const used = referencedBlobs(library.records());

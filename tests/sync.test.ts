@@ -4,6 +4,7 @@ import { emptyItem, itemSchema, newId, type Item } from '@/domain/model';
 import { isItem, parseRecord, type LibraryRecord } from '@/domain/records';
 import { mergeRecords, referencedBlobs, revive } from '@/domain/merge';
 import { EMPTY_MEMO, SyncError, type SyncMemo, type SyncProvider } from '@/data/sync';
+import { markFresh, orphansOf } from '@/data/freshBlobs';
 import { pushBatches, syncOnce, type SyncDeps } from '@/data/syncEngine';
 
 /** Ψεύτικο «cloud»: εγγραφές με αύξοντα αριθμό αλλαγής (το σημάδι), αρχεία, και διακόπτες βλάβης. */
@@ -14,12 +15,16 @@ class Cloud {
   page = 100;
   expireBelow = 0;
   account = true;
+  user = 'user-a';
+  empty = false;
   failPush = 0;
   calls = { putBlob: 0, push: 0 };
   provider(): SyncProvider {
     return {
-      available: async () => this.account,
+      account: async () => (this.account ? this.user : null),
+      existingBlobs: async (ids) => ids.filter((id) => this.blobs.has(id)),
       pull: async (cursor) => {
+        if (this.empty) return { records: [], cursor: '', more: false };
         const since = cursor === null ? 0 : Number(cursor);
         if (cursor !== null && since < this.expireBelow) throw new SyncError('cursor-expired');
         const changed = [...this.items.values()].filter((r) => r.seq > since).sort((a, b) => a.seq - b.seq);
@@ -303,4 +308,60 @@ test('sync: είδος που αυτή η έκδοση δεν γνωρίζει �
   b.blobs.clear();
   await b.sync(); await a.sync();
   assert.deepEqual([a.blobs.size, cloud.blobs.size], [0, 0]);
+});
+
+test('sync: άλλος λογαριασμός iCloud — τίποτα δεν ανεβαίνει χωρίς νέα απόφαση του χρήστη', async () => {
+  const { cloud, a } = pair();
+  a.add('Πλυντήριο', 10, true);
+  await a.sync();
+  cloud.user = 'user-b'; cloud.items.clear(); cloud.blobs.clear();
+  a.add('Ψυγείο', 20, true);
+  await assert.rejects(a.sync(), (e: SyncError) => e.code === 'account-changed');
+  assert.deepEqual([cloud.items.size, cloud.blobs.size], [0, 0]);
+  a.memo = { ...EMPTY_MEMO, enabled: true }; // ο χρήστης τον ξανάνοιξε
+  await a.sync();
+  assert.deepEqual([cloud.items.size, cloud.blobs.size], [2, 2]);
+});
+
+test('sync: ο χώρος στο cloud άδειασε χωρίς διαγραφή (νέο περιβάλλον, επαναφορά κλειδιών) — ξανανεβαίνουν όλα', async () => {
+  const { cloud, a, b } = pair();
+  a.add('Πλυντήριο', 10, true);
+  await a.sync(); await b.sync();
+  cloud.items.clear(); cloud.blobs.clear(); cloud.empty = true;
+  await a.sync();
+  assert.deepEqual([cloud.items.size, cloud.blobs.size], [1, 1]);
+  assert.deepEqual(a.live(), ['Πλυντήριο']);
+  cloud.empty = false;
+  await b.sync();
+  assert.deepEqual([b.live(), b.blobs.size], [['Πλυντήριο'], 1]);
+});
+
+test('sync: ληγμένο σημάδι και αρχείο που λείπει από το cloud — ανεβαίνει μόνο αυτό', async () => {
+  const { cloud, a } = pair();
+  const x = a.add('Πλυντήριο', 10, true); a.add('Ψυγείο', 11, true);
+  await a.sync();
+  cloud.blobs.delete(x.attachments[0]!.blobId); cloud.expireBelow = cloud.seq + 1; cloud.calls.putBlob = 0;
+  await a.sync();
+  assert.deepEqual([cloud.blobs.size, cloud.calls.putBlob], [2, 1]);
+});
+
+test('sync: κοινό εγχειρίδιο — η διαγραφή του ενός προϊόντος δεν το παίρνει από το άλλο, που μπήκε σε άλλη συσκευή', async () => {
+  const { cloud, a, b } = pair();
+  const x = a.add('IR (1)', 10, true), shared = x.attachments[0]!;
+  await a.sync(); await b.sync();
+  const y = itemSchema.parse({ ...emptyItem(20), name: 'IR (2)', attachments: [{ ...shared, id: newId() }] });
+  b.records = [...b.records, y];
+  a.remove(x.id, 30);
+  await a.sync();
+  assert.equal(cloud.blobs.size, 0); // το Α δεν ήξερε ακόμη το δεύτερο προϊόν
+  await b.sync(); await a.sync(); await b.sync();
+  assert.deepEqual([a.live(), b.live()], [['IR (2)'], ['IR (2)']]);
+  assert.ok(a.blobs.has(shared.blobId) && b.blobs.has(shared.blobId) && cloud.blobs.has(shared.blobId));
+});
+
+test('ορφανά αρχεία: όσα μόλις γράφτηκαν περιμένουν την καρτέλα τους', () => {
+  markFresh('new'); markFresh('claimed');
+  assert.deepEqual(orphansOf(['old', 'new', 'claimed', 'kept'], new Set(['claimed', 'kept'])), ['old']);
+  assert.deepEqual(orphansOf(['new', 'claimed'], new Set(['new'])), ['claimed']); // απέκτησε και μετά έχασε την εγγραφή του
+  assert.deepEqual(orphansOf(['new'], new Set()), ['new']);
 });

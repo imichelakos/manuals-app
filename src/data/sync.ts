@@ -10,6 +10,7 @@ export type SyncErrorCode =
   | 'offline'         // δίκτυο / προσωρινή αδυναμία — ξαναδοκιμάζεται αργότερα
   | 'cursor-expired'  // το σημάδι αλλαγών δεν ισχύει πια — χρειάζεται πλήρες κατέβασμα
   | 'remote-deleted'  // ο χρήστης έσβησε τα δεδομένα της εφαρμογής από τον πάροχο
+  | 'account-changed' // άλλος λογαριασμός από αυτόν με τον οποίο άνοιξε ο συγχρονισμός
   | 'quota'           // δεν υπάρχει χώρος στον λογαριασμό του χρήστη
   | 'failed';         // οτιδήποτε άλλο
 
@@ -18,10 +19,10 @@ export class SyncError extends Error {
 }
 
 export interface SyncProvider {
-  /** Είναι διαθέσιμος ο λογαριασμός του χρήστη στον πάροχο; */
-  available(): Promise<boolean>;
+  /** Σταθερό αναγνωριστικό του συνδεδεμένου λογαριασμού (όχι όνομα ή email)· null χωρίς λογαριασμό. */
+  account(): Promise<string | null>;
   /**
-   * Εγγραφές που άλλαξαν στον πάροχο μετά το σημάδι `cursor` (αδιαφανές· null = από την αρχή). Έρχονται ΑΝΕΛΕΓΚΤΑ
+   * Εγγραφές που άλλαξαν στον πάροχο μετά το σημάδι `cursor` (αδιαφανές· null = από την αρχή, '' στην απάντηση = ο πάροχος δεν έχει τίποτα δικό μας). Έρχονται ΑΝΕΛΕΓΚΤΑ
    * (unknown): η μηχανή τα περνά από το σχήμα. `more`: υπάρχουν κι άλλα — ξαναζήτα με το νέο σημάδι.
    */
   pull(cursor: string | null): Promise<{ records: unknown[]; cursor: string; more: boolean }>;
@@ -31,11 +32,15 @@ export interface SyncProvider {
   putBlob(id: string, blob: Blob): Promise<void>;
   getBlob(id: string): Promise<Blob | null>;
   removeBlobs(ids: string[]): Promise<void>;
+  /** Ποια από αυτά τα αρχεία υπάρχουν πράγματι στον πάροχο. */
+  existingBlobs(ids: string[]): Promise<string[]>;
 }
 
 /** Όσα θυμάται η μηχανή ανάμεσα σε συγχρονισμούς (ανά συσκευή). */
 export interface SyncMemo {
   enabled: boolean;
+  /** ο λογαριασμός με τον οποίο άνοιξε ο συγχρονισμός */
+  account?: string;
   cursor: string | null;
   /** id εγγραφής → το updatedAt της εκδοχής που ξέρουμε ότι υπάρχει στον πάροχο */
   pushed: Record<string, number>;
