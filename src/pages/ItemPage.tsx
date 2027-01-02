@@ -1,5 +1,5 @@
 /** Η καρτέλα ενός προϊόντος: εγχειρίδιο, σύνδεσμοι, εγγύηση, παραστατικό, στοιχεία, σημειώσεις. Κάθε αλλαγή αποθηκεύεται μόνη της. */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { categoryById } from '@/domain/categories';
 import { coverOf, displayName } from '@/domain/model';
@@ -8,7 +8,6 @@ import { useBlobUrl } from '@/hooks/useBlobUrl';
 import { useWide } from '@/hooks/useWide';
 import { t } from '@/i18n';
 import { CategoryIcon } from '@/components/categoryIcons';
-import { ConfirmDelete } from '@/components/controls';
 import { WarrantyBadge } from '@/components/WarrantyBadge';
 import { ManualSection, OtherDocsSection, ReceiptSection } from '@/components/item/Documents';
 import { FindManualSheet } from '@/components/item/FindManualSheet';
@@ -19,13 +18,14 @@ import { DetailsSection, NotesSection } from '@/components/item/Details';
 import { RecyclingTipsSection } from '@/components/item/RecyclingTips';
 import { toastDeleted } from '@/components/undoDelete';
 import { PageBack } from '@/components/PageBack';
-import { IconWarn } from '@/components/icons';
 import type { ReceiptReading } from '@/components/item/ReceiptReading';
 import { ClaimSheet } from '@/components/item/ClaimSheet';
 import { AppraisalSection } from '@/components/item/AppraisalSection';
 import { ListingSheet } from '@/components/item/ListingSheet';
 import { GoneBanner } from '@/components/item/GoneBanner';
 import { GoneSheet } from '@/components/item/GoneSheet';
+import { ItemMenu } from '@/components/item/ItemMenu';
+import { QuickActions } from '@/components/item/QuickActions';
 import { RepairSheet } from '@/components/item/RepairSheet';
 import { TaskSheet } from '@/components/tasks/TaskSheet';
 import { CoverPhoto } from '@/components/item/CoverPhoto';
@@ -49,7 +49,8 @@ export default function ItemPage() {
   const read = reading && reading.itemId === id ? reading : undefined;
   const [broken, setBroken] = useState<'claim' | 'choose' | 'repair' | null>(null);
   const [leaving, setLeaving] = useState<'listing' | 'gone' | { soldFor: string } | null>(null);
-  const purchaseRef = useRef<HTMLDivElement>(null);
+  const purchaseRef = useRef<HTMLDivElement>(null), manualRef = useRef<HTMLDivElement>(null), receiptRef = useRef<HTMLDivElement>(null);
+  const show = (ref: RefObject<HTMLDivElement | null>) => ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   const cover = item ? coverOf(item) : undefined;
   const coverUrl = useBlobUrl(cover?.blobId);
 
@@ -73,7 +74,7 @@ export default function ItemPage() {
     <article className="mx-auto max-w-2xl px-4 pb-10 pt-[calc(0.5rem+env(safe-area-inset-top))]">
       <div className="flex items-center justify-between">
         {item.gone ? <PageBack label={t('Πίσω στα παλιά προϊόντα')} onBack={() => nav('/home/old')} /> : wide ? <span /> : <PageBack label={t('Πίσω στη βιβλιοθήκη')} onBack={() => nav('/')} />}
-        <ConfirmDelete label={t('Διαγραφή προϊόντος')} onConfirm={() => void remove()} className="icon-btn -mr-2" />
+        <ItemMenu item={item} onDelete={() => void remove()} onAction={(a) => (a === 'choose' ? setBroken('choose') : setLeaving(a))} />
       </div>
 
       <header className="flex items-center gap-4 pb-5 pt-1">
@@ -90,33 +91,28 @@ export default function ItemPage() {
         </div>
       </header>
 
-      {item.gone ? <GoneBanner item={item} /> : <div className={`mb-4 grid gap-2.5 ${collectible ? '' : 'grid-cols-2'}`}>
-        <button type="button" className="btn btn-soft" onClick={() => setBroken('claim')}><IconWarn className="text-xl" />{t('Κάτι χάλασε;')}</button>
-        {!collectible && <button type="button" className="btn btn-soft leading-tight" onClick={() => setBroken('choose')}>{t('Επισκευή ή αλλαγή;')}</button>}
-      </div>}
+      {item.gone ? <GoneBanner item={item} /> : (
+        <QuickActions item={item} onFind={() => setFind(true)} onBroken={() => setBroken('claim')}
+          onSection={(kind) => show(kind === 'manual' ? manualRef : receiptRef)} />
+      )}
 
       <div className="flex flex-col gap-4">
         {/* διάταξη «Ταυτότητα πρώτα» (23/11/2026) */}
         <DetailsSection item={item} startEditing={startEditing || (!item.name && !item.brand && !item.model)} serials={receipt?.serials} />
         {(collectible || item.appraisals?.length) && <AppraisalSection item={item} />}
-        <ManualSection item={item} onFind={() => setFind(true)} />
+        <div ref={manualRef} className="scroll-mt-4"><ManualSection item={item} onFind={() => setFind(true)} /></div>
         <div ref={purchaseRef} className="scroll-mt-4"><WarrantySection item={item} receipt={receipt} /></div>
-        <ReceiptSection item={item} reading={read} onReading={(x) => setReading(x && { itemId: item.id, ...x })}
-          onSeeFields={() => purchaseRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
+        <div ref={receiptRef} className="scroll-mt-4">
+          <ReceiptSection item={item} reading={read} onReading={(x) => setReading(x && { itemId: item.id, ...x })} onSeeFields={() => show(purchaseRef)} />
+        </div>
         <HistorySection item={item} />
         <LinksSection item={item} />
         <OtherDocsSection item={item} />
         <NotesSection item={item} />
         {!item.gone && <RecyclingTipsSection item={item} />}
-        {!item.gone && (
-          <div className="grid grid-cols-2 gap-2.5">
-            <button type="button" className="btn btn-soft leading-tight" onClick={() => setLeaving('listing')}>{t('Ετοίμασε αγγελία')}</button>
-            <button type="button" className="btn btn-plain leading-tight" onClick={() => setLeaving('gone')}>{t('Δεν το έχω πια')}</button>
-          </div>
-        )}
       </div>
 
-      {broken === 'claim' && <ClaimSheet item={item} onClose={() => setBroken(null)} />}
+      {broken === 'claim' && <ClaimSheet item={item} onClose={() => setBroken(null)} onChoose={collectible ? undefined : () => setBroken('choose')} />}
       {broken === 'choose' && <RepairSheet item={item} onClose={() => setBroken(null)} onClaim={() => setBroken('claim')} onRepair={() => setBroken('repair')} />}
       {broken === 'repair' && <TaskSheet preset={{ itemId: item.id, kind: 'repair' }} onClose={() => setBroken(null)} />}
       {leaving === 'listing' && <ListingSheet item={item} onClose={() => setLeaving(null)} onSold={(soldFor) => setLeaving({ soldFor })} />}

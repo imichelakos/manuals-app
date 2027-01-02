@@ -42,3 +42,7 @@ export const IconBell = (p: P) => <I {...p}><path d="M6 16V11a6 6 0 1 1 12 0v5l1
 export const IconChart = (p: P) => <I {...p}><path d="M4 20h16M7 16v-4M12 16V6M17 16v-7" /></I>;
 export const IconBox = (p: P) => <I {...p}><path d="M4 8.5h16V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1ZM3 4.5h18v4H3ZM10 12.5h4" /></I>;
 export const IconTasks = (p: P) => <I {...p}><path d="m3.5 6.5 1.5 1.5L8 5M3.5 16.5 5 18l3-3M12 7h8.5M12 17h8.5" /></I>;
+export const IconMore = (p: P) => <I {...p}><path strokeWidth={3} d="M5 12h.01M12 12h.01M19 12h.01" /></I>;
+export const IconCopy = (p: P) => <I {...p}><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5" /><path d="M15.5 8.5V6.5A2.5 2.5 0 0 0 13 4H6.5A2.5 2.5 0 0 0 4 6.5V13a2.5 2.5 0 0 0 2.5 2.5h2" /></I>;
+export const IconReceipt = (p: P) => <I {...p}><path d="M6 3.5h12V20l-2-1.3-2 1.3-2-1.3-2 1.3-2-1.3L6 20z" /><path d="M9.5 8h5M9.5 11.5h5" /></I>;
+export const IconTag = (p: P) => <I {...p}><path d="M4 11.2V5.5A1.5 1.5 0 0 1 5.5 4h5.7l8.4 8.4a1.5 1.5 0 0 1 0 2.1l-5.1 5.1a1.5 1.5 0 0 1-2.1 0z" /><path d="M8 8h.01" /></I>;

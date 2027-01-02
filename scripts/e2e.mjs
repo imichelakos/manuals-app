@@ -46,6 +46,11 @@ async function expectCount(loc, n, msg) {
   assert.equal(c, n, msg);
 }
 
+const purchaseOf = (p) => p.locator('section:has-text("Αγορά και εγγύηση")');
+const editPurchase = (p) => purchaseOf(p).getByRole('button', { name: 'Επεξεργασία' }).click();
+const donePurchase = (p) => purchaseOf(p).getByRole('button', { name: 'Τέλος' }).click();
+const itemMenu = (p) => p.getByRole('button', { name: 'Περισσότερες ενέργειες' }).click();
+
 /** Δοκιμαστικές εικόνες, ζωγραφισμένες σε canvas: εξώφυλλο εγχειριδίου με δύο QR, και απόδειξη με ημερομηνία. */
 async function makeImages(page) {
   const [qrPdf, qrVideo] = await Promise.all([PDF_URL, VIDEO_URL].map((u) => QRCode.toDataURL(u, { margin: 2, width: 300 })));
@@ -122,7 +127,9 @@ async function webFlow(page, files) {
   await page.getByText('Το έντυπο ανακυκλώθηκε').first().waitFor();
   await page.getByText('WAU28PH9BY.pdf').waitFor();
 
-  step('εγγύηση');
+  step('εγγύηση: ανάγνωση → «Επεξεργασία»');
+  assert.equal(await page.locator('#w-date').count(), 0);                                          // πρώτα ανάγνωση, όχι πεδία
+  await editPurchase(page);
   await page.locator('#w-date').fill('2025-03-14');
   await page.getByRole('button', { name: /^2 χρόνια/, pressed: true }).waitFor(); // νέο προϊόν: 2 χρόνια από προεπιλογή
   await page.getByText('Εγγύηση έως 14 Μαρ 2027').first().waitFor();
@@ -167,20 +174,22 @@ async function webFlow(page, files) {
   await page.locator('#w-store').fill('');
   await page.locator('#w-price').fill('');
   await page.locator('#w-price').blur();
+  await donePurchase(page);
   await page.locator('section:has-text("Παραστατικό αγοράς") label:has-text("Αρχείο") input[type=file]').setInputFiles(files.receipt);
   const fromReceipt = (field) => page.getByRole('group', { name: `Από το παραστατικό: ${field}` });
   await fromReceipt('Ημερομηνία αγοράς').waitFor({ timeout: 120_000 });
-  assert.deepEqual(await page.evaluate(() => ['#w-date', '#w-store', '#w-price'].map((q) => document.querySelector(q).value)), ['', '', '']); // μόνο προτάσεις
+  const filled = page.locator('section:has-text("Αγορά και εγγύηση") dd');                          // οι προτάσεις φαίνονται και στην ανάγνωση
+  assert.equal(await filled.filter({ hasText: /^—/ }).count(), 3);                                   // μόνο προτάσεις
   await fromReceipt('Κατάστημα').scrollIntoViewIfNeeded();
   await shot('06d-receipt-suggestions', page);
   await page.getByText('Διαβάστηκε από το παραστατικό').scrollIntoViewIfNeeded();
   await shot('06f-receipt-lines', page);
   await fromReceipt('Ημερομηνία αγοράς').getByRole('button', { name: '14 Μαρ 2025' }).click();
-  await page.waitForFunction(() => document.querySelector('#w-date').value === '2025-03-14'); // η αποθήκευση είναι ασύγχρονη
+  await filled.filter({ hasText: /^14 Μαρ 2025/ }).waitFor();                                         // η αποθήκευση είναι ασύγχρονη
   await fromReceipt('Κατάστημα').getByRole('button', { name: 'ΗΛΕΚΤΡΙΚΑ ΠΑΠΑΔΟΠΟΥΛΟΣ' }).click();   // ελληνικά και λατινικά στην ίδια ανάγνωση (ell+eng)
-  await page.waitForFunction(() => document.querySelector('#w-store').value.startsWith('ΗΛΕΚΤΡΙΚΑ ΠΑΠΑΔΟΠΟΥΛΟΣ'));
+  await filled.filter({ hasText: /^ΗΛΕΚΤΡΙΚΑ ΠΑΠΑΔΟΠΟΥΛΟΣ/ }).waitFor();
   await fromReceipt('Τιμή').getByRole('button', { name: '499,00' }).click();                      // η τιμή του προϊόντος· το σύνολο (524,00) είναι η δεύτερη
-  await page.waitForFunction(() => document.querySelector('#w-price').value === '499');
+  await filled.filter({ hasText: /^499/ }).waitFor();
   await fromReceipt('Τιμή').getByRole('button', { name: '524,00' }).waitFor();
   await page.getByRole('button', { name: /^ΕΓΓΥΗΣΗ/ }).click();
   const putIn = page.getByRole('dialog', { name: 'Βάλε σε…' });
@@ -189,7 +198,7 @@ async function webFlow(page, files) {
   assert.equal(await putIn.getByRole('button', { name: /^Τιμή/ }).count(), 0);                     // γραμμή χωρίς ποσό: δεν προσφέρεται η τιμή
   await putIn.getByLabel('Κείμενο (διόρθωσέ το αν χρειάζεται)').fill('ΕΓΓΥΗΣΗ ΔΥΟ ΕΤΗ');                  // το OCR διαβάζει «ΑΥΟ»: διορθώνεται πριν μπει
   await putIn.getByRole('button', { name: /^Σημείωση εγγύησης/ }).click();
-  await page.waitForFunction(() => document.querySelector('#w-note').value === 'ΕΓΓΥΗΣΗ ΔΥΟ ΕΤΗ');
+  await filled.filter({ hasText: 'ΕΓΓΥΗΣΗ ΔΥΟ ΕΤΗ' }).waitFor();
   await page.getByRole('button', { name: 'Απόκρυψη' }).click();
   await fromReceipt('Τιμή').waitFor({ state: 'detached' });
 
@@ -328,11 +337,22 @@ async function webFlow(page, files) {
   await page.getByText('Ο σύνδεσμος υπάρχει ήδη.').waitFor();
   await page.waitForTimeout(300);
   // γενικές συμβουλές ανακύκλωσης της συσκευής
-  await page.getByText('Όταν δεν θα τη χρειάζεσαι').click();
+  await page.getByRole('button', { name: 'Όταν δεν θα το χρειάζεσαι' }).click();
   await page.getByText(/Πολλοί κατασκευαστές και καταστήματα/).waitFor();
+  await page.getByRole('dialog').getByRole('button', { name: 'Κλείσιμο' }).click();
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot('07-item', page);
   await page.screenshot({ path: path.join(OUT, '07b-item-full.png'), fullPage: true });
+
+  step('γρήγορες ενέργειες και αντιγραφή σειριακού');
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(BASE).origin });
+  await page.getByRole('button', { name: 'Αντιγραφή: Σειριακός αριθμός' }).click();
+  await page.getByText('Αντιγράφηκε').waitFor();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'FD9912 00123');
+  await page.evaluate(() => { window.__realOpen = window.open; window.open = (u) => { window.__opened = u; return window; }; window.__opened = null; });
+  await page.getByRole('group', { name: 'Γρήγορες ενέργειες' }).getByRole('button', { name: 'Εγχειρίδιο' }).click();
+  await page.waitForFunction(() => window.__opened);                                                // ένα αρχείο: ανοίγει αμέσως
+  await page.evaluate(() => { window.open = window.__realOpen; });
 
   step('δεύτερο προϊόν χωρίς σάρωση');
   await page.getByRole('button', { name: 'Πίσω στη βιβλιοθήκη' }).click();
@@ -345,6 +365,7 @@ async function webFlow(page, files) {
   await page.locator('#d-model').blur();
   await page.getByRole('button', { name: 'Πρόταση: Κουζίνα' }).click(); // κατηγορία από το όνομα
   await page.waitForFunction(() => document.querySelector('#d-cat').value === 'kitchen');
+  await editPurchase(page);
   await page.locator('#w-date').fill('2025-10-10'); // λήγει 10/10/2026: έληξε πριν από λίγο → ειδοποιήσεις στη λίστα
   await page.getByRole('button', { name: /^2 χρόνια/, pressed: true }).click(); // από την προεπιλογή των 2 ετών → 1 χρόνος
   await page.getByRole('button', { name: '1 χρόνος' }).click();
@@ -364,7 +385,9 @@ async function webFlow(page, files) {
   step('αναζήτηση και φίλτρα');
   const cards = page.locator('ul > li a[href^="#/item/"]');
   await expectCount(cards, 2, 'βιβλιοθήκη');
-  await cards.filter({ hasText: 'Samsung' }).getByText('Κουζίνα').waitFor(); // κατηγορία με εικονίδιο στην κάρτα
+  await cards.filter({ hasText: 'Samsung' }).getByText('Έληξε').waitFor();                          // ετικέτα μόνο για ό,τι ξεφεύγει
+  await cards.filter({ hasText: 'Bosch' }).getByText('Μπάνιο').waitFor();                            // ο χώρος στη γραμμή του
+  assert.equal(await cards.filter({ hasText: 'Bosch' }).locator('.badge').filter({ hasText: 'Χωρίς ψηφιακό' }).count(), 0);
   await cards.filter({ hasText: 'Samsung' }).getByText('+1 μέρος σε εγγύηση').waitFor();
   await page.getByRole('link', { name: 'Σπίτι' }).click();
   await page.getByText('σελίδες ψηφιακά').waitFor();                   // 3 σελίδες στο PDF → 2 φύλλα → ≈ 5 g
@@ -397,6 +420,20 @@ async function webFlow(page, files) {
   await expectCount(cards, 1, 'φίλτρο «Έχει λήξει»');
   await page.getByRole('button', { name: 'Καθαρισμός', exact: true }).click();
   await expectCount(cards, 2, 'καθαρισμός φίλτρων');
+
+  step('Βιβλιοθήκη: κουμπί ανά φίλτρο, που γράφει την επιλογή του');
+  await page.getByRole('button', { name: 'Χώρος', exact: true }).click();
+  const roomPick = page.getByRole('dialog', { name: 'Χώρος' });
+  assert.equal(await roomPick.getByText('Μάρκα').count(), 0);                                       // μόνο οι χώροι
+  await roomPick.getByRole('button', { name: /^Μπάνιο/ }).click();
+  await roomPick.getByRole('button', { name: 'Εμφάνιση 1 προϊόντος' }).click();
+  await expectCount(cards, 1, 'φίλτρο χώρου');
+  await page.waitForTimeout(300);
+  await shot('72-room-filter', page);
+  await page.getByRole('button', { name: 'Χώρος: Μπάνιο' }).click();
+  await roomPick.getByRole('button', { name: 'Καθαρισμός' }).click();
+  await roomPick.getByRole('button', { name: 'Εμφάνιση 2 προϊόντων' }).click();
+  await page.getByRole('button', { name: 'Χώρος', exact: true }).waitFor();
 
   step('ειδοποιήσεις: κρατιούνται στη λίστα μέχρι να σβηστούν (σύρσιμο ή ×)');
   await page.getByRole('button', { name: 'Ειδοποιήσεις: 1' }).click(); // έληξε: μένει μόνο η ειδοποίηση της ημέρας λήξης
@@ -519,8 +556,10 @@ async function webFlow(page, files) {
   await page.goto(`${BASE}#/`);
   await page.getByRole('img', { name: 'Θέλει προσοχή' }).waitFor();                                    // κουκκίδα στην καρτέλα, από όποια οθόνη κι αν είσαι
   await page.getByRole('link', { name: /Σπίτι/ }).click();
-  await page.getByText('Απομένουν 6 ημέρες για να ειδοποιήσεις την ασφαλιστική.').click();           // φαίνεται και στη Βιβλιοθήκη
-  await page.getByRole('link', { name: /^Νερό/ }).click();
+  const attention = page.getByRole('region', { name: 'Θέλουν προσοχή' });
+  await attention.getByText('Το ασφαλιστήριο λήγει σε 20 ημέρες').waitFor();
+  await shot('74-attention', page);
+  await attention.getByText('Απομένουν 6 ημέρες για να ειδοποιήσεις την ασφαλιστική.').click();           // φαίνεται και στη Βιβλιοθήκη
   await page.getByRole('button', { name: 'Την ειδοποίησα σήμερα' }).click();
   await page.getByText(/^Ειδοποιήθηκε η ασφαλιστική /).waitFor();
   assert.equal(await page.getByText(/^Απομένουν/).count(), 0);
@@ -697,7 +736,7 @@ async function webFlow(page, files) {
   await page.getByText('3 χώροι · 1 σημείο').waitFor();
   await page.goto(`${BASE}#/insurance`);
   await page.getByRole('button', { name: 'Πίσω στο σπίτι' }).click();
-  await page.getByText(/^Το ασφαλιστήριο λήγει /).waitFor();
+  await page.getByRole('link', { name: /^Ασφάλεια σπιτιού Το ασφαλιστήριο λήγει / }).waitFor();
   await page.waitForTimeout(300);
   await shot('40-home', page);
   await page.getByRole('region', { name: 'Ανακύκλωση' }).getByRole('button', { name: /χωρίς ψηφιακό/ }).click(); // πλήθος → τα προϊόντα στη Βιβλιοθήκη
@@ -904,6 +943,7 @@ async function webFlow(page, files) {
   const washer = tab.locator('aside').getByRole('link', { name: /Πλυντήριο|Bosch/ }).first();
   const removeWasher = async () => {
     await washer.click();
+    await itemMenu(tab);
     await tab.getByRole('button', { name: 'Διαγραφή προϊόντος' }).click();
     await tab.getByRole('button', { name: 'Σίγουρα;' }).click();
     await tab.getByText('Το προϊόν διαγράφηκε').last().waitFor();
@@ -1189,6 +1229,7 @@ async function iosFlow(files) {
   await lp.getByText('Σβησμένη εργασία').waitFor();             // και τα διαγραμμένα πέρασαν στο νέο κλειδί
   await lp.goto(BASE);
   await lp.getByText('Παλιό τοστιέρα').click();
+  await editPurchase(lp);
   assert.equal(await lp.getByRole('combobox', { name: 'Νόμισμα' }).inputValue(), 'PLN'); // δεν έχει διαλέξει ποτέ νόμισμα: της περιοχής της συσκευής
   // χωρίς ασφαλιστήριο: και η σύγκριση αξίας στο νόμισμα της περιοχής, όχι σιωπηλά σε ευρώ
   await lp.goto(`${BASE}#/insurance/contents`);
@@ -1615,8 +1656,10 @@ async function iosFlow(files) {
   const apply = onReceipt.getByRole('button', { name: 'Συμπλήρωση και 2 νέες καρτέλες' });
   await apply.click();
   await lp.getByText('2 νέες καρτέλες από το παραστατικό').waitFor();
-  await lp.waitForFunction(() => document.querySelector('#w-price').value === '12,9');
-  assert.equal(await lp.locator('#w-date').inputValue(), '2026-12-12');
+  const boughtHere = lp.locator('section:has-text("Αγορά και εγγύηση") dd');
+  await boughtHere.filter({ hasText: /^12,90/ }).waitFor();
+  await boughtHere.filter({ hasText: /^12 Δεκ 2026/ }).waitFor();
+  await editPurchase(lp);
   await lp.locator('dd', { hasText: '62542761263453' }).waitFor();                                                       // SKU στο δικό του πεδίο, όχι ως σειριακός
   assert.equal(await lp.locator('input[id^=pw-name]').inputValue(), 'ProtectionPlus');
   const guard = lp.locator('li:has(input[id^=pw-name])');
@@ -1652,7 +1695,7 @@ async function iosFlow(files) {
   await lp.goto(BASE);
   await lp.locator('a[href^="#/item/"]').filter({ hasText: 'Acme H&T Sensor (2)' }).first().click();
   await lp.getByText('acme-invoice.pdf').waitFor();                                                  // δικό της αντίγραφο του παραστατικού
-  assert.equal(await lp.locator('#w-price').inputValue(), '37,89');
+  await boughtHere.filter({ hasText: /^37,89/ }).waitFor();
 
   step('ίδια προϊόντα: ένα εγχειρίδιο για όλα, με αναίρεση· η διαγραφή από το ένα δεν το παίρνει από το άλλο');
   const second = lp.url();
@@ -1724,6 +1767,7 @@ async function iosFlow(files) {
   await lp.getByText('sensor.pdf').waitFor({ state: 'detached' });
   await lp.getByRole('button', { name: 'Υπάρχει σε ίδιο προϊόν: βάλ’ το κι εδώ' }).click();             // και με δικό του πάτημα
   await lp.getByText('sensor.pdf').waitFor();
+  await itemMenu(lp);
   await lp.getByRole('button', { name: 'Διαγραφή προϊόντος' }).click();
   await lp.getByRole('button', { name: 'Σίγουρα;' }).click();
   await lp.evaluate(() => { window.__mockReceipt = null; });
@@ -1748,10 +1792,12 @@ async function iosFlow(files) {
   await wp.getByRole('button', { name: 'Εισαγωγή 3 προϊόντων' }).click();
   await wp.getByRole('link', { name: 'Στη Βιβλιοθήκη' }).click();
   await wp.getByRole('link', { name: /Laptop/ }).first().click();
+  await editPurchase(wp);
   await wp.getByText('ένα σημερινό μοντέλο μπορεί να κοστίζει περισσότερο', { exact: false }).waitFor();
   await wp.goto(`${BASE}#/`);
   await wp.getByRole('link', { name: /Πλυντήριο/ }).first().click();
   const hint = wp.getByRole('button', { name: /περίπου \d+/ });
+  await editPurchase(wp);
   await hint.waitFor();
   assert.equal(await wp.locator('#w-value').inputValue(), '');
   assert.match(decodeURIComponent(await wp.getByRole('link', { name: 'Βρες τη σημερινή τιμή' }).getAttribute('href')), /Bosch "WAU28" τιμή$/);
@@ -1806,6 +1852,9 @@ async function iosFlow(files) {
   step('επισκευή ή αλλαγή: ποσοστό της τιμής καινούργιου, παλιές επισκευές, εγγύηση, καταγραφή');
   await wp.goto(`${BASE}#/`);
   await wp.getByRole('link', { name: /Πλυντήριο/ }).first().click();
+  await itemMenu(wp);
+  await wp.waitForTimeout(300);
+  await shot('73-item-menu', wp);
   await wp.getByRole('button', { name: 'Επισκευή ή αλλαγή;' }).click();
   const choice = wp.getByRole('dialog');
   assert.equal(await choice.getByRole('region', { name: 'Σύγκριση' }).count(), 0);                      // χωρίς προσφορά δεν συγκρίνει
@@ -1826,6 +1875,7 @@ async function iosFlow(files) {
   const leave = async () => {
     await wp.goto(`${BASE}#/`);
     await wp.getByRole('link', { name: /Πλυντήριο/ }).first().click();
+    await itemMenu(wp);
     await wp.getByRole('button', { name: 'Δεν το έχω πια' }).click();
     const s = wp.getByRole('dialog', { name: 'Δεν το έχω πια' });
     assert.equal(await s.getByRole('button', { name: 'Αποθήκευση' }).isDisabled(), true);                 // πρώτα τι έγινε
@@ -1858,10 +1908,12 @@ async function iosFlow(files) {
   await wp.getByRole('link', { name: /Πλυντήριο/ }).click();
   await wp.getByRole('region', { name: 'Δεν το έχω πια' }).getByText('Σε: Μαρία').waitFor();
   await wp.getByRole('region', { name: 'Εργασίες' }).getByText('−180 €').waitFor();
-  assert.equal(await wp.getByRole('button', { name: 'Επισκευή ή αλλαγή;' }).count(), 0);
+  const canChoose = async () => { await itemMenu(wp); const n = await wp.getByRole('button', { name: 'Επισκευή ή αλλαγή;' }).count(); await wp.getByRole('dialog').getByRole('button', { name: 'Κλείσιμο' }).click(); return n; };
+  assert.equal(await canChoose(), 0);
   await wp.screenshot({ path: path.join(OUT, '60-gone-item.png') });
   await wp.getByRole('button', { name: 'Το έχω ξανά' }).click();
-  await wp.getByRole('button', { name: 'Επισκευή ή αλλαγή;' }).waitFor();
+  await wp.getByRole('button', { name: 'Κάτι χάλασε;' }).waitFor();
+  assert.equal(await canChoose(), 1);
   await wp.goto(`${BASE}#/`);
   await expectCount(inLibrary, 3, 'το έχω ξανά');
 
@@ -1871,7 +1923,7 @@ async function iosFlow(files) {
   await wp.getByLabel('Κατηγορία').selectOption({ label: 'Συλλεκτικά & τέχνη' });
   const worthIt = region('Εκτιμήσεις αξίας');
   await worthIt.waitFor();
-  assert.equal(await wp.getByRole('button', { name: 'Επισκευή ή αλλαγή;' }).count(), 0);
+  assert.equal(await canChoose(), 0);
   const appraise = async (amount, date, by, file) => {
     await worthIt.getByRole('button', { name: 'Νέα εκτίμηση', exact: true }).click();
     const s = wp.getByRole('dialog', { name: 'Νέα εκτίμηση' });
@@ -1886,7 +1938,9 @@ async function iosFlow(files) {
   await appraise('90', '2022-05-01', 'Παλιός εκτιμητής');                                                  // παλιότερη: δεν αλλάζει τη σημερινή αξία
   await worthIt.getByText('+90 € (+150%)').waitFor();                                                    // 60 → 150
   await worthIt.getByRole('button', { name: /Άνοιγμα Εκτίμηση 2026-05-01.pdf/ }).waitFor();
+  await editPurchase(wp);
   assert.equal(await wp.locator('#w-value').count(), 0);
+  await donePurchase(wp);
   const course = worthIt.getByRole('figure', { name: 'Πορεία αξίας' });                                      // διάγραμμα: η νεότερη επιλεγμένη, πάτημα αριστερά → η αγορά
   await course.getByText('150 €').waitFor();
   await course.locator('svg').click({ position: { x: 4, y: 40 } });
@@ -1904,6 +1958,7 @@ async function iosFlow(files) {
   await worth.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(BASE).origin });
   await wp.goto(`${BASE}#/`);
   await wp.getByRole('link', { name: /Πλυντήριο/ }).first().click();
+  await itemMenu(wp);
   await wp.getByRole('button', { name: 'Ετοίμασε αγγελία' }).click();
   const ad = wp.getByRole('dialog', { name: 'Ετοίμασε αγγελία' });
   await ad.getByRole('radio', { name: 'Σαν καινούργιο' }).click();

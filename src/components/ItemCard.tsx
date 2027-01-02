@@ -1,32 +1,24 @@
 import { Link } from 'react-router';
 import { displayName, hasDigitalManual, type Item } from '@/domain/model';
-import { categoryById } from '@/domain/categories';
 import { t } from '@/i18n';
-import { CategoryIcon } from './categoryIcons';
 import { Thumb } from './Thumb';
-import { PartsBadge, WarrantyBadge } from './WarrantyBadge';
-import { IconCheck, IconRecycle } from './icons';
+import { AttentionBadge, PartsBadge } from './WarrantyBadge';
+import { IconFile } from './icons';
 
-/** Γραμμή προϊόντος στη λίστα. */
-export function ItemCard({ item, selected }: { item: Item; selected: boolean }) {
-  const sub = [item.brand, item.model].filter(Boolean);
+/** Γραμμή προϊόντος στη λίστα: ποιο είναι και πού βρίσκεται. Ετικέτα μόνο για ό,τι ξεφεύγει (λείπει το ψηφιακό, λήγει ή έληξε η εγγύηση). */
+export function ItemCard({ item, room, selected }: { item: Item; room: string; selected: boolean }) {
+  const sub = [item.name && [item.brand, item.model].filter(Boolean).join(' '), room].filter(Boolean).join(' · ');
   return (
     <Link to={`/item/${item.id}`} aria-current={selected ? 'page' : undefined} draggable={false}
       className={`flex items-center gap-3.5 rounded-3xl p-3 transition active:scale-[0.99] ${selected ? 'bg-accent-soft' : 'bg-surface shadow-card'}`}>
       <Thumb item={item} className="size-16 rounded-2xl text-xl" />
       <div className="min-w-0 flex-1">
         <p className="truncate text-[16px] font-bold leading-snug">{displayName(item) || t('Χωρίς όνομα')}</p>
-        {sub.length > 0 && item.name && (
-          <p className="truncate text-sm text-ink-2">{item.brand}{item.brand && item.model ? ' · ' : ''}{item.model}</p>
-        )}
-        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-          {hasDigitalManual(item)
-            ? <span className="badge badge-ok"><IconCheck className="text-sm" />{t('Ψηφιακό')}</span>
-            : <span className="badge badge-mute">{t('Χωρίς ψηφιακό')}</span>}
-          <WarrantyBadge item={item} short />
+        {sub && <p className="truncate text-sm text-ink-2">{sub}</p>}
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 empty:hidden">
+          {!hasDigitalManual(item) && <span className="badge badge-mute"><IconFile className="text-sm" />{t('Χωρίς ψηφιακό')}</span>}
+          <AttentionBadge item={item} />
           <PartsBadge item={item} />
-          {item.category !== 'other' && <span className="badge badge-mute"><CategoryIcon id={item.category} className="text-sm" />{t(categoryById(item.category).label)}</span>}
-          {item.paper === 'recycled' && <span className="badge badge-ok" title={t('Το έντυπο ανακυκλώθηκε')}><IconRecycle className="text-sm" /><span className="sr-only">{t('Το έντυπο ανακυκλώθηκε')}</span></span>}
         </div>
       </div>
     </Link>

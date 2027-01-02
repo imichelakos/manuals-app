@@ -36,7 +36,7 @@ export function reminderMessage(r: Reminder): { title: string; body: string } {
 }
 
 /** Η οθόνη που ανοίγει μια υπενθύμιση. */
-export const reminderPath = (r: Reminder): string => (r.about === 'policy' ? '/insurance' : r.about === 'task' ? `/tasks/${r.recordId}` : `/item/${r.recordId}`);
+export const reminderPath = (r: Pick<Reminder, 'about' | 'recordId'>): string => (r.about === 'policy' ? '/insurance' : r.about === 'task' ? `/tasks/${r.recordId}` : `/item/${r.recordId}`);
 
 function toNotification(r: Reminder): DeviceNotification | null {
   const d = parseIso(r.date);

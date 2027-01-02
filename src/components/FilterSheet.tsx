@@ -1,4 +1,4 @@
-/** Όλα τα φίλτρα. Δίπλα σε κάθε επιλογή, πόσα προϊόντα θα έδινε· επιλογές με 0 δεν πατιούνται. */
+/** Τα φίλτρα· με `only`, μία ομάδα τους (από το δικό της κουμπί στη Βιβλιοθήκη). Δίπλα σε κάθε επιλογή, πόσα προϊόντα θα έδινε· επιλογές με 0 δεν πατιούνται. */
 import { GROUP_IDS, GROUP_LABELS, type GroupId } from '@/domain/groups';
 import type { ReactNode } from 'react';
 import { CATEGORIES, type CategoryId } from '@/domain/categories';
@@ -32,8 +32,10 @@ function Opt({ on, n, onClick, children }: { on: boolean; n?: number; onClick: (
   );
 }
 
-export function FilterSheet({ filters: f, counts, onChange, onClose }: {
-  filters: Filters; counts: Facets; onChange: (f: Filters) => void; onClose: () => void;
+export type FilterSection = 'rooms' | 'categories';
+
+export function FilterSheet({ filters: f, counts, only, onChange, onClose }: {
+  only?: FilterSection; filters: Filters; counts: Facets; onChange: (f: Filters) => void; onClose: () => void;
 }) {
   const yn = (key: 'manual' | 'receipt', v: YesNo) => onChange({ ...f, [key]: f[key] === v ? 'any' : v });
   const warranty: [WarrantyState, string][] = [['active', t('Ενεργή')], ['expiring', t('Λήγει σύντομα')], ['expired', t('Έχει λήξει')], ['none', t('Χωρίς στοιχεία')]];
@@ -41,15 +43,17 @@ export function FilterSheet({ filters: f, counts, onChange, onClose }: {
     .sort((a, b) => compareText(a.label, b.label));
   const rooms = roomNames([...counts.rooms.keys()], f.rooms).sort(compareText);
   const tags = [...new Set([...counts.tags.keys(), ...f.tags])].sort(compareText);
+  const show = (section: FilterSection) => !only || only === section;
   const cats = CATEGORIES.filter((c) => counts.categories.has(c.id) || f.categories.includes(c.id));
 
   return (
-    <Sheet title={t('Φίλτρα')} onClose={onClose} footer={
+    <Sheet title={only === 'rooms' ? t('Χώρος') : only === 'categories' ? t('Κατηγορία') : t('Φίλτρα')} onClose={onClose} footer={
       <div className="flex gap-3">
-        <button type="button" className="btn btn-plain flex-1" onClick={() => onChange(NO_FILTERS)}>{t('Καθαρισμός')}</button>
+        <button type="button" className="btn btn-plain flex-1" onClick={() => onChange(only ? { ...f, [only]: [] } : NO_FILTERS)}>{t('Καθαρισμός')}</button>
         <button type="button" className="btn btn-primary flex-[2]" onClick={onClose}>{tn(counts.total, 'Εμφάνιση {n} προϊόντος', 'Εμφάνιση {n} προϊόντων')}</button>
       </div>
     }>
+      {!only && <>
       <Group title={t('Ψηφιακό εγχειρίδιο')}>
         <Opt on={f.manual === 'yes'} n={counts.manual.yes} onClick={() => yn('manual', 'yes')}>{t('Υπάρχει')}</Opt>
         <Opt on={f.manual === 'no'} n={counts.manual.no} onClick={() => yn('manual', 'no')}>{t('Λείπει')}</Opt>
@@ -75,22 +79,23 @@ export function FilterSheet({ filters: f, counts, onChange, onClose }: {
           ))}
         </Group>
       )}
-      {cats.length > 0 && (
+      </>}
+      {show('categories') && cats.length > 0 && (
         <Group title={t('Κατηγορία')}>
           {cats.map((c) => <Opt key={c.id} on={f.categories.includes(c.id)} n={counts.categories.get(c.id) ?? 0} onClick={() => onChange({ ...f, categories: toggle<CategoryId>(f.categories, c.id) })}>{t(c.label)}</Opt>)}
         </Group>
       )}
-      {brands.length > 0 && (
+      {!only && brands.length > 0 && (
         <Group title={t('Μάρκα')}>
           {brands.map((b) => <Opt key={b.k} on={f.brands.includes(b.k)} n={b.n} onClick={() => onChange({ ...f, brands: toggle(f.brands, b.k) })}>{b.label}</Opt>)}
         </Group>
       )}
-      {rooms.length > 0 && (
+      {show('rooms') && rooms.length > 0 && (
         <Group title={t('Χώρος')}>
           {rooms.map((r) => <Opt key={r} on={f.rooms.some((x) => sameRoom(x, r))} n={counts.rooms.get(r) ?? 0} onClick={() => onChange({ ...f, rooms: f.rooms.some((x) => sameRoom(x, r)) ? f.rooms.filter((x) => !sameRoom(x, r)) : [...f.rooms, r] })}>{r}</Opt>)}
         </Group>
       )}
-      {tags.length > 0 && (
+      {!only && tags.length > 0 && (
         <Group title={t('Ετικέτες')}>
           {tags.map((x) => <Opt key={x} on={f.tags.includes(x)} n={counts.tags.get(x) ?? 0} onClick={() => onChange({ ...f, tags: toggle(f.tags, x) })}>{x}</Opt>)}
         </Group>

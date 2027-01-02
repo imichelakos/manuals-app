@@ -54,11 +54,11 @@ export function reminderId(recordId: string, kind: Reminder['kind'], days = 0, p
 }
 
 export type ReminderSource = Item | Policy | Task;
-const aboutOf = (r: ReminderSource): Reminder['about'] => ('type' in r ? r.type : 'warranty');
+export const aboutOf = (r: ReminderSource): Reminder['about'] => ('type' in r ? r.type : 'warranty');
 
 /** Ό,τι λήγει σε μια εγγραφή: η κύρια εγγύηση και όσες έχουν τα μέρη του προϊόντος, ή το ασφαλιστήριο. Η εργασία υπενθυμίζεται μόνο την ημέρα της (`dayOnly`). */
 interface Coverage { until: IsoDate; name: string; dayOnly?: boolean; partId?: string; part?: string }
-function coverages(i: ReminderSource): Coverage[] {
+export function coverages(i: ReminderSource): Coverage[] {
   if ('type' in i && i.type === 'task') return isOpen(i) && i.due ? [{ until: i.due, name: i.title, dayOnly: true }] : [];
   if ('type' in i) return i.until ? [{ until: i.until, name: i.company.trim() || i.number.trim() }] : [];
   const name = displayName(i);

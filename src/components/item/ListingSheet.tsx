@@ -16,6 +16,7 @@ import { ExternalLink } from '@/components/ExternalLink';
 import { IconExternal } from '@/components/icons';
 import { PhotoPick, usePhotos } from '@/components/PhotoPick';
 import { Sheet } from '@/components/Sheet';
+import { copyText } from '@/components/copyText';
 import { toast } from '@/components/Toast';
 import { conditionLabel, conditions, listingBody, listingTitle, type Condition } from './listingText';
 
@@ -42,9 +43,6 @@ export function ListingSheet({ item, onClose, onSold }: { item: Item; onClose: (
   const coverId = coverOf(item)?.blobId;
   useEffect(() => { let live = true; if (coverId) void blobStore.get(coverId).then((b) => { if (live && b) setCover(b); }); return () => { live = false; }; }, [coverId]);
 
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(text); toast(t('Αντιγράφηκε')); } catch { toast(t('Η αντιγραφή απέτυχε.'), 'error'); }
-  };
   const share = async () => {
     setBusy(true);
     try { await shareListing(title.trim(), text, photos.photos.map((p) => p.blob)); } catch { toast(t('Η κοινοποίηση δεν άνοιξε.'), 'error'); } finally { setBusy(false); }
@@ -53,7 +51,7 @@ export function ListingSheet({ item, onClose, onSold }: { item: Item; onClose: (
   return (
     <Sheet title={t('Ετοίμασε αγγελία')} onClose={onClose} footer={
       <div className="grid grid-cols-2 gap-2.5">
-        <button type="button" className="btn btn-plain" onClick={() => void copy()}>{t('Αντιγραφή κειμένου')}</button>
+        <button type="button" className="btn btn-plain" onClick={() => void copyText(text)}>{t('Αντιγραφή κειμένου')}</button>
         <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void share()}>{t('Κοινοποίηση')}</button>
       </div>
     }>

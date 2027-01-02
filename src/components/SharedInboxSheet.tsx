@@ -22,7 +22,7 @@ import { Thumb } from './Thumb';
 import { ConfirmDelete } from './controls';
 import { toast } from './Toast';
 import { IconFile, IconPlus, IconSearch } from './icons';
-import { addFiles } from './item/Documents';
+import { addFiles } from './item/docFiles';
 import { DownloadProgressBar, FoundPdfs, failText } from './item/DownloadStatus';
 
 /** πόσα προϊόντα φαίνονται χωρίς αναζήτηση */

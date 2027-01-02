@@ -9,29 +9,49 @@ import { today } from '@/domain/dates';
 import { updateItem } from '@/data/library';
 import { lastCurrency, setSettings, useSettings } from '@/data/settings';
 import { amountInput, COMMON_CURRENCIES, parseAmount, purchaseCurrency } from '@/domain/currency';
-import { fmtDate, t, tn } from '@/i18n';
+import { t } from '@/i18n';
 import { AutoField, OtherNumber } from '@/components/controls';
 import { warrantyText } from '@/components/WarrantyBadge';
 import { PartWarranties } from './PartWarranties';
-import { amountText, FieldSuggestions, pricesIn } from './ReceiptReading';
+import { PurchaseSuggestions } from './PurchaseSuggestions';
+import { WarrantySummary } from './WarrantySummary';
+import { lengthLabel } from './warrantyLength';
 import type { ReceiptFields } from '@/domain/receiptFields';
 import { IconClose, IconShield } from '@/components/icons';
 import { ReplacementHint } from './ReplacementHint';
 
 const MONTHS = [12, 24, 36, 60];
 
-/** receipt: προτάσεις από το παραστατικό που μόλις διαβάστηκε (ReceiptReading) */
+/**
+ * Ανάγνωση με «Επεξεργασία», όπως τα «Στοιχεία». receipt: προτάσεις από το παραστατικό που μόλις διαβάστηκε
+ * (ReceiptReading)· φαίνονται και στις δύο μορφές.
+ */
 export function WarrantySection({ item, receipt }: { item: Item; receipt?: ReceiptFields }) {
-  const settings = useSettings();
+  const [editing, setEditing] = useState(false);
   const w = warrantyInfo(item, today());
-  const patch = (fn: (c: Item) => Item) => void updateItem(item.id, fn);
   const tone = w.state === 'active' ? 'bg-ok-soft text-ok' : w.state === 'expiring' ? 'bg-warn-soft text-warn' : w.state === 'expired' ? 'bg-bad-soft text-bad' : 'bg-surface-2 text-ink-2';
+  return (
+    <section className="card p-5">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="section-title">{t('Αγορά και εγγύηση')}</h2>
+        <button type="button" className="btn btn-ghost -my-2 -mr-3 min-h-9 px-3 text-sm" onClick={() => setEditing((e) => !e)}>{editing ? t('Τέλος') : t('Επεξεργασία')}</button>
+      </div>
+      <div className={`mt-3 flex items-center gap-3 rounded-2xl p-3.5 ${tone}`}>
+        <IconShield className="shrink-0 text-2xl" />
+        <p className="text-[15px] font-bold">{w.state === 'none' ? t('Βάλε ημερομηνία αγοράς και διάρκεια για να βλέπεις πότε λήγει') : warrantyText(w)}</p>
+      </div>
+      {editing ? <PurchaseForm item={item} receipt={receipt} /> : <WarrantySummary item={item} receipt={receipt} />}
+    </section>
+  );
+}
+
+function PurchaseForm({ item, receipt }: { item: Item; receipt?: ReceiptFields }) {
+  const settings = useSettings();
+  const patch = (fn: (c: Item) => Item) => void updateItem(item.id, fn);
   const months = item.warranty.months;
   const currency = purchaseCurrency(item.purchase, lastCurrency(settings));
-  const prices = pricesIn(receipt?.prices ?? [], receipt?.currencies ?? [], currency);
   const valueCurrency = item.insurance?.currency ?? currency;
   const currencies = [...new Set([currency, ...COMMON_CURRENCIES])];
-  const label = (m: number) => (m % 12 === 0 ? (m === 12 ? t('1 χρόνος') : t('{n} χρόνια', { n: m / 12 })) : tn(m, '{n} μήνας', '{n} μήνες'));
   // chips: οι συνηθισμένες + η διάρκεια του προϊόντος (μια «Άλλη» γίνεται chip μόλις αποθηκευτεί)
   const options = [...new Set([...MONTHS, ...(months ? [months] : [])])].filter((m) => m > 0).sort((a, b) => a - b);
   const setMonths = (n: number | undefined) => patch((c) => ({ ...c, warranty: { ...c.warranty, months: n } }));
@@ -43,19 +63,12 @@ export function WarrantySection({ item, receipt }: { item: Item; receipt?: Recei
   const setUntil = (v: string | undefined) => patch((c) => ({ ...c, warranty: { ...c.warranty, until: v || undefined } }));
 
   return (
-    <section className="card p-5">
-      <h2 className="section-title">{t('Αγορά και εγγύηση')}</h2>
-      <div className={`mt-3 flex items-center gap-3 rounded-2xl p-3.5 ${tone}`}>
-        <IconShield className="shrink-0 text-2xl" />
-        <p className="text-[15px] font-bold">{w.state === 'none' ? t('Βάλε ημερομηνία αγοράς και διάρκεια για να βλέπεις πότε λήγει') : warrantyText(w)}</p>
-      </div>
-
+    <>
       <div className="mt-4">
         <label className="label" htmlFor="w-date">{t('Ημερομηνία αγοράς')}</label>
         <input id="w-date" type="date" className="input" max={today()} value={item.purchase.date ?? ''}
           onChange={(e) => { const date = e.target.value || undefined; patch((c) => ({ ...c, purchase: { ...c.purchase, date } })); }} />
-        <FieldSuggestions field={t('Ημερομηνία αγοράς')} values={receipt?.dates} current={item.purchase.date} text={fmtDate}
-          onPick={(date) => patch((c) => ({ ...c, purchase: { ...c.purchase, date } }))} />
+        <PurchaseSuggestions item={item} receipt={receipt} field="date" />
       </div>
 
       <fieldset className="mt-3">
@@ -64,8 +77,8 @@ export function WarrantySection({ item, receipt }: { item: Item; receipt?: Recei
         <div className="flex flex-wrap gap-2">
           {(months ? [months] : options).map((m) => (
             <button key={m} type="button" aria-pressed={months === m} className={`chip ${months === m ? 'chip-on' : ''}`}
-              aria-label={months === m ? t('{d} — πάτησε για αλλαγή', { d: label(m) }) : undefined}
-              onClick={() => setMonths(months === m ? undefined : m)}>{label(m)}{months === m && <IconClose className="text-sm opacity-70" />}</button>
+              aria-label={months === m ? t('{d} — πάτησε για αλλαγή', { d: lengthLabel(m) }) : undefined}
+              onClick={() => setMonths(months === m ? undefined : m)}>{lengthLabel(m)}{months === m && <IconClose className="text-sm opacity-70" />}</button>
           ))}
           {!months && <label className="chip gap-2 pr-2">
             <span>{t('Άλλη')}</span>
@@ -103,8 +116,7 @@ export function WarrantySection({ item, receipt }: { item: Item; receipt?: Recei
         <div>
           <label className="label" htmlFor="w-store">{t('Κατάστημα')}</label>
           <AutoField id="w-store" value={item.purchase.store ?? ''} onCommit={(v) => patch((c) => ({ ...c, purchase: { ...c.purchase, store: v.trim() || undefined } }))} />
-          <FieldSuggestions field={t('Κατάστημα')} values={receipt?.stores} current={item.purchase.store}
-            onPick={(store) => patch((c) => ({ ...c, purchase: { ...c.purchase, store } }))} />
+          <PurchaseSuggestions item={item} receipt={receipt} field="store" />
         </div>
         <div>
           <label className="label" htmlFor="w-price">{t('Τιμή')}</label>
@@ -116,8 +128,7 @@ export function WarrantySection({ item, receipt }: { item: Item; receipt?: Recei
               {currencies.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
           </div>
-          <FieldSuggestions field={t('Τιμή')} values={prices.map((p) => p.text)} current={item.purchase.price === undefined ? undefined : amountText(item.purchase.price)}
-            onPick={(text) => { const p = prices.find((x) => x.text === text)!; patch((c) => ({ ...c, purchase: { ...c.purchase, price: p.price, currency: p.currency } })); }} />
+          <PurchaseSuggestions item={item} receipt={receipt} field="price" />
         </div>
       </div>
       {/* με εκτιμήσεις, η αξία έρχεται από τη νεότερη */}
@@ -131,6 +142,6 @@ export function WarrantySection({ item, receipt }: { item: Item; receipt?: Recei
         <label className="label" htmlFor="w-note">{t('Σημείωση εγγύησης')}</label>
         <AutoField id="w-note" value={item.warranty.note ?? ''} placeholder={t('π.χ. επέκταση 5 ετών στον συμπιεστή')} onCommit={(v) => patch((c) => ({ ...c, warranty: { ...c.warranty, note: v.trim() || undefined } }))} />
       </div>
-    </section>
+    </>
   );
 }

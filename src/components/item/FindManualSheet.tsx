@@ -26,7 +26,7 @@ import { Sheet } from '@/components/Sheet';
 import { ExternalLink } from '@/components/ExternalLink';
 import { DOC_TYPES, FilePick } from '@/components/controls';
 import { toast } from '@/components/Toast';
-import { addFiles } from './Documents';
+import { addFiles } from './docFiles';
 import { MakerStep, type MakerState } from './MakerStep';
 import { Step } from './FindStep';
 import { DownloadProgressBar, FoundPdfs, failText } from './DownloadStatus';

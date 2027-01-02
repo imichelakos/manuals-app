@@ -1,18 +1,14 @@
-/** Σπίτι → «Ασφάλεια σπιτιού»: μία γραμμή με ό,τι ενδιαφέρει τώρα (λήξη ή πρόσκληση για προσθήκη). */
+/** Σπίτι → «Ασφάλεια σπιτιού»: μία γραμμή με τη λήξη ή πρόσκληση για προσθήκη. Η προθεσμία μιας ζημιάς φαίνεται στο «Θέλουν προσοχή» (AttentionCard). */
 import { Link } from 'react-router';
 import { usePolicies } from '@/data/policies';
 import { policyState } from '@/domain/policy';
 import { today } from '@/domain/dates';
-import { useDamages } from '@/data/damages';
 import { fmtDate, t } from '@/i18n';
-import { noticeText } from './noticeText';
 import { IconShield } from '@/components/icons';
 
 export function InsuranceLink() {
   const policies = usePolicies();
   const now = today();
-  // ζημιά που περιμένει ειδοποίηση: πιο επείγον από τη λήξη
-  const urgent = useDamages().map(noticeText).find(Boolean);
   // το ασφαλιστήριο με την πιο κοντινή (ή παλιότερη) λήξη
   const next = policies.filter((p) => p.until).sort((a, b) => (a.until! < b.until! ? -1 : 1))[0];
   const state = next ? policyState(next, now).state : 'none';
@@ -23,7 +19,7 @@ export function InsuranceLink() {
       <IconShield className="shrink-0 text-2xl text-accent" />
       <span className="min-w-0 flex-1">
         <span className="block text-[15px] font-bold">{t('Ασφάλεια σπιτιού')}</span>
-        <span className={`block text-[13px] leading-snug ${urgent ? 'text-warn' : state === 'expired' ? 'text-bad' : state === 'expiring' ? 'text-warn' : 'text-ink-2'}`}>{urgent ?? text}</span>
+        <span className={`block text-[13px] leading-snug ${state === 'expired' ? 'text-bad' : state === 'expiring' ? 'text-warn' : 'text-ink-2'}`}>{text}</span>
       </span>
       <span className="text-ink-3" aria-hidden="true">›</span>
     </Link>
