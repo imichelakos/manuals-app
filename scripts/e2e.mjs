@@ -46,6 +46,10 @@ async function expectCount(loc, n, msg) {
   assert.equal(c, n, msg);
 }
 
+// ημερομηνίες σχετικές με το σήμερα: αγορά πέρυσι στις 14 Μαρτίου → η διετής εγγύηση ισχύει πάντα, όποτε κι αν τρέξει
+const YEAR = new Date().getFullYear(), BOUGHT = YEAR - 1;
+const inDays = (n) => { const d = new Date(Date.now() + n * 86_400_000); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((x) => String(x).padStart(2, '0')).join('-'); };
+
 const purchaseOf = (p) => p.locator('section:has-text("Αγορά και εγγύηση")');
 const editPurchase = (p) => purchaseOf(p).getByRole('button', { name: 'Επεξεργασία' }).click();
 const donePurchase = (p) => purchaseOf(p).getByRole('button', { name: 'Τέλος' }).click();
@@ -69,15 +73,15 @@ async function makeImages(page) {
     await img(qrPdf, 90, 1050); await img(qrVideo, 700, 1050);
     return c.toDataURL('image/png');
   }, { qrPdf, qrVideo });
-  const receipt = await draw(() => {
+  const receipt = await draw((year) => {
     const c = document.createElement('canvas');
     c.width = 1100; c.height = 1200;
     const x = c.getContext('2d');
     x.fillStyle = '#fff'; x.fillRect(0, 0, 1100, 1200);
     x.fillStyle = '#111'; x.font = '48px Arial';
-    ['ΗΛΕΚΤΡΙΚΑ ΠΑΠΑΔΟΠΟΥΛΟΣ Α.Ε.', 'ΑΠΟΔΕΙΞΗ ΛΙΑΝΙΚΗΣ', '14/03/2025  12:41', 'BOSCH WAU28PH9BY   499,00', 'ΜΕΤΑΦΟΡΑ   25,00', 'ΣΥΝΟΛΟ   524,00', 'ΕΓΓΥΗΣΗ ΔΥΟ ΕΤΗ'].forEach((s, i) => x.fillText(s, 60, 150 + i * 110));
+    ['ΗΛΕΚΤΡΙΚΑ ΠΑΠΑΔΟΠΟΥΛΟΣ Α.Ε.', 'ΑΠΟΔΕΙΞΗ ΛΙΑΝΙΚΗΣ', `14/03/${year}  12:41`, 'BOSCH WAU28PH9BY   499,00', 'ΜΕΤΑΦΟΡΑ   25,00', 'ΣΥΝΟΛΟ   524,00', 'ΕΓΓΥΗΣΗ ΔΥΟ ΕΤΗ'].forEach((s, i) => x.fillText(s, 60, 150 + i * 110));
     return c.toDataURL('image/png');
-  });
+  }, BOUGHT);
   writeFileSync(path.join(OUT, 'test-cover.png'), cover);
   writeFileSync(path.join(OUT, 'test-receipt.png'), receipt);
   return { cover: path.join(OUT, 'test-cover.png'), receipt: path.join(OUT, 'test-receipt.png') };
@@ -130,9 +134,9 @@ async function webFlow(page, files) {
   step('εγγύηση: ανάγνωση → «Επεξεργασία»');
   assert.equal(await page.locator('#w-date').count(), 0);                                          // πρώτα ανάγνωση, όχι πεδία
   await editPurchase(page);
-  await page.locator('#w-date').fill('2025-03-14');
+  await page.locator('#w-date').fill(`${BOUGHT}-03-14`);
   await page.getByRole('button', { name: /^2 χρόνια/, pressed: true }).waitFor(); // νέο προϊόν: 2 χρόνια από προεπιλογή
-  await page.getByText('Εγγύηση έως 14 Μαρ 2027').first().waitFor();
+  await page.getByText(`Εγγύηση έως 14 Μαρ ${BOUGHT + 2}`).first().waitFor();
   assert.equal(await page.getByRole('button', { name: '1 χρόνος' }).count(), 0); // με επιλεγμένη διάρκεια οι άλλες κρύβονται
   await page.getByRole('button', { name: /^2 χρόνια/ }).click();                 // νέο πάτημα: ξανά όλες οι επιλογές
   await page.getByRole('button', { name: '1 χρόνος' }).waitFor();
@@ -141,7 +145,7 @@ async function webFlow(page, files) {
   await otherYears.pressSequentially('8');
   await otherYears.press('Enter');
   await page.getByRole('button', { name: /^8 χρόνια/, pressed: true }).waitFor();
-  await page.getByText('Εγγύηση έως 14 Μαρ 2033').first().waitFor();
+  await page.getByText(`Εγγύηση έως 14 Μαρ ${BOUGHT + 8}`).first().waitFor();
   await page.getByRole('button', { name: /^8 χρόνια/ }).click();
   // «Άλλη» σε μήνες: διψήφιος αριθμός πληκτρολογημένος ψηφίο-ψηφίο (το πεδίο δεν πρέπει να αδειάζει στη μέση)
   await page.getByLabel('Μονάδα').selectOption('months');
@@ -150,20 +154,20 @@ async function webFlow(page, files) {
   assert.equal(await other.inputValue(), '30');
   await other.press('Enter');                                          // αποθήκευση → γίνεται chip
   await page.getByRole('button', { name: /^30 μήνες/, pressed: true }).waitFor();
-  await page.getByText('Εγγύηση έως 14 Σεπ 2027').first().waitFor();
+  await page.getByText(`Εγγύηση έως 14 Σεπ ${BOUGHT + 2}`).first().waitFor();
   assert.equal(await other.count(), 0);                                // «Άλλη» κρύβεται όσο υπάρχει διάρκεια
   await page.getByRole('button', { name: /^30 μήνες/ }).click();
   await page.getByRole('button', { name: '2 χρόνια' }).click();
-  await page.getByText('Εγγύηση έως 14 Μαρ 2027').first().waitFor();
+  await page.getByText(`Εγγύηση έως 14 Μαρ ${BOUGHT + 2}`).first().waitFor();
   // συγκεκριμένη ημερομηνία λήξης: κρυφή μέχρι να ζητηθεί, υπερισχύει, καταργείται
   assert.equal(await page.locator('#w-until').count(), 0);
   await page.getByRole('button', { name: 'Λήγει σε άλλη ημερομηνία;' }).click();
-  await page.locator('#w-until').fill('2027-06-30');
+  await page.locator('#w-until').fill(`${BOUGHT + 2}-06-30`);
   await page.locator('#w-until').scrollIntoViewIfNeeded();
   await shot('06b-warranty', page);
-  await page.getByText('Εγγύηση έως 30 Ιουν 2027').first().waitFor();
+  await page.getByText(`Εγγύηση έως 30 Ιουν ${BOUGHT + 2}`).first().waitFor();
   await page.getByRole('button', { name: 'Κατάργηση ημερομηνίας λήξης' }).click();
-  await page.getByText('Εγγύηση έως 14 Μαρ 2027').first().waitFor();
+  await page.getByText(`Εγγύηση έως 14 Μαρ ${BOUGHT + 2}`).first().waitFor();
   assert.equal(await page.locator('#w-until').count(), 0);
   await page.locator('#w-store').fill('Ηλεκτρικά Παπαδόπουλος');
   await page.locator('#w-price').fill('499');
@@ -184,8 +188,8 @@ async function webFlow(page, files) {
   await shot('06d-receipt-suggestions', page);
   await page.getByText('Διαβάστηκε από το παραστατικό').scrollIntoViewIfNeeded();
   await shot('06f-receipt-lines', page);
-  await fromReceipt('Ημερομηνία αγοράς').getByRole('button', { name: '14 Μαρ 2025' }).click();
-  await filled.filter({ hasText: /^14 Μαρ 2025/ }).waitFor();                                         // η αποθήκευση είναι ασύγχρονη
+  await fromReceipt('Ημερομηνία αγοράς').getByRole('button', { name: `14 Μαρ ${BOUGHT}` }).click();
+  await filled.filter({ hasText: new RegExp(`^14 Μαρ ${BOUGHT}`) }).waitFor();                                         // η αποθήκευση είναι ασύγχρονη
   await fromReceipt('Κατάστημα').getByRole('button', { name: 'ΗΛΕΚΤΡΙΚΑ ΠΑΠΑΔΟΠΟΥΛΟΣ' }).click();   // ελληνικά και λατινικά στην ίδια ανάγνωση (ell+eng)
   await filled.filter({ hasText: /^ΗΛΕΚΤΡΙΚΑ ΠΑΠΑΔΟΠΟΥΛΟΣ/ }).waitFor();
   await fromReceipt('Τιμή').getByRole('button', { name: '499,00' }).click();                      // η τιμή του προϊόντος· το σύνολο (524,00) είναι η δεύτερη
@@ -309,7 +313,7 @@ async function webFlow(page, files) {
   assert.equal(await otherDocs.getByRole('listitem').count(), 0);
   assert.equal(await storedFiles(), filesBefore);
   // αποτυγχάνει και το καθάρισμα: τα αρχεία φεύγουν στο επόμενο σβήσιμο
-  await whileFull(['put', 'delete'], async () => { await addDoc(); await refused.nth(1).waitFor(); });
+  await whileFull(['put', 'delete'], async () => { await refused.first().waitFor({ state: 'detached' }); await addDoc(); await refused.waitFor(); });
   assert.ok(await storedFiles() > filesBefore);
   await addDoc();
   await page.getByRole('dialog', { name: 'Στοιχεία εγγράφου' }).getByRole('button', { name: 'Τέλος' }).click();
@@ -339,7 +343,7 @@ async function webFlow(page, files) {
   step('«Κάτι χάλασε;»: τι λείπει, σειριακός επί τόπου, φωτογραφία → PDF με το παραστατικό μέσα');
   await page.getByRole('button', { name: 'Κάτι χάλασε;' }).click();
   const claim = page.getByRole('dialog', { name: 'Κάτι χάλασε;' });
-  await claim.getByText('έως 14 Μαρ 2027').waitFor();
+  await claim.getByText(`έως 14 Μαρ ${BOUGHT + 2}`).waitFor();
   await claim.getByLabel('Σειριακός αριθμός').fill('FD9912 00123');
   await claim.getByLabel('Σειριακός αριθμός').blur();
   await claim.getByText('Λείπει').waitFor({ state: 'detached' });
@@ -405,7 +409,7 @@ async function webFlow(page, files) {
   await page.getByRole('button', { name: 'Πρόταση: Κουζίνα' }).click(); // κατηγορία από το όνομα
   await page.waitForFunction(() => document.querySelector('#d-cat').value === 'kitchen');
   await editPurchase(page);
-  await page.locator('#w-date').fill('2025-10-10'); // λήγει 10/10/2026: έληξε πριν από λίγο → ειδοποιήσεις στη λίστα
+  await page.locator('#w-date').fill(inDays(-450)); // εγγύηση ενός έτους: έληξε πριν από λίγο → ειδοποιήσεις στη λίστα
   await page.getByRole('button', { name: /^2 χρόνια/, pressed: true }).click(); // από την προεπιλογή των 2 ετών → 1 χρόνος
   await page.getByRole('button', { name: '1 χρόνος' }).click();
   // εγγύηση μέρους: η κύρια έχει λήξει, ο συμπιεστής καλύπτεται 10 χρόνια
@@ -414,7 +418,7 @@ async function webFlow(page, files) {
   await page.getByLabel('Μέρος').blur();
   await page.getByLabel('Διάρκεια', { exact: true }).fill('10');
   await page.getByLabel('Διάρκεια', { exact: true }).blur();
-  await page.getByText('Εγγύηση έως 10 Οκτ 2035').waitFor();
+  await page.getByText(new RegExp(`Εγγύηση έως .* ${Number(inDays(-450).slice(0, 4)) + 10}`)).waitFor();
   await page.getByLabel('Μέρος').scrollIntoViewIfNeeded();
   await shot('07c-part-warranty', page);
   await page.locator('#d-model').blur();
@@ -513,7 +517,6 @@ async function webFlow(page, files) {
   await page.getByRole('link', { name: /Ασφάλεια σπιτιού/ }).click();
   await shot('27-insurance-empty', page);
   await page.getByRole('button', { name: 'Προσθήκη ασφαλιστηρίου' }).click();
-  const inDays = (n) => { const d = new Date(Date.now() + n * 86_400_000); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((x) => String(x).padStart(2, '0')).join('-'); };
   await page.getByLabel('Εταιρεία').fill('Ασφαλιστική Δοκιμή');
   await page.getByLabel('Αριθμός συμβολαίου').fill('ΠΕΡ-778899');
   await page.getByLabel('Λήξη').fill(inDays(20));
@@ -561,7 +564,7 @@ async function webFlow(page, files) {
   assert.match(csv.suggestedFilename(), /^Περιεχόμενο κατοικίας .*\.csv$/);
   const csvText = readFileSync(await csv.path(), 'utf8');
   assert.match(csvText, /^\uFEFFΧώρος;Προϊόν;/);
-  assert.match(csvText, /;FD9912 00123;2025-03-14;.*;Ναι;900;EUR;Αντικατάσταση\r\n/);
+  assert.match(csvText, new RegExp(`;FD9912 00123;${BOUGHT}-03-14;.*;Ναι;900;EUR;Αντικατάσταση\r\n`));
   await dossier.getByRole('button', { name: 'Δημιουργία PDF' }).click();
   const dossierPdf = await openedPdf();
   writeFileSync(path.join(OUT, 'dossier.pdf'), dossierPdf);
@@ -1800,6 +1803,7 @@ async function iosFlow(files) {
   await lp.getByRole('button', { name: 'Όρια φωτογραφίας' }).click();
   const topLeft = lp.getByRole('button', { name: 'Πάνω αριστερή γωνία' });
   const spot = () => topLeft.getAttribute('style');
+  const centre2 = async (l) => { const b = await l.boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
   await lp.getByRole('figure', { name: 'Ισιωμένη φωτογραφία' }).waitFor();
   await lp.getByRole('button', { name: 'Αυτόματα' }).click();
   await topLeft.press('ArrowRight');                                                                 // ο χρήστης πρόλαβε την απάντηση
@@ -1810,8 +1814,12 @@ async function iosFlow(files) {
   // απλό πάτημα χωρίς σύρσιμο δεν ακυρώνει την εύρεση
   await lp.evaluate(() => { window.__mockCorners = new Promise((r) => { window.__answerCorners = () => r([{ x: 0.3, y: 0.3 }, { x: 0.8, y: 0.2 }, { x: 0.8, y: 0.8 }, { x: 0.2, y: 0.8 }]); }); });
   await lp.getByRole('button', { name: 'Αυτόματα' }).click();
-  await topLeft.click();
+  const [tx, ty] = await centre2(topLeft), held = await spot();
+  await lp.mouse.move(tx, ty); await lp.mouse.down();
   await lp.evaluate(() => window.__answerCorners());
+  await lp.waitForTimeout(200);
+  assert.equal(await spot(), held);                                                                  // με το δάχτυλο κάτω τίποτα δεν μετακινείται
+  await lp.mouse.up();
   await lp.waitForFunction(() => /left: 30%/.test(document.querySelector('[aria-label="Πάνω αριστερή γωνία"]').getAttribute('style')));
   await lp.evaluate(() => { window.__mockCorners = null; });
   await lp.getByRole('button', { name: 'Αυτόματα' }).click();

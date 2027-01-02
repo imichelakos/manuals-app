@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { dragCorner, moveCrop, turnRight, WHOLE, type Crop } from '@/domain/crop';
 import { drawTurned, pixelsOf, type Pixels } from '@/services/image';
+import { useLatest } from '@/hooks/useLatest';
 import { findCorners, photoCornersAvailable } from '@/services/photoCorners';
 import { t } from '@/i18n';
 import { CropLoupe } from './CropLoupe';
@@ -43,21 +44,25 @@ export function PhotoCrop({ photo, crop: initial, busy, onSave, onClose }: {
     return () => { on = false; };
   }, [photo, turn]);
 
+  /** Γωνίες που βρέθηκαν μόνες τους. Με το δάχτυλο κάτω περιμένουν: μπαίνουν αν σηκωθεί χωρίς να σύρει, αλλιώς ισχύει η κίνησή του. */
+  const waiting = useRef<Crop | null>(null);
+  const place = (found: Crop) => { if (start.current) waiting.current = found; else { setCrop(found); setAuto(true); } };
+  const onFound = useLatest(place);
   useEffect(() => {
     if (touched.current) return;
     let on = true;
-    findCorners(photo, 0).then((corners) => { if (on && corners && !touched.current) { const found = { turn: 0, corners }; if (start.current) start.current.from = found; setCrop(found); setAuto(true); } }, () => {});
+    findCorners(photo, 0).then((corners) => { if (on && corners && !touched.current) onFound.current({ turn: 0, corners }); }, () => {});
     return () => { on = false; };
-  }, [photo]);
+  }, [photo, onFound]);
   /** αυξάνεται με κάθε κίνηση του χρήστη: μια εύρεση που ξεκίνησε πριν από αυτήν δεν ισχύει πια */
   const edits = useRef(0);
-  const edit = (fn: (c: Crop) => Crop) => { touched.current = true; edits.current++; setAuto(false); setCrop(fn); };
+  const edit = (fn: (c: Crop) => Crop) => { touched.current = true; edits.current++; waiting.current = null; setAuto(false); setCrop(fn); };
   const findAgain = async () => {
     touched.current = true;
     const asked = ++edits.current;
     const corners = await findCorners(photo, turn).catch(() => null);
     if (edits.current !== asked) return;
-    if (corners) { const found = { turn, corners }; if (start.current) start.current.from = found; setCrop(found); setAuto(true); } else toast(t('Δεν βρήκα καθαρές γωνίες. Βάλε τες με το χέρι.'), 'error');
+    if (corners) place({ turn, corners }); else toast(t('Δεν βρήκα καθαρές γωνίες. Βάλε τες με το χέρι.'), 'error');
   };
 
   const down = (e: PointerEvent, corner: number | null) => {
@@ -74,7 +79,10 @@ export function PhotoCrop({ photo, crop: initial, busy, onSave, onClose }: {
     // null: το σχήμα θα διπλωνόταν — μένει η τελευταία σωστή θέση
     edit((c) => (s.corner === null ? moveCrop(s.from, dx, dy) : dragCorner(s.from, s.corner, dx, dy) ?? c));
   };
-  const up = () => { start.current = null; setDrag(null); };
+  const up = () => {
+    start.current = null; setDrag(null);
+    if (waiting.current) { place(waiting.current); waiting.current = null; }
+  };
   const keys = (e: KeyboardEvent, corner: number) => {
     const d = ARROWS[e.key];
     if (d) { e.preventDefault(); edit((c) => dragCorner(c, corner, d[0], d[1]) ?? c); }
