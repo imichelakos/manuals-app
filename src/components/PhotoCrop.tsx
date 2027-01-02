@@ -49,16 +49,21 @@ export function PhotoCrop({ photo, crop: initial, busy, onSave, onClose }: {
     findCorners(photo, 0).then((corners) => { if (on && corners && !touched.current) { setCrop({ turn: 0, corners }); setAuto(true); } }, () => {});
     return () => { on = false; };
   }, [photo]);
-  const edit = (fn: (c: Crop) => Crop) => { touched.current = true; setAuto(false); setCrop(fn); };
+  /** αυξάνεται με κάθε κίνηση του χρήστη: μια εύρεση που ξεκίνησε πριν από αυτήν δεν ισχύει πια */
+  const edits = useRef(0);
+  const edit = (fn: (c: Crop) => Crop) => { touched.current = true; edits.current++; setAuto(false); setCrop(fn); };
   const findAgain = async () => {
     touched.current = true;
+    const asked = ++edits.current;
     const corners = await findCorners(photo, turn).catch(() => null);
+    if (edits.current !== asked) return;
     if (corners) { setCrop({ turn, corners }); setAuto(true); } else toast(t('Δεν βρήκα καθαρές γωνίες. Βάλε τες με το χέρι.'), 'error');
   };
 
   const down = (e: PointerEvent, corner: number | null) => {
     if (!e.isPrimary) return;
     touched.current = true;
+    edits.current++;
     e.stopPropagation();
     e.currentTarget.setPointerCapture(e.pointerId);
     start.current = { x: e.clientX, y: e.clientY, from: crop, corner };

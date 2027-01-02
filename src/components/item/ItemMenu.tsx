@@ -2,7 +2,7 @@
  * «⋯» στην κορυφή της καρτέλας: όσα γίνονται σπάνια. Η διαγραφή είναι τελευταία και λέει πότε είναι η σωστή επιλογή:
  * σβήνει την καρτέλα μετά από 30 ημέρες, ενώ το «Δεν το έχω πια» την κρατά.
  */
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { ConfirmDelete } from '@/components/controls';
 import { IconBox, IconMore, IconTag, IconTasks } from '@/components/icons';
 import { Sheet } from '@/components/Sheet';
@@ -13,11 +13,12 @@ export type MenuAction = 'choose' | 'listing' | 'gone';
 
 export function ItemMenu({ item, onAction, onDelete }: { item: Item; onAction: (a: MenuAction) => void; onDelete: () => void }) {
   const [open, setOpen] = useState(false);
+  const id = useId();
   const row = (a: MenuAction, icon: ReactNode, title: string, text: string) => (
     <li>
-      <button type="button" className="flex min-h-14 w-full items-center gap-3 py-3 text-left" aria-label={title} onClick={() => { setOpen(false); onAction(a); }}>
+      <button type="button" className="flex min-h-14 w-full items-center gap-3 py-3 text-left" aria-label={title} aria-describedby={`${id}-${a}`} onClick={() => { setOpen(false); onAction(a); }}>
         <span className="shrink-0 text-2xl text-accent">{icon}</span>
-        <span className="min-w-0"><span className="block text-[15px] font-bold">{title}</span><span className="block text-[13px] leading-snug text-ink-2">{text}</span></span>
+        <span className="min-w-0"><span className="block text-[15px] font-bold">{title}</span><span id={`${id}-${a}`} className="block text-[13px] leading-snug text-ink-2">{text}</span></span>
       </button>
     </li>
   );

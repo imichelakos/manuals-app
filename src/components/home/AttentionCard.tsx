@@ -12,10 +12,10 @@ import { remindable } from '@/domain/task';
 import { t, tn } from '@/i18n';
 import { expiryText } from '@/components/expiryText';
 import { IconShield, IconTasks, IconWarn } from '@/components/icons';
-import { noticeText } from '@/components/insurance/noticeText';
+import { noticeDays, noticeText } from '@/components/insurance/noticeText';
 
 const SHOWN = 3;
-interface Row { key: string; to: string; title: string; text: string; late: boolean; task?: boolean }
+interface Row { key: string; to: string; title: string; text: string; late: boolean; task?: boolean; notice?: boolean }
 
 const taskText = (left: number): string =>
   left < 0 ? tn(-left, 'Έπρεπε να γίνει πριν {n} ημέρα', 'Έπρεπε να γίνει πριν {n} ημέρες') : left === 0 ? t('Να γίνει σήμερα') : tn(left, 'Να γίνει σε {n} ημέρα', 'Να γίνει σε {n} ημέρες');
@@ -30,7 +30,7 @@ export function AttentionCard() {
   const [all, setAll] = useState(false);
   const due = useMemo(() => needsAttention([...items, ...policies, ...remindable(tasks, items)], now), [items, policies, tasks, now]);
   // ζημιά που περιμένει ειδοποίηση της ασφαλιστικής: έχει προθεσμία, άρα πρώτη
-  const notices: Row[] = damages.flatMap((d) => { const text = noticeText(d); return text ? [{ key: d.id, to: `/insurance/damage/${d.id}`, title: t('Δήλωση ζημιάς'), text, late: true }] : []; });
+  const notices: Row[] = damages.flatMap((d) => { const text = noticeText(d); return text ? [{ key: d.id, to: `/insurance/damage/${d.id}`, title: t('Δήλωση ζημιάς'), text, late: noticeDays(d)! < 0, notice: true }] : []; });
   const rows = [...notices, ...due.map(rowOf)];
   if (!rows.length) return null;
   const rest = rows.length - SHOWN;
@@ -39,7 +39,7 @@ export function AttentionCard() {
       <h2 id="attention" className="section-title px-4 pt-4">{t('Θέλουν προσοχή')}</h2>
       <ul className="mt-1 divide-y divide-line">
         {(all ? rows : rows.slice(0, SHOWN)).map((r) => {
-          const Icon = r.task ? IconTasks : r.late ? IconWarn : IconShield;
+          const Icon = r.task ? IconTasks : r.late || r.notice ? IconWarn : IconShield;
           return (
             <li key={r.key}>
               <Link to={r.to} className="flex items-center gap-3 px-4 py-3">
