@@ -14,10 +14,12 @@ import { compareText, t, tn } from '@/i18n';
 import { ItemCard } from '@/components/ItemCard';
 import { SwipeRow } from '@/components/SwipeRow';
 import { toastDeleted } from '@/components/undoDelete';
-import { FilterSheet } from '@/components/FilterSheet';
+import { FilterSheet, type FilterSection } from '@/components/FilterSheet';
 import { SearchField } from '@/components/SearchField';
 import { SortSelect } from '@/components/SortSelect';
 import { InboxSheet } from '@/components/InboxSheet';
+import { useRooms } from '@/data/rooms';
+import { categoryById } from '@/domain/categories';
 import { useInbox } from '@/data/inbox';
 import { SharedInboxBanner } from '@/components/SharedInboxSheet';
 import { IconBell, IconFilter, IconPlus, IconRecycle, IconScan, IconShield, IconFile, IconUpload } from '@/components/icons';
@@ -31,7 +33,8 @@ const sortOptions = (searching: boolean): [Sort, string][] => [
 export default function LibraryPanel() {
   const items = useItems();
   const { query, filters, sort } = useViewState();
-  const [sheet, setSheet] = useState(false);
+  const [sheet, setSheet] = useState<FilterSection | 'all' | null>(null);
+  const rooms = useRooms();
   const [inbox, setInbox] = useState(false);
   const notices = useInbox().length;
   const selected = useMatch('/item/:id')?.params.id;
@@ -81,9 +84,11 @@ export default function LibraryPanel() {
           <div className="sticky top-0 z-10 -mx-4 bg-bg/90 px-4 pb-2 pt-1 backdrop-blur-md">
             <SearchField value={query} placeholder={t('Όνομα, μάρκα, μοντέλο…')} onChange={(v) => setViewState({ query: v })} />
             <div className="no-scrollbar -mx-4 mt-2.5 flex gap-2 overflow-x-auto px-4 pb-1">
-              <button type="button" className={`chip ${active ? 'chip-on' : ''}`} onClick={() => setSheet(true)}>
+              <button type="button" className={`chip ${active ? 'chip-on' : ''}`} onClick={() => setSheet('all')}>
                 <IconFilter className="text-base" />{t('Φίλτρα')}{active > 0 && <span className="rounded-full bg-bg px-1.5 text-xs font-bold text-ink">{active}</span>}
               </button>
+              {counts.rooms.size + filters.rooms.length > 0 && <Pick label={t('Χώρος')} chosen={filters.rooms} onClick={() => setSheet('rooms')} />}
+              {counts.categories.size + filters.categories.length > 0 && <Pick label={t('Κατηγορία')} chosen={filters.categories.map((c) => t(categoryById(c).label))} onClick={() => setSheet('categories')} />}
               {quick.filter((c) => c.n > 0 || same(filters, c.set)).map((c) => {
                 const on = same(filters, c.set);
                 return (
@@ -115,7 +120,7 @@ export default function LibraryPanel() {
                 <li key={i.id}>
                   {/* σύρσιμο αριστερά → κουμπί «Διαγραφή» (πρέπει να πατηθεί) */}
                   <SwipeRow mode="reveal" actionLabel={t('Διαγραφή')} className="rounded-3xl" onAction={() => void deleteItem(i.id).then(() => toastDeleted(t('Το προϊόν διαγράφηκε'), i.id))}>
-                    <ItemCard item={i} selected={i.id === selected} />
+                    <ItemCard item={i} room={rooms.label(i.room)} selected={i.id === selected} />
                   </SwipeRow>
                 </li>
               ))}
@@ -125,8 +130,18 @@ export default function LibraryPanel() {
       )}
 
       {inbox && <InboxSheet onClose={() => setInbox(false)} />}
-      {sheet && <FilterSheet filters={filters} counts={counts} onChange={setFilters} onClose={() => setSheet(false)} />}
+      {sheet && <FilterSheet only={sheet === 'all' ? undefined : sheet} filters={filters} counts={counts} onChange={setFilters} onClose={() => setSheet(null)} />}
     </div>
+  );
+}
+
+/** Κουμπί ενός φίλτρου: ανοίγει μόνο τις δικές του επιλογές και γράφει τι έχει επιλεγεί. */
+function Pick({ label, chosen, onClick }: { label: string; chosen: string[]; onClick: () => void }) {
+  const text = chosen.length === 0 ? label : chosen.length === 1 ? chosen[0] : `${chosen[0]} +${chosen.length - 1}`;
+  return (
+    <button type="button" aria-haspopup="dialog" aria-label={chosen.length ? `${label}: ${chosen.join(', ')}` : label} className={`chip ${chosen.length ? 'chip-on' : ''}`} onClick={onClick}>
+      <span className="max-w-40 truncate">{text}</span><span aria-hidden="true" className="text-xs">▾</span>
+    </button>
   );
 }
 

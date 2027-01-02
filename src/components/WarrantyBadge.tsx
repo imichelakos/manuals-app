@@ -23,6 +23,13 @@ export function WarrantyBadge({ item, short = false }: { item: Item; short?: boo
   return <span className={`badge ${cls}`}><IconShield className="text-sm" />{label}</span>;
 }
 
+/** Για λίστες: μόνο όταν η εγγύηση λήγει σύντομα ή έληξε. */
+export function AttentionBadge({ item }: { item: Item }) {
+  const { state } = warrantyInfo(item, today());
+  if (state !== 'expiring' && state !== 'expired') return null;
+  return <span className={`badge ${state === 'expiring' ? 'badge-warn' : 'badge-mute'}`}><IconShield className="text-sm" />{state === 'expiring' ? t('Λήγει σύντομα') : t('Έληξε')}</span>;
+}
+
 /** «+N μέρη σε εγγύηση»: όταν η κύρια εγγύηση έχει λήξει (ή δεν υπάρχει) αλλά καλύπτονται ακόμη μέρη του προϊόντος. */
 export function PartsBadge({ item }: { item: Item }) {
   const now = today();

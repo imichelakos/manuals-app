@@ -8,6 +8,8 @@ import { updateItem, useItems } from '@/data/library';
 import { t } from '@/i18n';
 import { useRooms } from '@/data/rooms';
 import { AutoField } from '@/components/controls';
+import { copyText } from '@/components/copyText';
+import { IconCopy } from '@/components/icons';
 import { shareManual } from '@/components/shareManual';
 import { RoomSelect } from '@/components/RoomSelect';
 import { FieldSuggestions } from './ReceiptReading';
@@ -31,9 +33,10 @@ function SerialSuggestion({ item, serials }: { item: Item; serials?: string[] })
 
 function DetailsSummary({ item, serials, onEdit }: { item: Item; serials?: string[]; onEdit: () => void }) {
   const group = item.group ?? suggestGroup(item);
+  const sku = t('Κωδικός προϊόντος (SKU)');
   const rows: [string, string, boolean?][] = [
     [t('Μάρκα'), item.brand], [t('Μοντέλο'), item.model], [t('Σειριακός αριθμός'), item.serial, true],
-    ...(item.sku ? [[t('Κωδικός προϊόντος (SKU)'), item.sku] as [string, string]] : []),
+    ...(item.sku ? [[sku, item.sku] as [string, string]] : []),
     [t('Κατηγορία'), t(categoryById(item.category).label)], [t('Χώρος'), useRooms().label(item.room)],
     [t('Ομάδα'), group ? t(GROUP_LABELS[group]) : ''], [t('Ετικέτες'), item.tags.join(', ')],
   ];
@@ -47,7 +50,7 @@ function DetailsSummary({ item, serials, onEdit }: { item: Item; serials?: strin
         {rows.map(([k, v, mono]) => (
           <div key={k} className="contents">
             <dt className="text-ink-2">{k}</dt>
-            <dd className={`min-w-0 break-words ${v ? 'font-semibold' : 'text-ink-3'} ${mono && v ? 'mono' : ''}`}>{v || '—'}{mono && <SerialSuggestion item={item} serials={serials} />}{mono && !v && <SerialScan item={item} />}</dd>
+            <dd className={`min-w-0 break-words ${v ? 'font-semibold' : 'text-ink-3'} ${mono && v ? 'mono' : ''}`}>{v || '—'}{v && (mono || k === sku) && <button type="button" className="icon-btn -my-3 ml-0.5 align-middle text-accent" aria-label={t('Αντιγραφή: {field}', { field: k })} onClick={() => void copyText(v)}><IconCopy className="text-lg" /></button>}{mono && <SerialSuggestion item={item} serials={serials} />}{mono && !v && <SerialScan item={item} />}</dd>
           </div>
         ))}
       </dl>

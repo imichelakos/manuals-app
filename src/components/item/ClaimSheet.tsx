@@ -27,7 +27,8 @@ import { claimSpec, claimTitle, priceText } from './claimDoc';
 
 const MAX_PHOTOS = 10;
 
-export function ClaimSheet({ item, onClose }: { item: Item; onClose: () => void }) {
+/** onChoose: άνοιγμα του «Επισκευή ή αλλαγή;», για όποιον δεν καλύπτεται από εγγύηση */
+export function ClaimSheet({ item, onClose, onChoose }: { item: Item; onClose: () => void; onChoose?: () => void }) {
   const technicians = useTechnicians();
   const [kind, setKind] = useState<ClaimKind>('warranty');
   const [problem, setProblem] = useState('');
@@ -78,6 +79,7 @@ export function ClaimSheet({ item, onClose }: { item: Item; onClose: () => void 
     <Sheet title={t('Κάτι χάλασε;')} onClose={onClose}
       footer={<button type="button" className="btn btn-primary w-full" disabled={busy} onClick={() => void create()}>{busy ? t('Δημιουργία…') : t('Δημιουργία PDF')}</button>}>
       <p className="mb-3 text-[15px] leading-relaxed text-ink-2">{t('Ένα PDF με όλα τα στοιχεία, για το κατάστημα ή την ασφάλεια.')}</p>
+      {onChoose && claim.warranty.state !== 'active' && claim.warranty.state !== 'expiring' && <button type="button" className="-mt-1 mb-3 block text-left text-[14px] font-semibold text-accent" onClick={onChoose}>{t('Χωρίς εγγύηση; Δες αν αξίζει η επισκευή ›')}</button>}
       <Segmented label={t('Για τι χρειάζεται')} value={kind} onChange={setKind}
         options={[['warranty', t('Εγγύηση')], ['return', t('Επιστροφή')], ['insurance', t('Ασφάλεια')]]} />
 

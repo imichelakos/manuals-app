@@ -7,7 +7,8 @@ import type { DueReminder } from '@/domain/reminders';
 import { dismiss, useInbox } from '@/data/inbox';
 import { reminderMessage, reminderPath } from '@/data/reminderRuntime';
 import { daysBetween, today } from '@/domain/dates';
-import { fmtDate, t, tn } from '@/i18n';
+import { fmtDate, t } from '@/i18n';
+import { expiryText } from './expiryText';
 import { Sheet } from './Sheet';
 import { SwipeRow } from './SwipeRow';
 import { IconBell, IconClose } from './icons';
@@ -40,8 +41,7 @@ export function InboxSheet({ onClose }: { onClose: () => void }) {
 function title(r: DueReminder): string {
   const left = daysBetween(today(), r.until) ?? 0;
   if (r.about === 'task') return r.name;
-  if (r.about === 'policy') return left < 0 ? t('Το ασφαλιστήριο έληξε') : left === 0 ? t('Το ασφαλιστήριο λήγει σήμερα') : tn(left, 'Το ασφαλιστήριο λήγει σε {n} ημέρα', 'Το ασφαλιστήριο λήγει σε {n} ημέρες');
-  return left < 0 ? t('Η εγγύηση έληξε') : left === 0 ? t('Η εγγύηση λήγει σήμερα') : tn(left, 'Η εγγύηση λήγει σε {n} ημέρα', 'Η εγγύηση λήγει σε {n} ημέρες');
+  return expiryText(r.about, left);
 }
 
 function Row({ r, onOpen }: { r: DueReminder; onOpen: () => void }) {

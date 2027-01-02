@@ -3,7 +3,7 @@
  * Κοινή γραμμή αρχείου (AttachmentRow, πάνω στο components/FileRow) και κοινή προσθήκη (addFiles) για όλα τα είδη.
  */
 import { useEffect, useRef, useState } from 'react';
-import type { Attachment, AttachmentKind, Item } from '@/domain/model';
+import type { Attachment, Item } from '@/domain/model';
 import { blobIdsOf, hasDigitalManual } from '@/domain/model';
 import { manualSharing } from '@/domain/twins';
 import { checkReceipt } from '@/domain/receiptHints';
@@ -14,26 +14,19 @@ import { clearHandoff, doneShared, peekHandoff } from '@/data/sharedInbox';
 import { blobStore } from '@/data/blobs';
 import { dropFiles } from '@/data/records';
 import { readReceipt } from '@/services/receiptReader';
-import { useFileViewer } from '@/components/FileViewer';
 import { t } from '@/i18n';
 import { AutoField, ConfirmDelete, DOC_TYPES, FilePick } from '@/components/controls';
 import { Sheet } from '@/components/Sheet';
 import { shareManual } from '@/components/shareManual';
 import { toast } from '@/components/Toast';
 import { IconCamera, IconCheck, IconPencil, IconRecycle, IconSearch, IconUpload } from '@/components/icons';
-import { FileRow, storeFiles } from '@/components/FileRow';
+import { FileRow } from '@/components/FileRow';
 import { CameraPick } from '@/components/CameraPick';
+import { addFiles, genericName, renamed, titleOf } from './docFiles';
+import { useOpenAttachment } from './openAttachment';
 import { ReceiptItems } from './ReceiptItems';
 import { ReceiptLines, type ReceiptReading } from './ReceiptReading';
 import { getSettings, lastCurrency } from '@/data/settings';
-
-/** Αποθηκεύει αρχεία ως συνημμένα του προϊόντος· επιστρέφει όσα μπήκαν. Τα σφάλματα εμφανίζονται ως μήνυμα. */
-export async function addFiles(itemId: string, files: File[], kind: AttachmentKind, origin: Attachment['origin'], sourceUrl?: string): Promise<Attachment[]> {
-  const added = await storeFiles(files, { kind, origin, sourceUrl, fallbackName: kind === 'receipt' ? t('Παραστατικό') : t('Εγχειρίδιο') });
-  if (added.length) await updateItem(itemId, (c) => ({ ...c, attachments: [...c.attachments, ...added] }));
-  if (added.length && kind === 'manual') await shareManual([itemId]);
-  return added;
-}
 
 async function removeAttachment(itemId: string, a: Attachment) {
   await updateItem(itemId, (c) => ({ ...c, attachments: c.attachments.filter((x) => x.id !== a.id) }));
@@ -42,25 +35,6 @@ async function removeAttachment(itemId: string, a: Attachment) {
 
 /** τίτλοι που προτείνονται για συμπληρωματικά έγγραφα (μέχρι να γράψει ο χρήστης δικό του) */
 const otherTitles = () => [t('Δήλωση συμμόρφωσης'), t('Οδηγίες εγκατάστασης'), t('Φύλλο σέρβις'), t('Πιστοποιητικό εγγύησης')];
-const EXT = /\.(pdf|jpg)$/i;
-/** τίτλος χωρίς κατάληξη (η κατάληξη μένει στο όνομα: χρειάζεται όταν το αρχείο ανοίγει ή μοιράζεται) */
-const titleOf = (name: string) => name.replace(EXT, '');
-const genericName = (name: string) => titleOf(name) === t('Έγγραφο') || /^scan-\d{8}-\d{6}$/.test(titleOf(name));
-/** νέος τίτλος → όνομα αρχείου με την ίδια κατάληξη, χωρίς χαρακτήρες που δεν επιτρέπονται σε ονόματα αρχείων */
-const renamed = (name: string, title: string) => `${[...title].map((ch) => (ch.charCodeAt(0) < 32 || '\\/:*?"<>|'.includes(ch) ? ' ' : ch)).join('').trim().slice(0, 120) || t('Έγγραφο')}${name.match(EXT)?.[0] ?? ''}`;
-
-/**
- * Το αντίγραφο με τις σημειώσεις (QuickLook) μπαίνει ως νέο έγγραφο στα «Άλλα έγγραφα», με τον τίτλο του αρχικού (ή το
- * είδος του, αν το όνομα είναι αυτόματο) και «(με σημειώσεις)»· το αρχικό μένει όπως ήταν.
- */
-async function addMarkedCopy(itemId: string, a: Attachment, marked: Blob) {
-  // αυτόματο όνομα («scan-…», «Έγγραφο») → το είδος του εγγράφου, ώστε ο τίτλος να διαβάζεται και να χωρά
-  const base = !genericName(a.name) ? titleOf(a.name) : a.kind === 'receipt' ? t('Παραστατικό') : a.kind === 'manual' ? t('Εγχειρίδιο') : t('Έγγραφο');
-  const name = renamed(a.name, t('{title} (με σημειώσεις)', { title: base }));
-  const added = await addFiles(itemId, [new File([marked], name, { type: marked.type })], 'other', a.origin);
-  if (added.length) toast(t('Το αντίγραφο με τις σημειώσεις μπήκε στα «Άλλα έγγραφα».'));
-}
-
 /**
  * Γραμμή αρχείου: πάτημα οπουδήποτε → άνοιγμα (ίδιο σε όλη την καρτέλα, όπως και στους συνδέσμους)· κάτω από τον τίτλο,
  * η σημείωση ως κείμενο. Με `editable`, το μολύβι ανοίγει τα «Στοιχεία εγγράφου» (τίτλος, προτάσεις, σημείωση)·
@@ -69,18 +43,14 @@ async function addMarkedCopy(itemId: string, a: Attachment, marked: Blob) {
 function AttachmentRow({ itemId, a, editable = false, askDetails = false, onAsked }: {
   itemId: string; a: Attachment; editable?: boolean; askDetails?: boolean; onAsked?: () => void;
 }) {
-  const { open: view, viewer } = useFileViewer();
+  const { open, viewer } = useOpenAttachment(itemId);
   const [details, setDetails] = useState(false);
   const showDetails = editable && (details || askDetails);
   const closeDetails = () => { setDetails(false); onAsked?.(); };
   // άλλα έγγραφα: τίτλος χωρίς κατάληξη (κενός όσο είναι γενικός)· εγχειρίδιο / παραστατικό: το όνομα του αρχείου όπως πριν
   const title = editable ? (genericName(a.name) ? '' : titleOf(a.name)) : a.name;
-  const open = async () => {
-    const marked = await view(a, { title: titleOf(a.name), editable: true });
-    if (marked) await addMarkedCopy(itemId, a, marked);
-  };
   return (
-    <FileRow a={a} title={title} onOpen={() => void open()}>
+    <FileRow a={a} title={title} onOpen={() => void open(a)}>
       {editable && (
         <button type="button" className="icon-btn" onClick={() => setDetails(true)} aria-label={t('Στοιχεία εγγράφου {name}', { name: title || t('Έγγραφο') })}>
           <IconPencil className="text-xl" />

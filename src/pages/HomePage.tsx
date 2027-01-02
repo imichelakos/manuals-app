@@ -6,6 +6,7 @@ import { setViewState } from '@/data/viewState';
 import { recyclingStats } from '@/domain/recycling';
 import { NO_FILTERS, type Filters } from '@/domain/search';
 import { t } from '@/i18n';
+import { AttentionCard } from '@/components/home/AttentionCard';
 import { HomeCard } from '@/components/home/HomeCard';
 import { RecyclingCard, type RecyclingFilter } from '@/components/RecyclingCard';
 
@@ -22,6 +23,7 @@ export default function HomePage() {
   return (
     <div className="mx-auto max-w-2xl px-4 pb-10 pt-[calc(1rem+env(safe-area-inset-top))]">
       <h1 className="pb-4 pt-2 text-[32px] font-extrabold leading-tight">{t('Σπίτι')}</h1>
+      <AttentionCard />
       <HomeCard />
       <RecyclingCard stats={stats} onPick={show} />
     </div>
