@@ -250,10 +250,11 @@ public class ICloudSyncPlugin: CAPPlugin, CAPBridgedPlugin {
         return ck.code
     }
 
-    /// Το iCloud Keychain του χρήστη επαναφέρθηκε: zoneNotFound με CKErrorUserDidResetEncryptedDataKey.
+    /// Το iCloud Keychain του χρήστη επαναφέρθηκε: zoneNotFound ΚΑΙ CKErrorUserDidResetEncryptedDataKey. Και τα δύο, γιατί η
+    /// απάντηση σε αυτό είναι το σβήσιμο των ζωνών.
     private static func lostEncryption(_ error: Error) -> Bool {
         guard let ck = error as? CKError else { return false }
-        if ck.userInfo[CKErrorUserDidResetEncryptedDataKey] != nil { return true }
+        if ck.code == .zoneNotFound, ck.userInfo[CKErrorUserDidResetEncryptedDataKey] != nil { return true }
         return ck.partialErrorsByItemID?.values.contains { lostEncryption($0) } ?? false
     }
 
