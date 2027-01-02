@@ -62,22 +62,28 @@ export async function drawTurned(blob: Blob, turn: number, maxSide: number): Pro
 
 /** Ό,τι είναι μέσα στις γωνίες, ισιωμένο σε ορθογώνιο και έτοιμο για αποθήκευση. */
 export async function cropImage(blob: Blob, crop: Crop): Promise<Omit<Prepared, 'canvas'>> {
-  const src = await drawTurned(blob, crop.turn, 2000), flat = flatten(src, crop.corners), k = Math.min(1, 320 / Math.max(flat.width, flat.height));
+  const flat = flatten(pixelsOf(await drawTurned(blob, crop.turn, 2000)), crop.corners, 2000), k = Math.min(1, 320 / Math.max(flat.width, flat.height));
   const small = document.createElement('canvas');
   small.width = Math.max(1, Math.round(flat.width * k)); small.height = Math.max(1, Math.round(flat.height * k));
   small.getContext('2d')!.drawImage(flat, 0, 0, small.width, small.height);
   return { full: await toBlob(flat, 0.85), thumb: await toBlob(small, 0.7) };
 }
 
-function flatten(src: HTMLCanvasElement, corners: Corners): HTMLCanvasElement {
-  const size = flatSize(corners, src.width, src.height), k = Math.min(1, 2000 / Math.max(size.w, size.h));
+/** Εικόνα μαζί με τα pixel της: διαβάζονται μία φορά, για όσες φορές ισιώσει. */
+export interface Pixels { canvas: HTMLCanvasElement; width: number; height: number; data: Uint8ClampedArray }
+export const pixelsOf = (canvas: HTMLCanvasElement): Pixels =>
+  ({ canvas, width: canvas.width, height: canvas.height, data: canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data });
+
+/** Το περιεχόμενο των γωνιών ως ορθογώνιο, με μεγάλη πλευρά ≤ maxSide. */
+export function flatten(src: Pixels, corners: Corners, maxSide: number): HTMLCanvasElement {
+  const size = flatSize(corners, src.width, src.height), k = Math.min(1, maxSide / Math.max(size.w, size.h));
   const out = document.createElement('canvas'), w = (out.width = Math.max(1, Math.round(size.w * k))), h = (out.height = Math.max(1, Math.round(size.h * k)));
   const to = out.getContext('2d')!, [a, b, c, d] = corners;
   if (a.y === b.y && c.y === d.y && a.x === d.x && b.x === c.x) { // ορθογώνιο: απλή αντιγραφή, χωρίς δειγματοληψία
-    to.drawImage(src, a.x * src.width, a.y * src.height, (b.x - a.x) * src.width, (d.y - a.y) * src.height, 0, 0, w, h);
+    to.drawImage(src.canvas, a.x * src.width, a.y * src.height, (b.x - a.x) * src.width, (d.y - a.y) * src.height, 0, 0, w, h);
     return out;
   }
-  const from = src.getContext('2d')!.getImageData(0, 0, src.width, src.height).data, image = to.createImageData(w, h), px = image.data, m = projection(corners);
+  const from = src.data, image = to.createImageData(w, h), px = image.data, m = projection(corners);
   const maxX = src.width - 1, maxY = src.height - 1;
   for (let y = 0, o = 0; y < h; y++) {
     for (let x = 0; x < w; x++, o += 4) {

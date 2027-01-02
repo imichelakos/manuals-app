@@ -1168,6 +1168,8 @@ const EN: Record<string, string> = {
   'π.χ. πτώση, υγρά, δωρεάν αντικατάσταση': 'e.g. drops, liquids, free replacement',
   'Η προστασία μπαίνει στην εγγύηση του προϊόντος. Εκεί θα βρεις τι είναι και πού γράφονται οι όροι της.': 'The protection is added to the product’s warranty. There you can see what it is and where to find its terms.',
   'Διάρκεια προστασίας': 'Protection duration',
+  'Ισιωμένη φωτογραφία': 'Straightened photo',
+  'Έτσι θα αποθηκευτεί': 'This is how it will be saved',
   'Όρια φωτογραφίας': 'Crop photo',
   'Όρια': 'Crop',
   'Πάνω αριστερή γωνία': 'Top left corner',
