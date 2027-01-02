@@ -2,7 +2,7 @@
  * Επεξεργασία εικόνας στη συσκευή: σμίκρυνση + JPEG (για αποθήκευση και OCR) και μικρογραφία (για τη λίστα).
  * Φόρτωση μέσω <img>: ο browser εφαρμόζει μόνος του τον προσανατολισμό EXIF της φωτογραφίας.
  */
-import type { Crop } from '@/domain/crop';
+import { flatSize, project, projection, type Corners, type Crop } from '@/domain/crop';
 
 const MAX_PIXELS = 80_000_000; // φωτογραφία πάνω από ~80 MP δεν αποκωδικοποιείται (προστασία μνήμης)
 
@@ -60,15 +60,38 @@ export async function drawTurned(blob: Blob, turn: number, maxSide: number): Pro
   return c;
 }
 
-/** Το κομμάτι της φωτογραφίας μέσα στα όρια, έτοιμο για αποθήκευση. */
+/** Ό,τι είναι μέσα στις γωνίες, ισιωμένο σε ορθογώνιο και έτοιμο για αποθήκευση. */
 export async function cropImage(blob: Blob, crop: Crop): Promise<Omit<Prepared, 'canvas'>> {
-  const src = await drawTurned(blob, crop.turn, 2000);
-  const w = Math.max(1, Math.round(crop.w * src.width)), h = Math.max(1, Math.round(crop.h * src.height));
-  const cut = (maxSide: number) => {
-    const k = Math.min(1, maxSide / Math.max(w, h)), c = document.createElement('canvas');
-    c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
-    c.getContext('2d')!.drawImage(src, crop.x * src.width, crop.y * src.height, w, h, 0, 0, c.width, c.height);
-    return c;
-  };
-  return { full: await toBlob(cut(2000), 0.85), thumb: await toBlob(cut(320), 0.7) };
+  const src = await drawTurned(blob, crop.turn, 2000), flat = flatten(src, crop.corners), k = Math.min(1, 320 / Math.max(flat.width, flat.height));
+  const small = document.createElement('canvas');
+  small.width = Math.max(1, Math.round(flat.width * k)); small.height = Math.max(1, Math.round(flat.height * k));
+  small.getContext('2d')!.drawImage(flat, 0, 0, small.width, small.height);
+  return { full: await toBlob(flat, 0.85), thumb: await toBlob(small, 0.7) };
+}
+
+function flatten(src: HTMLCanvasElement, corners: Corners): HTMLCanvasElement {
+  const size = flatSize(corners, src.width, src.height), k = Math.min(1, 2000 / Math.max(size.w, size.h));
+  const out = document.createElement('canvas'), w = (out.width = Math.max(1, Math.round(size.w * k))), h = (out.height = Math.max(1, Math.round(size.h * k)));
+  const to = out.getContext('2d')!, [a, b, c, d] = corners;
+  if (a.y === b.y && c.y === d.y && a.x === d.x && b.x === c.x) { // ορθογώνιο: απλή αντιγραφή, χωρίς δειγματοληψία
+    to.drawImage(src, a.x * src.width, a.y * src.height, (b.x - a.x) * src.width, (d.y - a.y) * src.height, 0, 0, w, h);
+    return out;
+  }
+  const from = src.getContext('2d')!.getImageData(0, 0, src.width, src.height).data, image = to.createImageData(w, h), px = image.data, m = projection(corners);
+  const maxX = src.width - 1, maxY = src.height - 1;
+  for (let y = 0, o = 0; y < h; y++) {
+    for (let x = 0; x < w; x++, o += 4) {
+      const p = project(m, (x + 0.5) / w, (y + 0.5) / h);
+      const fx = Math.min(maxX, Math.max(0, p.x * src.width - 0.5)), fy = Math.min(maxY, Math.max(0, p.y * src.height - 0.5));
+      const x0 = fx | 0, y0 = fy | 0, tx = fx - x0, ty = fy - y0;
+      const i = (y0 * src.width + x0) * 4, right = x0 < maxX ? 4 : 0, below = y0 < maxY ? src.width * 4 : 0;
+      for (let ch = 0; ch < 3; ch++) {
+        const top = from[i + ch]! * (1 - tx) + from[i + right + ch]! * tx, bottom = from[i + below + ch]! * (1 - tx) + from[i + below + right + ch]! * tx;
+        px[o + ch] = top * (1 - ty) + bottom * ty;
+      }
+      px[o + 3] = 255;
+    }
+  }
+  to.putImageData(image, 0, 0);
+  return out;
 }

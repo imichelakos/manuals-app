@@ -11,6 +11,7 @@ import { alreadyIn, defaultChoices, fillFrom, newCount, newItemsFrom, type Choic
 import { storeFile } from '@/services/files';
 import { fmtDate, fmtMoney, t, tn } from '@/i18n';
 import { Switch } from '@/components/controls';
+import { shareManual } from '@/components/shareManual';
 import { toast } from '@/components/Toast';
 
 /** πάνω από τόσα (βίδες, λάμπες) δεν είναι συσκευές με δική τους καρτέλα */
@@ -43,6 +44,7 @@ export function ReceiptItems({ item, fields, receiptId, onDone }: { item: Item; 
       if (added.length) await addItems(added);
       if (added.length) toast(tn(added.length, '{n} νέα καρτέλα από το παραστατικό', '{n} νέες καρτέλες από το παραστατικό'), 'ok', { label: t('Αναίρεση'), run: () => void removeItems(added.map((i) => i.id)) });
       else toast(t('Τα στοιχεία συμπληρώθηκαν'));
+      await shareManual([item.id, ...added.map((i) => i.id)]);
       onDone();
     } catch { toast(t('Η αποθήκευση απέτυχε.'), 'error'); setBusy(false); }
   };

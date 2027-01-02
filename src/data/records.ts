@@ -132,6 +132,12 @@ async function tidyTrash(): Promise<void> {
 /** Αρχεία που χρησιμοποιούν οι ζωντανές εγγραφές ή τα «Πρόσφατα διαγραμμένα». */
 const usedBlobs = () => referencedBlobs([...all, ...trashEntries().map((e) => e.record)]);
 
+/** Σβήνει αρχεία που έφυγαν από μια εγγραφή, εκτός αν τα χρησιμοποιεί άλλη (ίδιο εγχειρίδιο σε πολλές καρτέλες) ή τα διαγραμμένα. */
+export const dropFiles = (ids: string[]): Promise<void> => inOrder(async () => {
+  const used = usedBlobs();
+  await blobStore.remove(ids.filter((id) => !used.has(id)));
+});
+
 /** Συγχώνευση εισερχόμενων εγγραφών (αντίγραφο ασφαλείας / άλλη συσκευή) με τον κανόνα του domain/merge. */
 export const mergeRecords = (incoming: LibraryRecord[]): Promise<MergeResult<LibraryRecord>> => inOrder(async () => {
   const before = new Set(all);

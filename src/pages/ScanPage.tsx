@@ -6,17 +6,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { CATEGORIES, type CategoryId } from '@/domain/categories';
-import { type Attachment, displayName, newProduct, newId, type Item, type LinkRef } from '@/domain/model';
+import { hasDigitalManual, type Attachment, displayName, newProduct, newId, type Item, type LinkRef } from '@/domain/model';
 import type { CodePayload } from '@/domain/codes';
 import { QrButton, noLinkMessage } from '@/components/QrButton';
 import { suggestCategory } from '@/domain/categorySuggest';
-import { saveItem, useItems } from '@/data/library';
+import { getItem, saveItem, useItems } from '@/data/library';
 import { clearHandoff, doneShared, peekHandoff } from '@/data/sharedInbox';
 import { blobStore } from '@/data/blobs';
+import { dropFiles } from '@/data/records';
 import { scanCover, scanPdf, warmScan, type ScanResult, type ScanStep } from '@/services/scan';
 import { cropAttachment, isPdf, storeFile } from '@/services/files';
 import { isWhole, type Crop } from '@/domain/crop';
 import { cropImage } from '@/services/image';
+import { shareManual } from '@/components/shareManual';
 import { PhotoCrop } from '@/components/PhotoCrop';
 import { t } from '@/i18n';
 import { FilePick, IMAGE_TYPES } from '@/components/controls';
@@ -80,7 +82,9 @@ export default function ScanPage() {
   /** η εγγραφή της Κοινοποίησης φεύγει από την αναμονή μόνο όταν αποθηκευτεί το προϊόν */
   const saved = (id: string, pdf: boolean) => {
     if (incoming && pdf) void doneShared(incoming.entryId);
-    nav(pdf ? `/item/${id}` : `/item/${id}?find=1`, { replace: true });
+    const item = getItem(id);
+    // ίδιο προϊόν με εγχειρίδιο το έδωσε ήδη: καμία εύρεση
+    nav(pdf || (item && hasDigitalManual(item)) ? `/item/${id}` : `/item/${id}?find=1`, { replace: true });
   };
 
   // προθέρμανση μόλις ανοίξει η σάρωση: OCR και κωδικοί είναι έτοιμοι όταν έρθει η φωτογραφία
@@ -188,7 +192,7 @@ async function saveScanned(result: ScanResult, f: { name: string; brand: string;
     const whole: Attachment = { id: newId(), kind: 'cover', name: 'cover.jpg', mime: 'image/jpeg', size: result.cover.size, blobId, thumbId, addedAt: now, origin: result.pdf ? 'import' : 'scan' };
     const cut = crop && await cropAttachment(whole, crop);
     attachments.push(cut ? cut.next : whole);
-    if (cut) await blobStore.remove(cut.stale);
+    if (cut) await dropFiles(cut.stale);
   }
   // «Εισαγωγή PDF»: το ίδιο το PDF γίνεται το ψηφιακό εγχειρίδιο του προϊόντος
   if (result.pdf) attachments.push(await storeFile(result.pdf.blob, { kind: 'manual', name: result.pdf.name, origin: 'import' }));
@@ -199,6 +203,7 @@ async function saveScanned(result: ScanResult, f: { name: string; brand: string;
     links: links.map((l): LinkRef => ({ id: newId(), url: l.url, title: linkLabel(l.kind), kind: l.kind, origin: 'qr', addedAt: now })),
   };
   const saved = await saveItem(item);
+  await shareManual([saved.id]);
   void enrichLinks(saved.id, linkLabel);   // τίτλοι και εικονίδια των συνδέσμων των QR, στο παρασκήνιο
   return saved.id;
 }

@@ -7,7 +7,7 @@ import { useTechnicians } from '@/data/technicians';
 import { currentTechnicians } from '@/domain/technician';
 import { dialable } from '@/domain/policy';
 import { isOpen, withoutDone, type Task, type TaskDone } from '@/domain/task';
-import { blobStore } from '@/data/blobs';
+import { dropFiles } from '@/data/records';
 import { useAllItems } from '@/data/library';
 import { remindersSupported } from '@/data/reminderRuntime';
 import { useSettings } from '@/data/settings';
@@ -23,7 +23,7 @@ import { toastDeleted } from '@/components/undoDelete';
 import { PageBack } from '@/components/PageBack';
 import { IconCheck, IconPhone } from '@/components/icons';
 
-const removeBlobs = (list: Attachment[]) => blobStore.remove(list.flatMap(blobIdsOf));
+const removeBlobs = (list: Attachment[]) => dropFiles(list.flatMap(blobIdsOf));
 
 export default function TaskPage() {
   const { id } = useParams();

@@ -105,8 +105,10 @@ async function webFlow(page, files) {
   const uncut = await shotSize();
   await page.getByRole('button', { name: 'Όρια', exact: true }).click();
   await page.waitForFunction(() => { const c = document.querySelector('[role=dialog] canvas'); return c && c.width > 300; });
-  await page.getByRole('button', { name: 'Κάτω δεξιά γωνία' }).focus();
-  for (let i = 0; i < 10; i++) await page.keyboard.press('ArrowUp');                                  // 10 × 2% → 80% του ύψους
+  for (const corner of ['Κάτω δεξιά γωνία', 'Κάτω αριστερή γωνία']) {
+    await page.getByRole('button', { name: corner }).focus();
+    for (let i = 0; i < 10; i++) await page.keyboard.press('ArrowUp');                                // 10 × 2% → 80% του ύψους
+  }
   await page.getByRole('dialog').getByRole('button', { name: 'Αποθήκευση' }).click();
   await page.getByRole('dialog').waitFor({ state: 'detached' });
   assert.ok(Math.abs((await shotSize()) / uncut - 0.8) < 0.02);
@@ -226,20 +228,23 @@ async function webFlow(page, files) {
     return d;
   };
   let cropBox = await openCrop();
-  const photoBox = await cropBox.locator('canvas').boundingBox(), se = await cropBox.getByRole('button', { name: 'Κάτω δεξιά γωνία' }).boundingBox();
-  await page.mouse.move(se.x + se.width / 2, se.y + se.height / 2); await page.mouse.down();
-  await page.mouse.move(se.x + se.width / 2 - photoBox.width / 4, se.y + se.height / 2 - photoBox.height / 4); await page.mouse.move(se.x + se.width / 2 - photoBox.width / 2, se.y + se.height / 2 - photoBox.height / 2);
-  await page.mouse.up();
+  const photoBox = await cropBox.locator('canvas').boundingBox();
+  const centre = async (d, name) => { const b = await d.getByRole('button', { name }).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+  const dragTo = async (name, dx, dy) => { const [x, y] = await centre(cropBox, name); await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + dx / 2, y + dy / 2); await page.mouse.move(x + dx, y + dy); await page.mouse.up(); };
+  const still = await centre(cropBox, 'Κάτω δεξιά γωνία');
+  await dragTo('Πάνω δεξιά γωνία', -photoBox.width / 2, 0);
+  assert.deepEqual(await centre(cropBox, 'Κάτω δεξιά γωνία'), still);                                // κάθε γωνία μόνη της
   await shot('71-photo-crop', page);
+  await dragTo('Κάτω δεξιά γωνία', -photoBox.width / 2, 0);
   let coverUrl = await page.locator('header img').getAttribute('src');
   await cropBox.getByRole('button', { name: 'Περιστροφή' }).click();
   await cropBox.getByRole('button', { name: 'Αποθήκευση' }).click();
   await coverChanged(coverUrl);
   const ratio = ([w, h]) => w / h;
-  assert.ok(Math.abs(ratio(await coverSize()) - 1 / ratio(wholeSize)) < 0.03);                      // μισό πλάτος, μισό ύψος, γυρισμένο
+  assert.ok(Math.abs(ratio(await coverSize()) - 2 / ratio(wholeSize)) < 0.05);                      // μισό πλάτος, γυρισμένο
   cropBox = await openCrop();                                                                         // τα όρια είναι όπως έμειναν, πάνω στην αρχική
-  const frame = await cropBox.getByRole('button', { name: 'Κάτω δεξιά γωνία' }).boundingBox(), turned = await cropBox.locator('canvas').boundingBox();
-  assert.ok(Math.abs(frame.y + frame.height / 2 - (turned.y + turned.height / 2)) < 4);
+  const turned = await cropBox.locator('canvas').boundingBox();
+  assert.ok(Math.abs((await centre(cropBox, 'Κάτω δεξιά γωνία'))[1] - (turned.y + turned.height / 2)) < 4);
   await cropBox.getByRole('button', { name: 'Ολόκληρη' }).click();
   coverUrl = await page.locator('header img').getAttribute('src');
   await cropBox.getByRole('button', { name: 'Αποθήκευση' }).click();
@@ -1077,6 +1082,7 @@ async function iosFlow(files) {
         { name: 'PdfReader', methods: [{ name: 'read', rtype: 'promise' }] },
         { name: 'Region', methods: [{ name: 'info', rtype: 'promise' }] },
         { name: 'DocumentScanner', methods: [{ name: 'isSupported', rtype: 'promise' }, { name: 'scan', rtype: 'promise' }] },
+        { name: 'PhotoCorners', methods: [{ name: 'find', rtype: 'promise' }] },
         { name: 'ProductReader', methods: [{ name: 'status', rtype: 'promise' }, { name: 'read', rtype: 'promise' }] },
         { name: 'CapacitorHttp', methods: ['request', 'get'].map((name) => ({ name, rtype: 'promise' })) },
         { name: 'Filesystem', methods: ['writeFile', 'rmdir'].map((name) => ({ name, rtype: 'promise' })) },
@@ -1106,6 +1112,7 @@ async function iosFlow(files) {
         if (plugin === 'DocumentScanner' && method === 'isSupported') return { supported: true };
         if (plugin === 'DocumentScanner' && method === 'scan') return { cancelled: false, pages: [window.__mockScanPage], pageCount: 2, pdf: o.pdf ? window.__mockScanPdf : null };
         // OCR της Apple (Vision): γραμμές με ύψος· εδώ οι πραγματικές γραμμές του εξωφύλλου Olight από iPhone
+        if (plugin === 'PhotoCorners') return { corners: window.__mockCorners ?? null };
         if (plugin === 'ProductReader' && method === 'status') return { ios: '27.2', device: 'iPhone14,2', xcode: '2720', sdk: 'iphoneos27.2', ai: 'deviceNotEligible' };
         if (plugin === 'ProductReader' && method === 'read') return { lines: window.__mockLines ?? [], ocrMs: 300, ai: null, aiMs: 0, aiStatus: 'deviceNotEligible', aiError: null };
         // CapacitorHttp (native): oEmbed του YouTube και η μικρογραφία του
@@ -1646,6 +1653,77 @@ async function iosFlow(files) {
   await lp.locator('a[href^="#/item/"]').filter({ hasText: 'Acme H&T Sensor (2)' }).first().click();
   await lp.getByText('acme-invoice.pdf').waitFor();                                                  // δικό της αντίγραφο του παραστατικού
   assert.equal(await lp.locator('#w-price').inputValue(), '37,89');
+
+  step('ίδια προϊόντα: ένα εγχειρίδιο για όλα, με αναίρεση· η διαγραφή από το ένα δεν το παίρνει από το άλλο');
+  const second = lp.url();
+  const addManual = async (name) => {
+    await lp.getByRole('button', { name: /^(Βρες το ψηφιακό εγχειρίδιο|Προσθήκη ή αναζήτηση άλλου)$/ }).click();
+    await lp.getByRole('dialog').locator('input[type=file][accept*="pdf"]').last().setInputFiles({ name, mimeType: 'application/pdf', buffer: PDF_BYTES });
+    await lp.getByRole('heading', { name: 'Το ψηφιακό αποθηκεύτηκε' }).waitFor();
+  };
+  await addManual('sensor.pdf');
+  await lp.getByText('Το εγχειρίδιο μπήκε και σε 1 ίδιο προϊόν').waitFor();
+  await lp.waitForTimeout(300);
+  await shot('72-shared-manual', lp);
+  await lp.getByRole('dialog').getByRole('button', { name: 'Όχι ακόμη' }).click();
+  await lp.goto(BASE);
+  await lp.locator('a[href^="#/item/"]').filter({ hasText: 'Acme H&T Sensor (1)' }).first().click();
+  await lp.getByText('sensor.pdf').waitFor();
+  const first = lp.url();
+  await lp.goto(second);
+  await lp.locator('li', { hasText: 'sensor.pdf' }).getByRole('button', { name: /Διαγραφή/ }).click();
+  await lp.getByRole('button', { name: 'Σίγουρα;' }).click();
+  await lp.getByText('sensor.pdf').waitFor({ state: 'detached' });
+  await lp.goto(first);
+  await lp.getByText('sensor.pdf').click();                                                           // το αρχείο ανοίγει ακόμη
+  await lp.waitForTimeout(500);
+  assert.equal(await lp.getByText('Το αρχείο δεν βρέθηκε', { exact: false }).count(), 0);
+
+  step('όρια φωτογραφίας στο iPhone: αυτόματες γωνίες, λοξή φωτογραφία → ίσιο ορθογώνιο');
+  const quad = [{ x: 0.22, y: 0.18 }, { x: 0.8, y: 0.28 }, { x: 0.74, y: 0.84 }, { x: 0.15, y: 0.7 }];
+  const tilted = Buffer.from((await lp.evaluate((q) => {
+    window.__mockCorners = q;
+    const c = document.createElement('canvas'); c.width = 1200; c.height = 900;
+    const x = c.getContext('2d'); x.fillStyle = '#444'; x.fillRect(0, 0, 1200, 900);
+    const part = (color, pts) => { x.fillStyle = color; x.beginPath(); pts.forEach((p, i) => x[i ? 'lineTo' : 'moveTo'](p.x * 1200, p.y * 900)); x.fill(); };
+    part('#e02020', q); part('#2040e0', [q[1], q[2], q[3]]);                                          // κόκκινο πάνω αριστερά, μπλε κάτω δεξιά
+    x.fillStyle = '#fff'; x.font = 'bold 90px Arial'; x.translate(430, 420); x.rotate(0.17); x.fillText('ACME', 0, 0);
+    return c.toDataURL('image/jpeg', 0.95);
+  }, quad)).split(',')[1], 'base64');
+  await lp.getByRole('button', { name: /^(Προσθήκη|Αλλαγή) φωτογραφίας$/ }).first().click();
+  await lp.getByRole('dialog').locator('label:has-text("Από τις φωτογραφίες") input[type=file]').setInputFiles({ name: 'box.jpg', mimeType: 'image/jpeg', buffer: tilted });
+  await lp.locator('header img').waitFor();
+  await lp.getByRole('button', { name: 'Αλλαγή φωτογραφίας' }).click();
+  await lp.getByRole('button', { name: 'Όρια φωτογραφίας' }).click();
+  await lp.getByText('Βρήκα τις γωνίες.', { exact: false }).waitFor();
+  await lp.waitForTimeout(500);
+  await shot('73-auto-corners', lp);
+  const rawSrc = await lp.locator('header img').getAttribute('src');
+  await lp.getByRole('dialog').getByRole('button', { name: 'Αποθήκευση' }).click();
+  await lp.waitForFunction((o) => { const i = document.querySelector('header img'); return i && i.getAttribute('src') !== o; }, rawSrc);
+  await lp.waitForTimeout(300);
+  await shot('74-flattened', lp);
+  const colours = await lp.evaluate(async () => {
+    const i = document.querySelector('header img'); await i.decode();
+    const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; const x = c.getContext('2d'); x.drawImage(i, 0, 0);
+    const at = (u, v) => { const [r, , b] = x.getImageData(Math.floor(u * (c.width - 1)), Math.floor(v * (c.height - 1)), 1, 1).data; return r > 150 && b < 90 ? 'κόκκινο' : b > 150 && r < 90 ? 'μπλε' : `${r},${b}`; };
+    return [at(0.03, 0.03), at(0.85, 0.03), at(0.03, 0.85), at(0.97, 0.97), at(0.15, 0.97), at(0.97, 0.15)];
+  });
+  assert.deepEqual(colours, ['κόκκινο', 'κόκκινο', 'κόκκινο', 'μπλε', 'μπλε', 'μπλε']);              // καθόλου γκρι φόντο στις άκρες
+  await lp.evaluate(() => { window.__mockCorners = null; });
+  await lp.getByRole('button', { name: 'Αλλαγή φωτογραφίας' }).click();
+  await lp.getByRole('button', { name: 'Όρια φωτογραφίας' }).click();
+  await lp.getByRole('button', { name: 'Αυτόματα' }).click();
+  await lp.getByText('Δεν βρήκα καθαρές γωνίες.', { exact: false }).waitFor();
+  await lp.getByRole('dialog').getByRole('button', { name: 'Κλείσιμο' }).click();
+  await lp.goto(second);
+  await setModel('H&T Sensor Pro');                                                                   // συμπληρώθηκε αργότερα, ίδιο SKU: το παίρνει κι αυτό
+  await lp.getByText('Το εγχειρίδιο υπήρχε ήδη σε ίδιο προϊόν και μπήκε κι εδώ').waitFor();
+  await lp.getByText('sensor.pdf').waitFor();
+  await lp.getByRole('button', { name: 'Αναίρεση' }).last().click();
+  await lp.getByText('sensor.pdf').waitFor({ state: 'detached' });
+  await lp.getByRole('button', { name: 'Υπάρχει σε ίδιο προϊόν: βάλ’ το κι εδώ' }).click();             // και με δικό του πάτημα
+  await lp.getByText('sensor.pdf').waitFor();
   await lp.getByRole('button', { name: 'Διαγραφή προϊόντος' }).click();
   await lp.getByRole('button', { name: 'Σίγουρα;' }).click();
   await lp.evaluate(() => { window.__mockReceipt = null; });

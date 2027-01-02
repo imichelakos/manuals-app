@@ -6,7 +6,7 @@
 import { useState, type ReactNode } from 'react';
 import { blobIdsOf, coverOf, type Attachment, type Item } from '@/domain/model';
 import { updateItem } from '@/data/library';
-import { blobStore } from '@/data/blobs';
+import { dropFiles } from '@/data/records';
 import type { Crop } from '@/domain/crop';
 import { cropAttachment, storeFile, wholePhoto } from '@/services/files';
 import { PhotoCrop } from '@/components/PhotoCrop';
@@ -22,13 +22,13 @@ async function setCover(item: Item, file: Blob | null, origin: 'scan' | 'import'
   const old = coverOf(item);
   const next = file ? await storeFile(file, { kind: 'cover', name: 'cover.jpg', origin }) : null;
   await updateItem(item.id, (c) => ({ ...c, attachments: [...c.attachments.filter((a) => a.kind !== 'cover'), ...(next ? [next] : [])] }));
-  if (old) await blobStore.remove(blobIdsOf(old));
+  if (old) await dropFiles(blobIdsOf(old));
 }
 
 async function setCrop(item: Item, cover: Attachment, crop: Crop) {
   const { next, stale } = await cropAttachment(cover, crop);
   await updateItem(item.id, (c) => ({ ...c, attachments: c.attachments.map((a) => (a.id === cover.id ? next : a)) }));
-  await blobStore.remove(stale);
+  await dropFiles(stale);
 }
 
 /** Το πλακίδιο της φωτογραφίας στην κεφαλίδα· `children`: η εικόνα ή το εικονίδιο κατηγορίας· `title`: για την προβολή. */

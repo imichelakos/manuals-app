@@ -8,7 +8,7 @@ import { amountInput, DEFAULT_CURRENCY, parseAmount } from '@/domain/currency';
 import { today } from '@/domain/dates';
 import { dialable } from '@/domain/policy';
 import { deleteDamage, updateDamage, useDamages } from '@/data/damages';
-import { blobStore } from '@/data/blobs';
+import { dropFiles } from '@/data/records';
 import { usePolicies } from '@/data/policies';
 import { useAllItems } from '@/data/library';
 import { compareText, fmtDate, fmtMoney, t, tn } from '@/i18n';
@@ -198,7 +198,7 @@ function Files({ d }: { d: Damage }) {
   };
   const remove = async (a: Attachment) => {
     await updateDamage(d.id, (c) => ({ ...c, attachments: c.attachments.filter((x) => x.id !== a.id) }));
-    await blobStore.remove(blobIdsOf(a));
+    await dropFiles(blobIdsOf(a));
   };
   return (
     <section className="card p-5" aria-label={t('Φωτογραφίες και έγγραφα')}>
