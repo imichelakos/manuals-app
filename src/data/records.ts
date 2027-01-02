@@ -134,9 +134,13 @@ const usedBlobs = () => referencedBlobs([...all, ...trashEntries().map((e) => e.
 
 /** Σβήνει αρχεία που έφυγαν από μια εγγραφή, εκτός αν τα χρησιμοποιεί άλλη (ίδιο εγχειρίδιο σε πολλές καρτέλες) ή τα διαγραμμένα. */
 export const dropFiles = (ids: string[]): Promise<void> => inOrder(async () => {
+  for (const id of ids) leftovers.add(id);
   const used = usedBlobs();
-  await blobStore.remove(ids.filter((id) => !used.has(id)));
+  await blobStore.remove([...leftovers].filter((id) => !used.has(id)));
+  leftovers.clear();
 });
+/** όσα δεν σβήστηκαν γιατί απέτυχε η βάση: ξαναδοκιμάζονται στο επόμενο σβήσιμο */
+const leftovers = new Set<string>();
 
 /** Συγχώνευση εισερχόμενων εγγραφών (αντίγραφο ασφαλείας / άλλη συσκευή) με τον κανόνα του domain/merge. */
 export const mergeRecords = (incoming: LibraryRecord[]): Promise<MergeResult<LibraryRecord>> => inOrder(async () => {

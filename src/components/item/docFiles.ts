@@ -13,7 +13,7 @@ export async function addFiles(itemId: string, files: File[], kind: AttachmentKi
   if (!added.length) return added;
   try { await updateItem(itemId, (c) => ({ ...c, attachments: [...c.attachments, ...added] })); }
   catch {
-    // τα αρχεία γράφτηκαν, η καρτέλα όχι: δεν μένουν ορφανά
+    // τα αρχεία γράφτηκαν, η καρτέλα όχι: δεν μένουν ορφανά (αν αποτύχει κι αυτό, το dropFiles ξαναδοκιμάζει στο επόμενο σβήσιμο)
     await dropFiles(added.flatMap(blobIdsOf)).catch(() => {});
     toast(t('Η αποθήκευση απέτυχε. Ίσως δεν υπάρχει ελεύθερος χώρος.'), 'error');
     return [];

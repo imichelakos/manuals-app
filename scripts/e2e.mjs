@@ -296,11 +296,27 @@ async function webFlow(page, files) {
   // η καρτέλα δεν γράφεται (π.χ. γεμάτη συσκευή): μήνυμα, τίποτα μισό στη λίστα, κανένα ορφανό αρχείο
   const storedFiles = () => page.evaluate(() => new Promise((res, rej) => { const r = indexedDB.open('manuals-v1'); r.onerror = () => rej(r.error); r.onsuccess = () => { const c = r.result.transaction('blobs').objectStore('blobs').count(); c.onsuccess = () => { res(c.result); r.result.close(); }; }; }));
   const filesBefore = await storedFiles();
-  await page.evaluate(() => { const real = IDBObjectStore.prototype.put; window.__realPut = real; IDBObjectStore.prototype.put = function (...a) { if (this.name === 'items') throw new DOMException('full', 'QuotaExceededError'); return real.apply(this, a); }; });
-  await otherDocs.locator('label:has-text("Αρχείο") input[type=file]').setInputFiles(files.receipt);
-  await page.getByText('Η αποθήκευση απέτυχε.', { exact: false }).waitFor();
-  await page.evaluate(() => { IDBObjectStore.prototype.put = window.__realPut; });
+  const addDoc = () => otherDocs.locator('label:has-text("Αρχείο") input[type=file]').setInputFiles(files.receipt);
+  const whileFull = async (methods, run) => {
+    await page.evaluate((list) => {
+      window.__real = Object.fromEntries(list.map((m) => [m, IDBObjectStore.prototype[m]]));
+      for (const m of list) IDBObjectStore.prototype[m] = function (...a) { if (this.name === (m === 'put' ? 'items' : 'blobs')) throw new DOMException('full', 'QuotaExceededError'); return window.__real[m].apply(this, a); };
+    }, methods);
+    try { await run(); } finally { await page.evaluate(() => Object.assign(IDBObjectStore.prototype, window.__real)); }
+  };
+  const refused = page.getByText('Η αποθήκευση απέτυχε.', { exact: false });
+  await whileFull(['put'], async () => { await addDoc(); await refused.waitFor(); });
   assert.equal(await otherDocs.getByRole('listitem').count(), 0);
+  assert.equal(await storedFiles(), filesBefore);
+  // αποτυγχάνει και το καθάρισμα: τα αρχεία φεύγουν στο επόμενο σβήσιμο
+  await whileFull(['put', 'delete'], async () => { await addDoc(); await refused.nth(1).waitFor(); });
+  assert.ok(await storedFiles() > filesBefore);
+  await addDoc();
+  await page.getByRole('dialog', { name: 'Στοιχεία εγγράφου' }).getByRole('button', { name: 'Τέλος' }).click();
+  await otherDocs.getByRole('button', { name: /^Διαγραφή αρχείου/ }).click();
+  await otherDocs.getByRole('button', { name: 'Σίγουρα;' }).click();
+  await otherDocs.getByRole('listitem').waitFor({ state: 'detached' });
+  for (let k = 0; k < 40 && await storedFiles() !== filesBefore; k++) await page.waitForTimeout(50);
   assert.equal(await storedFiles(), filesBefore);
   await otherDocs.locator('label:has-text("Αρχείο") input[type=file]').setInputFiles(files.receipt);
   // μόλις μπει, ανοίγουν τα «Στοιχεία εγγράφου»: τίτλος από πρόταση, σημείωση
@@ -1791,6 +1807,12 @@ async function iosFlow(files) {
   await lp.evaluate(() => window.__answerCorners());
   await lp.waitForTimeout(300);
   assert.equal(await spot(), moved);
+  // απλό πάτημα χωρίς σύρσιμο δεν ακυρώνει την εύρεση
+  await lp.evaluate(() => { window.__mockCorners = new Promise((r) => { window.__answerCorners = () => r([{ x: 0.3, y: 0.3 }, { x: 0.8, y: 0.2 }, { x: 0.8, y: 0.8 }, { x: 0.2, y: 0.8 }]); }); });
+  await lp.getByRole('button', { name: 'Αυτόματα' }).click();
+  await topLeft.click();
+  await lp.evaluate(() => window.__answerCorners());
+  await lp.waitForFunction(() => /left: 30%/.test(document.querySelector('[aria-label="Πάνω αριστερή γωνία"]').getAttribute('style')));
   await lp.evaluate(() => { window.__mockCorners = null; });
   await lp.getByRole('button', { name: 'Αυτόματα' }).click();
   await lp.getByText('Δεν βρήκα καθαρές γωνίες.', { exact: false }).waitFor();
