@@ -293,6 +293,31 @@ async function webFlow(page, files) {
 
   step('άλλα έγγραφα: αρχείο, τίτλος από πρόταση, σημείωση');
   const otherDocs = page.locator('section:has-text("Άλλα έγγραφα")');
+  // η καρτέλα δεν γράφεται (π.χ. γεμάτη συσκευή): μήνυμα, τίποτα μισό στη λίστα, κανένα ορφανό αρχείο
+  const storedFiles = () => page.evaluate(() => new Promise((res, rej) => { const r = indexedDB.open('manuals-v1'); r.onerror = () => rej(r.error); r.onsuccess = () => { const c = r.result.transaction('blobs').objectStore('blobs').count(); c.onsuccess = () => { res(c.result); r.result.close(); }; }; }));
+  const filesBefore = await storedFiles();
+  const addDoc = () => otherDocs.locator('label:has-text("Αρχείο") input[type=file]').setInputFiles(files.receipt);
+  const whileFull = async (methods, run) => {
+    await page.evaluate((list) => {
+      window.__real = Object.fromEntries(list.map((m) => [m, IDBObjectStore.prototype[m]]));
+      for (const m of list) IDBObjectStore.prototype[m] = function (...a) { if (this.name === (m === 'put' ? 'items' : 'blobs')) throw new DOMException('full', 'QuotaExceededError'); return window.__real[m].apply(this, a); };
+    }, methods);
+    try { await run(); } finally { await page.evaluate(() => Object.assign(IDBObjectStore.prototype, window.__real)); }
+  };
+  const refused = page.getByText('Η αποθήκευση απέτυχε.', { exact: false });
+  await whileFull(['put'], async () => { await addDoc(); await refused.waitFor(); });
+  assert.equal(await otherDocs.getByRole('listitem').count(), 0);
+  assert.equal(await storedFiles(), filesBefore);
+  // αποτυγχάνει και το καθάρισμα: τα αρχεία φεύγουν στο επόμενο σβήσιμο
+  await whileFull(['put', 'delete'], async () => { await addDoc(); await refused.nth(1).waitFor(); });
+  assert.ok(await storedFiles() > filesBefore);
+  await addDoc();
+  await page.getByRole('dialog', { name: 'Στοιχεία εγγράφου' }).getByRole('button', { name: 'Τέλος' }).click();
+  await otherDocs.getByRole('button', { name: /^Διαγραφή αρχείου/ }).click();
+  await otherDocs.getByRole('button', { name: 'Σίγουρα;' }).click();
+  await otherDocs.getByRole('listitem').waitFor({ state: 'detached' });
+  for (let k = 0; k < 40 && await storedFiles() !== filesBefore; k++) await page.waitForTimeout(50);
+  assert.equal(await storedFiles(), filesBefore);
   await otherDocs.locator('label:has-text("Αρχείο") input[type=file]').setInputFiles(files.receipt);
   // μόλις μπει, ανοίγουν τα «Στοιχεία εγγράφου»: τίτλος από πρόταση, σημείωση
   const docSheet = page.getByRole('dialog', { name: 'Στοιχεία εγγράφου' });
@@ -572,6 +597,7 @@ async function webFlow(page, files) {
   await page.getByRole('link', { name: /Σπίτι/ }).click();
   const attention = page.getByRole('region', { name: 'Θέλουν προσοχή' });
   await attention.getByText('Το ασφαλιστήριο λήγει σε 20 ημέρες').waitFor();
+  assert.equal(await attention.locator('.text-bad').count(), 0);                                    // κόκκινο μόνο όταν περάσει η προθεσμία
   await shot('74-attention', page);
   await attention.getByText('Απομένουν 6 ημέρες για να ειδοποιήσεις την ασφαλιστική.').click();           // φαίνεται και στη Βιβλιοθήκη
   await page.getByRole('button', { name: 'Την ειδοποίησα σήμερα' }).click();
@@ -1166,7 +1192,7 @@ async function iosFlow(files) {
         if (plugin === 'DocumentScanner' && method === 'isSupported') return { supported: true };
         if (plugin === 'DocumentScanner' && method === 'scan') return { cancelled: false, pages: [window.__mockScanPage], pageCount: 2, pdf: o.pdf ? window.__mockScanPdf : null };
         // OCR της Apple (Vision): γραμμές με ύψος· εδώ οι πραγματικές γραμμές του εξωφύλλου Olight από iPhone
-        if (plugin === 'PhotoCorners') return { corners: window.__mockCorners ?? null };
+        if (plugin === 'PhotoCorners') return { corners: (await window.__mockCorners) ?? null };
         if (plugin === 'ProductReader' && method === 'status') return { ios: '27.2', device: 'iPhone14,2', xcode: '2720', sdk: 'iphoneos27.2', ai: 'deviceNotEligible' };
         if (plugin === 'ProductReader' && method === 'read') return { lines: window.__mockLines ?? [], ocrMs: 300, ai: null, aiMs: 0, aiStatus: 'deviceNotEligible', aiError: null };
         // CapacitorHttp (native): oEmbed του YouTube και η μικρογραφία του
@@ -1769,9 +1795,25 @@ async function iosFlow(files) {
     return [at(0.03, 0.03), at(0.85, 0.03), at(0.03, 0.85), at(0.97, 0.97), at(0.15, 0.97), at(0.97, 0.15)];
   });
   assert.deepEqual(colours, ['κόκκινο', 'κόκκινο', 'κόκκινο', 'μπλε', 'μπλε', 'μπλε']);              // καθόλου γκρι φόντο στις άκρες
-  await lp.evaluate(() => { window.__mockCorners = null; });
+  await lp.evaluate(() => { const old = window.__mockCorners; window.__mockCorners = new Promise((r) => { window.__answerCorners = () => r(old); }); });
   await lp.getByRole('button', { name: 'Αλλαγή φωτογραφίας' }).click();
   await lp.getByRole('button', { name: 'Όρια φωτογραφίας' }).click();
+  const topLeft = lp.getByRole('button', { name: 'Πάνω αριστερή γωνία' });
+  const spot = () => topLeft.getAttribute('style');
+  await lp.getByRole('figure', { name: 'Ισιωμένη φωτογραφία' }).waitFor();
+  await lp.getByRole('button', { name: 'Αυτόματα' }).click();
+  await topLeft.press('ArrowRight');                                                                 // ο χρήστης πρόλαβε την απάντηση
+  const moved = await spot();
+  await lp.evaluate(() => window.__answerCorners());
+  await lp.waitForTimeout(300);
+  assert.equal(await spot(), moved);
+  // απλό πάτημα χωρίς σύρσιμο δεν ακυρώνει την εύρεση
+  await lp.evaluate(() => { window.__mockCorners = new Promise((r) => { window.__answerCorners = () => r([{ x: 0.3, y: 0.3 }, { x: 0.8, y: 0.2 }, { x: 0.8, y: 0.8 }, { x: 0.2, y: 0.8 }]); }); });
+  await lp.getByRole('button', { name: 'Αυτόματα' }).click();
+  await topLeft.click();
+  await lp.evaluate(() => window.__answerCorners());
+  await lp.waitForFunction(() => /left: 30%/.test(document.querySelector('[aria-label="Πάνω αριστερή γωνία"]').getAttribute('style')));
+  await lp.evaluate(() => { window.__mockCorners = null; });
   await lp.getByRole('button', { name: 'Αυτόματα' }).click();
   await lp.getByText('Δεν βρήκα καθαρές γωνίες.', { exact: false }).waitFor();
   await lp.getByRole('dialog').getByRole('button', { name: 'Κλείσιμο' }).click();
@@ -1871,6 +1913,7 @@ async function iosFlow(files) {
   await itemMenu(wp);
   await wp.waitForTimeout(300);
   await shot('73-item-menu', wp);
+  assert.match(await wp.getByRole('button', { name: 'Δεν το έχω πια' }).evaluate((b) => document.getElementById(b.getAttribute('aria-describedby')).textContent), /Το ιστορικό μένει/);
   await wp.getByRole('button', { name: 'Επισκευή ή αλλαγή;' }).click();
   const choice = wp.getByRole('dialog');
   assert.equal(await choice.getByRole('region', { name: 'Σύγκριση' }).count(), 0);                      // χωρίς προσφορά δεν συγκρίνει

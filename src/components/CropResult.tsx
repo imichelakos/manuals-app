@@ -12,7 +12,7 @@ export function CropResult({ photo, corners }: { photo: Pixels; corners: Corners
       if (!c) return;
       const flat = flatten(photo, corners, 420);
       c.width = flat.width; c.height = flat.height;
-      c.getContext('2d')!.drawImage(flat, 0, 0);
+      c.getContext('2d')?.drawImage(flat, 0, 0); // χωρίς καμβά (π.χ. έλλειψη μνήμης) απλώς δεν φαίνεται
     });
     return () => cancelAnimationFrame(frame);
   }, [photo, corners]);
