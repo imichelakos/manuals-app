@@ -19,6 +19,7 @@ class AppViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(PdfReaderPlugin())  // ανάγνωση PDF (PDFKit) για την εισαγωγή στη σάρωση
         bridge?.registerPluginInstance(DocumentScannerPlugin())  // σαρωτής εγγράφων του iOS (VisionKit)
         bridge?.registerPluginInstance(ProductReaderPlugin())  // αναγνώριση προϊόντος στη συσκευή (Vision + Apple Foundation Models)
+        bridge?.registerPluginInstance(PhotoCornersPlugin())  // γωνίες αντικειμένου για τα «Όρια φωτογραφίας» (Vision)
         bridge?.registerPluginInstance(QrScannerPlugin())  // ζωντανή σάρωση QR (VisionKit DataScanner)
         bridge?.registerPluginInstance(FilePreviewPlugin())  // προβολή αρχείων μέσα στην εφαρμογή (QuickLook)
         bridge?.registerPluginInstance(PdfDownloadPlugin())  // κατέβασμα PDF χωρίς CORS, με πρόοδο και ακύρωση

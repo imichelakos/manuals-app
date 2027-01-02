@@ -1156,8 +1156,15 @@ const IT: Record<string, string> = {
   'Κάτω αριστερή γωνία': 'Angolo in basso a sinistra',
   'Κάτω δεξιά γωνία': 'Angolo in basso a destra',
   'Η φωτογραφία δεν άνοιξε.': 'Impossibile aprire la foto.',
-  'Σύρε τις γωνίες. Η αρχική φωτογραφία μένει, για να μπορείς να αλλάξεις τα όρια και αργότερα.': 'Trascina gli angoli. La foto originale resta, così puoi cambiare il ritaglio anche dopo.',
   'Περιστροφή': 'Ruota',
   'Ολόκληρη': 'Foto intera',
+  'Το εγχειρίδιο υπήρχε ήδη σε ίδιο προϊόν και μπήκε κι εδώ': 'Un prodotto identico aveva già il manuale: è stato aggiunto anche qui',
+  'Το εγχειρίδιο μπήκε και σε {n} ίδιο προϊόν': 'Il manuale è stato aggiunto anche a {n} prodotto identico',
+  'Το εγχειρίδιο μπήκε και σε {n} ίδια προϊόντα': 'Il manuale è stato aggiunto anche a {n} prodotti identici',
+  'Δεν βρήκα καθαρές γωνίες. Βάλε τες με το χέρι.': 'Nessun angolo chiaro trovato. Posizionali a mano.',
+  'Βρήκα τις γωνίες. Διόρθωσέ τες αν χρειάζεται: ό,τι είναι μέσα θα ισιώσει.': 'Angoli trovati. Correggili se serve: tutto ciò che è dentro verrà raddrizzato.',
+  'Βάλε κάθε γωνία πάνω στο αντικείμενο: ό,τι είναι μέσα θα ισιώσει. Η αρχική φωτογραφία μένει.': 'Metti ogni angolo sull’oggetto: tutto ciò che è dentro verrà raddrizzato. La foto originale resta.',
+  'Αυτόματα': 'Automatico',
+  'Υπάρχει σε ίδιο προϊόν: βάλ’ το κι εδώ': 'Un prodotto identico ce l’ha già: aggiungilo qui',
 };
 export default IT;

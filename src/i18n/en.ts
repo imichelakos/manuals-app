@@ -1156,8 +1156,15 @@ const EN: Record<string, string> = {
   'Κάτω αριστερή γωνία': 'Bottom left corner',
   'Κάτω δεξιά γωνία': 'Bottom right corner',
   'Η φωτογραφία δεν άνοιξε.': 'The photo could not be opened.',
-  'Σύρε τις γωνίες. Η αρχική φωτογραφία μένει, για να μπορείς να αλλάξεις τα όρια και αργότερα.': 'Drag the corners. The original photo is kept, so you can change the crop later.',
   'Περιστροφή': 'Rotate',
   'Ολόκληρη': 'Whole photo',
+  'Το εγχειρίδιο υπήρχε ήδη σε ίδιο προϊόν και μπήκε κι εδώ': 'An identical product already had the manual, so it was added here too',
+  'Το εγχειρίδιο μπήκε και σε {n} ίδιο προϊόν': 'The manual was also added to {n} identical product',
+  'Το εγχειρίδιο μπήκε και σε {n} ίδια προϊόντα': 'The manual was also added to {n} identical products',
+  'Δεν βρήκα καθαρές γωνίες. Βάλε τες με το χέρι.': 'No clear corners found. Place them by hand.',
+  'Βρήκα τις γωνίες. Διόρθωσέ τες αν χρειάζεται: ό,τι είναι μέσα θα ισιώσει.': 'Corners found. Adjust them if needed: everything inside will be straightened.',
+  'Βάλε κάθε γωνία πάνω στο αντικείμενο: ό,τι είναι μέσα θα ισιώσει. Η αρχική φωτογραφία μένει.': 'Place each corner on the object: everything inside will be straightened. The original photo is kept.',
+  'Αυτόματα': 'Auto',
+  'Υπάρχει σε ίδιο προϊόν: βάλ’ το κι εδώ': 'An identical product has it: add it here too',
 };
 export default EN;

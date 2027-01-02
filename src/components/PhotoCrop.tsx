@@ -1,13 +1,19 @@
-/** Όρια φωτογραφίας: σύρσιμο γωνιών ή όλου του πλαισίου, περιστροφή. Με πληκτρολόγιο, βελάκια πάνω σε κάθε γωνία. */
+/**
+ * Όρια φωτογραφίας: τέσσερις γωνίες που σέρνονται ανεξάρτητα, σύρσιμο όλου του σχήματος, περιστροφή. Το περιεχόμενο ισιώνει σε
+ * ορθογώνιο (domain/crop). Στο iPhone οι γωνίες βρίσκονται μόνες τους την πρώτη φορά. Με πληκτρολόγιο, βελάκια σε κάθε γωνία.
+ */
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { dragCorner, moveCrop, turnRight, WHOLE, type Corner, type Crop } from '@/domain/crop';
+import { dragCorner, moveCrop, turnRight, WHOLE, type Crop } from '@/domain/crop';
 import { drawTurned } from '@/services/image';
+import { findCorners, photoCornersAvailable } from '@/services/photoCorners';
 import { t } from '@/i18n';
 import { Sheet } from './Sheet';
+import { toast } from './Toast';
 
 const STEP = 0.02;
 const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-STEP, 0], ArrowRight: [STEP, 0], ArrowUp: [0, -STEP], ArrowDown: [0, STEP] };
 const pct = (n: number) => `${n * 100}%`;
+const CORNER_LABELS = () => [t('Πάνω αριστερή γωνία'), t('Πάνω δεξιά γωνία'), t('Κάτω δεξιά γωνία'), t('Κάτω αριστερή γωνία')];
 
 export function PhotoCrop({ photo, crop: initial, busy, onSave, onClose }: {
   /** ολόκληρη η φωτογραφία */ photo: Blob; crop?: Crop; busy: boolean; onSave: (c: Crop) => void; onClose: () => void;
@@ -15,7 +21,10 @@ export function PhotoCrop({ photo, crop: initial, busy, onSave, onClose }: {
   const [crop, setCrop] = useState<Crop>(initial ?? WHOLE);
   const [failed, setFailed] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const start = useRef<{ x: number; y: number; from: Crop; corner: Corner | null } | null>(null);
+  const start = useRef<{ x: number; y: number; from: Crop; corner: number | null } | null>(null);
+  // μόλις ο χρήστης αγγίξει κάτι, μια αργοπορημένη αυτόματη εύρεση δεν του αλλάζει τις γωνίες
+  const touched = useRef(!!initial);
+  const [auto, setAuto] = useState(false);
   const { turn } = crop;
   useEffect(() => {
     let on = true;
@@ -28,8 +37,22 @@ export function PhotoCrop({ photo, crop: initial, busy, onSave, onClose }: {
     return () => { on = false; };
   }, [photo, turn]);
 
-  const down = (e: PointerEvent, corner: Corner | null) => {
+  useEffect(() => {
+    if (touched.current) return;
+    let on = true;
+    findCorners(photo, 0).then((corners) => { if (on && corners && !touched.current) { setCrop({ turn: 0, corners }); setAuto(true); } }, () => {});
+    return () => { on = false; };
+  }, [photo]);
+  const edit = (fn: (c: Crop) => Crop) => { touched.current = true; setAuto(false); setCrop(fn); };
+  const findAgain = async () => {
+    touched.current = true;
+    const corners = await findCorners(photo, turn).catch(() => null);
+    if (corners) { setCrop({ turn, corners }); setAuto(true); } else toast(t('Δεν βρήκα καθαρές γωνίες. Βάλε τες με το χέρι.'), 'error');
+  };
+
+  const down = (e: PointerEvent, corner: number | null) => {
     if (!e.isPrimary) return;
+    touched.current = true;
     e.stopPropagation();
     e.currentTarget.setPointerCapture(e.pointerId);
     start.current = { x: e.clientX, y: e.clientY, from: crop, corner };
@@ -38,44 +61,42 @@ export function PhotoCrop({ photo, crop: initial, busy, onSave, onClose }: {
     const s = start.current, box = canvas.current?.getBoundingClientRect();
     if (!s || !box?.width) return;
     const dx = (e.clientX - s.x) / box.width, dy = (e.clientY - s.y) / box.height;
-    setCrop(s.corner ? dragCorner(s.from, s.corner, dx, dy) : moveCrop(s.from, dx, dy));
+    // null: το σχήμα θα διπλωνόταν — μένει η τελευταία σωστή θέση
+    edit((c) => (s.corner === null ? moveCrop(s.from, dx, dy) : dragCorner(s.from, s.corner, dx, dy) ?? c));
   };
   const up = () => { start.current = null; };
-  const keys = (e: KeyboardEvent, corner: Corner) => {
+  const keys = (e: KeyboardEvent, corner: number) => {
     const d = ARROWS[e.key];
-    if (d) { e.preventDefault(); setCrop((c) => dragCorner(c, corner, d[0], d[1])); }
+    if (d) { e.preventDefault(); edit((c) => dragCorner(c, corner, d[0], d[1]) ?? c); }
   };
-  const corners: [Corner, string, string][] = [
-    ['nw', t('Πάνω αριστερή γωνία'), 'left-0 top-0 -translate-x-1/2 -translate-y-1/2'], ['ne', t('Πάνω δεξιά γωνία'), 'right-0 top-0 translate-x-1/2 -translate-y-1/2'],
-    ['sw', t('Κάτω αριστερή γωνία'), 'bottom-0 left-0 -translate-x-1/2 translate-y-1/2'], ['se', t('Κάτω δεξιά γωνία'), 'bottom-0 right-0 translate-x-1/2 translate-y-1/2'],
-  ];
+  const points = crop.corners.map((p) => `${p.x * 100},${p.y * 100}`).join(' '), labels = CORNER_LABELS();
   return (
     <Sheet title={t('Όρια φωτογραφίας')} onClose={onClose}
       footer={<button type="button" className="btn btn-primary w-full" disabled={busy || failed} onClick={() => onSave(crop)}>{busy ? t('Αποθήκευση…') : t('Αποθήκευση')}</button>}>
       {failed ? <p className="py-6 text-center text-ink-2">{t('Η φωτογραφία δεν άνοιξε.')}</p> : (
         <>
-          <p className="text-[14px] leading-snug text-ink-2">{t('Σύρε τις γωνίες. Η αρχική φωτογραφία μένει, για να μπορείς να αλλάξεις τα όρια και αργότερα.')}</p>
+          <p className="text-[14px] leading-snug text-ink-2">{auto ? t('Βρήκα τις γωνίες. Διόρθωσέ τες αν χρειάζεται: ό,τι είναι μέσα θα ισιώσει.') : t('Βάλε κάθε γωνία πάνω στο αντικείμενο: ό,τι είναι μέσα θα ισιώσει. Η αρχική φωτογραφία μένει.')}</p>
           {/* περιθώριο όσο μισή λαβή: οι γωνίες στην άκρη της εικόνας πιάνονται ολόκληρες */}
           <div className="flex justify-center px-5 py-6">
             <div className="relative select-none">
               <canvas ref={canvas} className="block max-h-[50dvh] max-w-full" />
-              <div className="absolute inset-0 overflow-hidden" aria-hidden="true">
-                <div className="absolute shadow-[0_0_0_9999px_rgba(0,0,0,0.55)]" style={{ left: pct(crop.x), top: pct(crop.y), width: pct(crop.w), height: pct(crop.h) }} />
-              </div>
-              <div className="absolute touch-none cursor-move border-2 border-white" style={{ left: pct(crop.x), top: pct(crop.y), width: pct(crop.w), height: pct(crop.h) }}
-                onPointerDown={(e) => down(e, null)} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
-                {corners.map(([c, label, at]) => (
-                  <button key={c} type="button" aria-label={label} className={`absolute flex size-11 touch-none items-center justify-center ${at} ${c === 'nw' || c === 'se' ? 'cursor-nwse-resize' : 'cursor-nesw-resize'}`}
-                    onPointerDown={(e) => down(e, c)} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={(e) => keys(e, c)}>
-                    <span className="size-5 rounded-full border-2 border-white bg-accent shadow-card" />
-                  </button>
-                ))}
-              </div>
+              <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 size-full" aria-hidden="true">
+                <path d={`M0 0H100V100H0Z M${points.replaceAll(' ', 'L')}Z`} fillRule="evenodd" fill="rgb(0 0 0 / 0.55)" />
+                <polygon points={points} fill="transparent" stroke="#fff" strokeWidth="2" vectorEffect="non-scaling-stroke" className="touch-none cursor-move"
+                  onPointerDown={(e) => down(e, null)} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />
+              </svg>
+              {crop.corners.map((p, c) => (
+                <button key={c} type="button" aria-label={labels[c]} className="absolute flex size-11 -translate-x-1/2 -translate-y-1/2 touch-none cursor-grab items-center justify-center" style={{ left: pct(p.x), top: pct(p.y) }}
+                  onPointerDown={(e) => down(e, c)} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={(e) => keys(e, c)}>
+                  <span className="size-5 rounded-full border-2 border-white bg-accent shadow-card" />
+                </button>
+              ))}
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-2.5">
-            <button type="button" className="btn btn-plain" onClick={() => setCrop(turnRight)}>{t('Περιστροφή')}</button>
-            <button type="button" className="btn btn-plain" onClick={() => setCrop(WHOLE)}>{t('Ολόκληρη')}</button>
+          <div className="flex gap-2.5">
+            <button type="button" className="btn btn-plain flex-1 px-2" onClick={() => edit(turnRight)}>{t('Περιστροφή')}</button>
+            <button type="button" className="btn btn-plain flex-1 px-2" onClick={() => edit(() => WHOLE)}>{t('Ολόκληρη')}</button>
+            {photoCornersAvailable && <button type="button" className="btn btn-plain flex-1 px-2" onClick={() => void findAgain()}>{t('Αυτόματα')}</button>}
           </div>
         </>
       )}

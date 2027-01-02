@@ -8,6 +8,7 @@ import { updateItem, useItems } from '@/data/library';
 import { t } from '@/i18n';
 import { useRooms } from '@/data/rooms';
 import { AutoField } from '@/components/controls';
+import { shareManual } from '@/components/shareManual';
 import { RoomSelect } from '@/components/RoomSelect';
 import { FieldSuggestions } from './ReceiptReading';
 import { SerialScan } from './SerialScan';
@@ -64,7 +65,7 @@ function DetailsForm({ item, serials, onDone }: { item: Item; serials?: string[]
     <div>
       <label className="label" htmlFor={`d-${key}`}>{label}</label>
       <AutoField id={`d-${key}`} value={item[key]} className={`input ${extra?.mono ? 'mono' : ''}`} placeholder={extra?.placeholder}
-        autoComplete="off" spellCheck={!extra?.mono && !extra?.code} onCommit={(v) => set({ [key]: v.trim() })} />
+        autoComplete="off" spellCheck={!extra?.mono && !extra?.code} onCommit={(v) => void updateItem(item.id, (c) => ({ ...c, [key]: v.trim() })).then(() => (key === 'brand' || key === 'model' ? shareManual([item.id]) : undefined))} />
     </div>
   );
   return (

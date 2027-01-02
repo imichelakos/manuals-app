@@ -5,17 +5,20 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Attachment, AttachmentKind, Item } from '@/domain/model';
 import { blobIdsOf, hasDigitalManual } from '@/domain/model';
+import { manualSharing } from '@/domain/twins';
 import { checkReceipt } from '@/domain/receiptHints';
 import { receiptFields, type ReceiptFields, type ReceiptSource } from '@/domain/receiptFields';
 import { today } from '@/domain/dates';
 import { updateItem, useItems } from '@/data/library';
 import { clearHandoff, doneShared, peekHandoff } from '@/data/sharedInbox';
 import { blobStore } from '@/data/blobs';
+import { dropFiles } from '@/data/records';
 import { readReceipt } from '@/services/receiptReader';
 import { useFileViewer } from '@/components/FileViewer';
 import { t } from '@/i18n';
 import { AutoField, ConfirmDelete, DOC_TYPES, FilePick } from '@/components/controls';
 import { Sheet } from '@/components/Sheet';
+import { shareManual } from '@/components/shareManual';
 import { toast } from '@/components/Toast';
 import { IconCamera, IconCheck, IconPencil, IconRecycle, IconSearch, IconUpload } from '@/components/icons';
 import { FileRow, storeFiles } from '@/components/FileRow';
@@ -28,12 +31,13 @@ import { getSettings, lastCurrency } from '@/data/settings';
 export async function addFiles(itemId: string, files: File[], kind: AttachmentKind, origin: Attachment['origin'], sourceUrl?: string): Promise<Attachment[]> {
   const added = await storeFiles(files, { kind, origin, sourceUrl, fallbackName: kind === 'receipt' ? t('Παραστατικό') : t('Εγχειρίδιο') });
   if (added.length) await updateItem(itemId, (c) => ({ ...c, attachments: [...c.attachments, ...added] }));
+  if (added.length && kind === 'manual') await shareManual([itemId]);
   return added;
 }
 
 async function removeAttachment(itemId: string, a: Attachment) {
   await updateItem(itemId, (c) => ({ ...c, attachments: c.attachments.filter((x) => x.id !== a.id) }));
-  await blobStore.remove(blobIdsOf(a));
+  await dropFiles(blobIdsOf(a));
 }
 
 /** τίτλοι που προτείνονται για συμπληρωματικά έγγραφα (μέχρι να γράψει ο χρήστης δικό του) */
@@ -110,7 +114,9 @@ function DocDetails({ itemId, a, onClose }: { itemId: string; a: Attachment; onC
 
 export function ManualSection({ item, onFind }: { item: Item; onFind: () => void }) {
   const manuals = item.attachments.filter((a) => a.kind === 'manual');
-  const has = hasDigitalManual(item);
+  const has = hasDigitalManual(item), items = useItems();
+  // υπάρχει ήδη σε ίδιο προϊόν (π.χ. μπήκε πριν από αυτό, ή ο χρήστης το αναίρεσε): δεν χρειάζεται νέα εύρεση
+  const inTwin = !has && manualSharing(item, items).length > 0;
   const recycled = item.paper === 'recycled';
   const setPaper = (paper: Item['paper']) => void updateItem(item.id, (c) => ({ ...c, paper }));
   return (
@@ -121,7 +127,12 @@ export function ManualSection({ item, onFind }: { item: Item; onFind: () => void
       ) : (
         <p className="mt-2 text-[15px] leading-relaxed text-ink-2">{t('Δεν έχεις ακόμη το ψηφιακό. Βρες το και κράτα το εδώ, για να μη χρειάζεσαι το χαρτί.')}</p>
       )}
-      <button type="button" className={`btn mt-3 w-full ${has ? 'btn-plain' : 'btn-primary'}`} onClick={onFind}>
+      {inTwin && (
+        <button type="button" className="btn btn-primary mt-3 w-full" onClick={() => void shareManual([item.id])}>
+          <IconCheck className="text-xl" />{t('Υπάρχει σε ίδιο προϊόν: βάλ’ το κι εδώ')}
+        </button>
+      )}
+      <button type="button" className={`btn mt-3 w-full ${has || inTwin ? 'btn-plain' : 'btn-primary'}`} onClick={onFind}>
         <IconSearch className="text-xl" />{has ? t('Προσθήκη ή αναζήτηση άλλου') : t('Βρες το ψηφιακό εγχειρίδιο')}
       </button>
 

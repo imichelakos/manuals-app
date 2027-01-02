@@ -10,7 +10,7 @@ import { dialable, policyState, type Policy } from '@/domain/policy';
 import { today } from '@/domain/dates';
 import { amountInput, COMMON_CURRENCIES, DEFAULT_CURRENCY, parseAmount } from '@/domain/currency';
 import { addPolicy, deletePolicy, updatePolicy, usePolicies } from '@/data/policies';
-import { blobStore } from '@/data/blobs';
+import { dropFiles } from '@/data/records';
 import { remindersSupported } from '@/data/reminderRuntime';
 import { lastCurrency, setSettings, useSettings } from '@/data/settings';
 import { fmtDate, fmtMoney, t, tn } from '@/i18n';
@@ -164,7 +164,7 @@ function PolicyFiles({ p }: { p: Policy }) {
   };
   const remove = async (a: Attachment) => {
     await updatePolicy(p.id, (c) => ({ ...c, attachments: c.attachments.filter((x) => x.id !== a.id) }));
-    await blobStore.remove(blobIdsOf(a));
+    await dropFiles(blobIdsOf(a));
   };
   return (
     <div className="mt-4">

@@ -24,6 +24,7 @@
 		7A51C0142F00000100C10AD5 /* DocumentScannerPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A51C0132F00000100C10AD5 /* DocumentScannerPlugin.swift */; };
 		7A51C0162F00000100C10AD5 /* ProductReaderPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A51C0152F00000100C10AD5 /* ProductReaderPlugin.swift */; };
 		7A51C0182F00000100C10AD5 /* QrScannerPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A51C0172F00000100C10AD5 /* QrScannerPlugin.swift */; };
+		7A51C0A22F00000100C10AD5 /* PhotoCornersPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A51C0A12F00000100C10AD5 /* PhotoCornersPlugin.swift */; };
 		7A51C01A2F00000100C10AD5 /* FilePreviewPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A51C0192F00000100C10AD5 /* FilePreviewPlugin.swift */; };
 		7A51C01C2F00000100C10AD5 /* CloseOnBackground.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A51C01B2F00000100C10AD5 /* CloseOnBackground.swift */; };
 		7A51C01E2F00000100C10AD5 /* PdfDownloadPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A51C01D2F00000100C10AD5 /* PdfDownloadPlugin.swift */; };
@@ -86,6 +87,7 @@
 		7A51C0132F00000100C10AD5 /* DocumentScannerPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentScannerPlugin.swift; sourceTree = "<group>"; };
 		7A51C0152F00000100C10AD5 /* ProductReaderPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductReaderPlugin.swift; sourceTree = "<group>"; };
 		7A51C0172F00000100C10AD5 /* QrScannerPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QrScannerPlugin.swift; sourceTree = "<group>"; };
+		7A51C0A12F00000100C10AD5 /* PhotoCornersPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoCornersPlugin.swift; sourceTree = "<group>"; };
 		7A51C0192F00000100C10AD5 /* FilePreviewPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilePreviewPlugin.swift; sourceTree = "<group>"; };
 		7A51C01B2F00000100C10AD5 /* CloseOnBackground.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloseOnBackground.swift; sourceTree = "<group>"; };
 		7A51C01D2F00000100C10AD5 /* PdfDownloadPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PdfDownloadPlugin.swift; sourceTree = "<group>"; };
@@ -154,6 +156,7 @@
 				7A51C0132F00000100C10AD5 /* DocumentScannerPlugin.swift */,
 				7A51C0152F00000100C10AD5 /* ProductReaderPlugin.swift */,
 				7A51C0172F00000100C10AD5 /* QrScannerPlugin.swift */,
+				7A51C0A12F00000100C10AD5 /* PhotoCornersPlugin.swift */,
 				7A51C0192F00000100C10AD5 /* FilePreviewPlugin.swift */,
 				7A51C01B2F00000100C10AD5 /* CloseOnBackground.swift */,
 				7A51C01D2F00000100C10AD5 /* PdfDownloadPlugin.swift */,
@@ -324,6 +327,7 @@
 				7A51C0142F00000100C10AD5 /* DocumentScannerPlugin.swift in Sources */,
 				7A51C0162F00000100C10AD5 /* ProductReaderPlugin.swift in Sources */,
 				7A51C0182F00000100C10AD5 /* QrScannerPlugin.swift in Sources */,
+				7A51C0A22F00000100C10AD5 /* PhotoCornersPlugin.swift in Sources */,
 				7A51C01A2F00000100C10AD5 /* FilePreviewPlugin.swift in Sources */,
 				7A51C01C2F00000100C10AD5 /* CloseOnBackground.swift in Sources */,
 				7A51C01E2F00000100C10AD5 /* PdfDownloadPlugin.swift in Sources */,

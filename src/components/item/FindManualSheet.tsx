@@ -18,6 +18,7 @@ import { rememberSearch } from '@/data/sharedInbox';
 import { downloadPdf, pageDownloadSupported, type DownloadProgress } from '@/services/download';
 import type { PdfLink } from '@/domain/pdfLinks';
 import { storeFile } from '@/services/files';
+import { shareManual } from '@/components/shareManual';
 import { makerQuery, makerSearchSupported } from '@/services/makerSearch';
 import { manualBrowserAvailable, searchManual } from '@/services/manualBrowser';
 import { languageName, t, userLanguages } from '@/i18n';
@@ -82,6 +83,7 @@ export function FindManualSheet({ item, autoQr = false, onClose }: { item: Item;
         const a = await storeFile(r.blob, { kind: 'manual', origin: 'download', name: r.name, sourceUrl: target });
         await updateItem(item.id, (c) => ({ ...c, attachments: [...c.attachments, a] }));
         setSaved(true);
+        await shareManual([item.id]);
       } catch { toast(t('Το αρχείο δεν αποθηκεύτηκε. Ίσως δεν υπάρχει ελεύθερος χώρος.'), 'error'); }
     } else if (r.reason === 'cancelled') {
       // ο χρήστης ακύρωσε: τίποτα άλλο

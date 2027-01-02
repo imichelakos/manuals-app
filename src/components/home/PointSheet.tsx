@@ -1,6 +1,6 @@
 /** Ένα σημείο του σπιτιού που πρέπει να βρίσκεται γρήγορα: τι είναι, σε ποιον χώρο, πού ακριβώς, και προαιρετικά φωτογραφία. */
 import { useState } from 'react';
-import { blobStore } from '@/data/blobs';
+import { dropFiles } from '@/data/records';
 import { updateFloor } from '@/data/floors';
 import type { Floor, HomePoint } from '@/domain/floor';
 import { blobIdsOf, newId, type Attachment } from '@/domain/model';
@@ -30,7 +30,7 @@ export function PointSheet({ floor, point, room, onClose }: { floor: Floor; poin
       points: next ? (f.points.some((x) => x.id === next.id) ? f.points.map((x) => (x.id === next.id ? next : x)) : [...f.points, next]) : f.points.filter((x) => x.id !== p.id),
       attachments: [...f.attachments.filter((a) => a.id !== old?.id), ...(added ? [added] : [])],
     }));
-    if (old) await blobStore.remove(blobIdsOf(old));
+    if (old) await dropFiles(blobIdsOf(old));
     onClose();
   };
   const save = async () => {

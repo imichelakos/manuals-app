@@ -11,6 +11,7 @@ import { displayName } from '@/domain/model';
 import { dateOrder, headerRow, importFields, planImport, suggestTargets, tableOf, type ColumnTarget, type DateOrder, type ImportField } from '@/domain/productImport';
 import { categoryById } from '@/domain/categories';
 import { fmtDate, fmtMoney, getLang, t, tn, userLanguages } from '@/i18n';
+import { shareManual } from '@/components/shareManual';
 import { FilePick, Segmented, Switch } from '@/components/controls';
 import { PageBack } from '@/components/PageBack';
 import { IconCheck, IconUpload } from '@/components/icons';
@@ -82,7 +83,7 @@ function Review({ source, onHeader, onAdded }: { source: Source; onHeader: (row:
   const found = dateOrder(dates), order = found ?? chosenOrder;
   const plan = planImport(table, library, { targets, order, currency, now, quantityLabel: t('Ποσότητα') });
   const items = again ? [...plan.items, ...plan.existing] : plan.items;
-  const save = async () => { setBusy(true); await addItems(items); onAdded(items.map((i) => i.id)); };
+  const save = async () => { setBusy(true); await addItems(items); await shareManual(items.map((i) => i.id)); onAdded(items.map((i) => i.id)); };
   const example = dates.find((d) => /^\d{1,2}\D\d{1,2}\D\d/.test(d));
   return (
     <div className="flex flex-col gap-4">
