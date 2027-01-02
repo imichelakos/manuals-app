@@ -6,6 +6,7 @@
  */
 import * as idb from './idb';
 import { isSealed, openBlob, sealBlob, type SealedBlob } from './codec';
+import { markFresh } from './freshBlobs';
 import { vaultKey } from './vault';
 
 export interface BlobStore {
@@ -19,7 +20,7 @@ export interface BlobStore {
 interface Plain { mime: string; data: ArrayBuffer }
 
 export const blobStore: BlobStore = {
-  async put(id, blob) { await idb.write('blobs', { put: [{ key: id, value: await sealBlob(vaultKey(), id, blob) }] }); },
+  async put(id, blob) { markFresh(id); await idb.write('blobs', { put: [{ key: id, value: await sealBlob(vaultKey(), id, blob) }] }); },
   async get(id) {
     const s = await idb.getOne<SealedBlob | Plain>('blobs', id);
     if (!s) return null;

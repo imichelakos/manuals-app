@@ -13,18 +13,19 @@ import Foundation
 /// Τα ονόματα έχουν πρόθεμα γιατί ένα όνομα εγγραφής δεν επιτρέπεται να αρχίζει με «_» (τα id μας μπορεί).
 ///
 /// Σφάλματα: κάθε απόρριψη έχει `code` από το λεξιλόγιο του SyncError (src/data/sync.ts).
-/// ΣΗΜ.: δεν έχει μεταγλωττιστεί ούτε τρέξει ακόμη σε συσκευή. Χρειάζεται το capability iCloud → CloudKit στο Xcode.
+/// ΣΗΜ.: δεν έχει τρέξει ακόμη σε συσκευή. Χρειάζεται το capability iCloud → CloudKit στο Xcode.
 @objc(ICloudSyncPlugin)
 public class ICloudSyncPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "ICloudSyncPlugin"
     public let jsName = "ICloudSync"
     public let pluginMethods: [CAPPluginMethod] = [
-        CAPPluginMethod(name: "status", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "account", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "pull", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "push", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "putBlob", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getBlob", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "removeBlobs", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "existingBlobs", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "createZones", returnType: CAPPluginReturnPromise),
     ]
 
@@ -38,10 +39,13 @@ public class ICloudSyncPlugin: CAPPlugin, CAPBridgedPlugin {
 
     // MARK: - Μέθοδοι προς το JavaScript
 
-    /// Υπάρχει διαθέσιμος λογαριασμός iCloud στη συσκευή;
-    @objc func status(_ call: CAPPluginCall) {
+    /// Το αναγνωριστικό του λογαριασμού iCloud για αυτό το container (όχι όνομα ή email)· null χωρίς διαθέσιμο λογαριασμό.
+    @objc func account(_ call: CAPPluginCall) {
         CKContainer.default().accountStatus { status, _ in
-            call.resolve(["available": status == .available])
+            guard status == .available else { call.resolve(["id": NSNull()]); return }
+            CKContainer.default().fetchUserRecordID { id, error in
+                if let id { call.resolve(["id": id.recordName]) } else { Self.reject(call, error ?? CKError(.notAuthenticated)) }
+            }
         }
     }
 
@@ -70,6 +74,13 @@ public class ICloudSyncPlugin: CAPPlugin, CAPBridgedPlugin {
                 // οι διαγραφές εγγραφών αγνοούνται: τα διαγραμμένα προϊόντα ταξιδεύουν ως «ταφόπλακες» μέσα στο JSON
                 call.resolve(["items": items, "cursor": Self.encodeToken(changes.changeToken), "more": changes.moreComing])
             } catch {
+                // επαναφορά του iCloud Keychain: κατά την Apple τα κρυπτογραφημένα δεδομένα χάνονται οριστικά και οι ζώνες
+                // πρέπει να σβηστούν, να ξαναγίνουν και να ξανανέβουν από τη συσκευή («Handle a User Keychain Reset»)
+                if Self.lostEncryption(error) {
+                    do { try await rebuildZones() } catch { Self.reject(call, error); return }
+                    call.resolve(["items": [String](), "cursor": "", "more": false])
+                    return
+                }
                 // η ζώνη δεν υπάρχει ακόμη: καμία συσκευή δεν έχει ανεβάσει τίποτα
                 if Self.code(of: error) == .zoneNotFound { call.resolve(["items": [String](), "cursor": "", "more": false]); return }
                 Self.reject(call, error)
@@ -150,6 +161,31 @@ public class ICloudSyncPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    /// Ποια από τα αρχεία υπάρχουν στο iCloud (χωρίς να κατέβουν).
+    @objc func existingBlobs(_ call: CAPPluginCall) {
+        guard let ids = call.getArray("ids", String.self) else { call.reject("ids", "failed"); return }
+        Task {
+            do {
+                var found: [String] = []
+                // έως 400 εγγραφές ανά αίτημα (CKError.Code.limitExceeded)
+                for start in stride(from: 0, to: ids.count, by: 200) {
+                    let part = Array(ids[start..<min(start + 200, ids.count)])
+                    let results = try await database.records(for: part.map { blobID($0) }, desiredKeys: [])
+                    for id in part {
+                        switch results[blobID(id)] {
+                        case .success: found.append(id)
+                        case .failure(let error) where !Self.isMissing(error): throw error
+                        default: break
+                        }
+                    }
+                }
+                call.resolve(["ids": found])
+            } catch {
+                if Self.isMissing(error) { call.resolve(["ids": [String]()]) } else { Self.reject(call, error) }
+            }
+        }
+    }
+
     /// Δημιουργεί ξανά τις δύο ζώνες. Καλείται ΜΟΝΟ όταν ο χρήστης ξανανοίγει ρητά τον συγχρονισμό αφού είχε σβήσει τα
     /// δεδομένα της εφαρμογής από το iCloud (userDeletedZone) — ποτέ αυτόματα.
     @objc func createZones(_ call: CAPPluginCall) {
@@ -160,6 +196,14 @@ public class ICloudSyncPlugin: CAPPlugin, CAPBridgedPlugin {
                 call.resolve()
             } catch { Self.reject(call, error) }
         }
+    }
+
+    /// Σβήνει και ξαναφτιάχνει τις ζώνες. Μόνο όταν τα δεδομένα τους δεν αποκρυπτογραφούνται πια.
+    private func rebuildZones() async throws {
+        let removed = try await database.modifyRecordZones(saving: [], deleting: [itemsZone, filesZone])
+        for (_, outcome) in removed.deleteResults { if case .failure(let error) = outcome, !Self.isMissing(error) { throw error } }
+        let created = try await database.modifyRecordZones(saving: [CKRecordZone(zoneID: itemsZone), CKRecordZone(zoneID: filesZone)], deleting: [])
+        for (_, outcome) in created.saveResults { if case .failure(let error) = outcome { throw error } }
     }
 
     // MARK: - Αποθήκευση
@@ -204,6 +248,14 @@ public class ICloudSyncPlugin: CAPPlugin, CAPBridgedPlugin {
         guard let ck = error as? CKError else { return nil }
         if ck.code == .partialFailure, let first = ck.partialErrorsByItemID?.values.first { return code(of: first) }
         return ck.code
+    }
+
+    /// Το iCloud Keychain του χρήστη επαναφέρθηκε: zoneNotFound ΚΑΙ CKErrorUserDidResetEncryptedDataKey. Και τα δύο, γιατί η
+    /// απάντηση σε αυτό είναι το σβήσιμο των ζωνών.
+    private static func lostEncryption(_ error: Error) -> Bool {
+        guard let ck = error as? CKError else { return false }
+        if ck.code == .zoneNotFound, ck.userInfo[CKErrorUserDidResetEncryptedDataKey] != nil { return true }
+        return ck.partialErrorsByItemID?.values.contains { lostEncryption($0) } ?? false
     }
 
     /// «Δεν υπάρχει»: η εγγραφή ή η ζώνη της.

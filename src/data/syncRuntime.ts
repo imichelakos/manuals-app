@@ -51,8 +51,11 @@ export async function syncNow(): Promise<void> {
   } catch (e) {
     const code = e instanceof SyncError ? e.code : 'failed';
     // ο χρήστης έσβησε τα δεδομένα της εφαρμογής από το iCloud: ο συγχρονισμός κλείνει και ΔΕΝ τα ξανανεβάζει μόνος του
-    if (code === 'remote-deleted') await memoStore.save({ ...EMPTY_MEMO, remoteDeleted: true });
-    setStatus({ kind: 'error', code, lastSync: (await memoStore.load()).lastSync });
+    const forget = (m: SyncMemo) => memoStore.save(m).catch(() => {}); // αν δεν γραφτεί, το ίδιο σφάλμα θα ξαναβγεί στον επόμενο κύκλο
+    if (code === 'remote-deleted') await forget({ ...EMPTY_MEMO, remoteDeleted: true });
+    // άλλος λογαριασμός iCloud: κλείνει· αν τον ξανανοίξει ο χρήστης, ξεκινά από την αρχή με τον νέο
+    if (code === 'account-changed') await forget({ ...EMPTY_MEMO });
+    setStatus({ kind: 'error', code, lastSync: code === 'remote-deleted' || code === 'account-changed' ? null : memo.lastSync });
   } finally {
     running = false;
     if (again) { again = false; schedule(1000); }
