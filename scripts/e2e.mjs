@@ -237,14 +237,28 @@ async function webFlow(page, files) {
     return d;
   };
   let cropBox = await openCrop();
-  const photoBox = await cropBox.locator('canvas').boundingBox();
+  const photoBox = await cropBox.locator('canvas').first().boundingBox();
   const centre = async (d, name) => { const b = await d.getByRole('button', { name }).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
   const dragTo = async (name, dx, dy) => { const [x, y] = await centre(cropBox, name); await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + dx / 2, y + dy / 2); await page.mouse.move(x + dx, y + dy); await page.mouse.up(); };
   const still = await centre(cropBox, 'Κάτω δεξιά γωνία');
+  const result = cropBox.getByRole('figure', { name: 'Ισιωμένη φωτογραφία' }).locator('canvas');
+  const wide = () => result.evaluate((c) => c.width / c.height);
+  const unhalved = await wide(), loupe = cropBox.locator('[data-loupe]');
+  { // όσο σέρνεται η γωνία φαίνεται ο φακός, απέναντι από το δάχτυλο· με το άφημα φεύγει
+    const [x, y] = await centre(cropBox, 'Πάνω αριστερή γωνία');
+    await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 40, y + 30);
+    await loupe.waitFor();
+    assert.ok((await loupe.boundingBox()).x > x + 60);
+    await shot('75-loupe', page);
+    await page.mouse.move(x, y); await page.mouse.up();
+    await loupe.waitFor({ state: 'detached' });
+  }
   await dragTo('Πάνω δεξιά γωνία', -photoBox.width / 2, 0);
   assert.deepEqual(await centre(cropBox, 'Κάτω δεξιά γωνία'), still);                                // κάθε γωνία μόνη της
   await shot('71-photo-crop', page);
   await dragTo('Κάτω δεξιά γωνία', -photoBox.width / 2, 0);
+  await page.waitForTimeout(100);
+  assert.ok(Math.abs((await wide()) / unhalved - 0.5) < 0.03);                                        // το αποτέλεσμα ακολουθεί, πριν την αποθήκευση
   let coverUrl = await page.locator('header img').getAttribute('src');
   await cropBox.getByRole('button', { name: 'Περιστροφή' }).click();
   await cropBox.getByRole('button', { name: 'Αποθήκευση' }).click();
@@ -252,7 +266,7 @@ async function webFlow(page, files) {
   const ratio = ([w, h]) => w / h;
   assert.ok(Math.abs(ratio(await coverSize()) - 2 / ratio(wholeSize)) < 0.05);                      // μισό πλάτος, γυρισμένο
   cropBox = await openCrop();                                                                         // τα όρια είναι όπως έμειναν, πάνω στην αρχική
-  const turned = await cropBox.locator('canvas').boundingBox();
+  const turned = await cropBox.locator('canvas').first().boundingBox();
   assert.ok(Math.abs((await centre(cropBox, 'Κάτω δεξιά γωνία'))[1] - (turned.y + turned.height / 2)) < 4);
   await cropBox.getByRole('button', { name: 'Ολόκληρη' }).click();
   coverUrl = await page.locator('header img').getAttribute('src');
@@ -1262,6 +1276,8 @@ async function iosFlow(files) {
   await shot('17-reminders', lp);
   await lp.getByRole('button', { name: '7 ημέρες πριν' }).click();                          // μία λιγότερη → ξανά «Άλλο»
   await lp.getByLabel('Ημέρες πριν από τη λήξη').waitFor();
+  await lp.getByLabel('Ημέρες πριν από τη λήξη').scrollIntoViewIfNeeded();
+  await shot('76-reminder-other', lp);
   assert.deepEqual(await lp.evaluate(() => JSON.parse(localStorage.getItem('manuals-settings-v1')).reminderDays), [60, 30, 14, 3]);
 
   // ---------- αγγλικά ----------

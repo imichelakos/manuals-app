@@ -46,12 +46,13 @@ export function ReminderSettings() {
               );
             })}
             {!full && (
-              <label className="chip gap-2 pr-2">
+              <label className="chip gap-2">
                 <span>{t('Άλλο')}</span>
                 <OtherNumber value={undefined} presets={chips} min={1} max={REMINDER_DAYS_MAX}
                   onChange={(n) => { if (n !== undefined) save([...reminderDays, n]); }}
-                  className="w-14 rounded-lg bg-surface-2 px-2 py-1 text-center text-base text-ink outline-hidden"
-                  label={t('Ημέρες πριν από τη λήξη')} placeholder={t('ημέρες')} />
+                  className="w-12 rounded-lg bg-surface-2 px-2 py-1 text-center text-base text-ink outline-hidden"
+                  label={t('Ημέρες πριν από τη λήξη')} placeholder="—" />
+                <span>{t('ημέρες')}</span>
               </label>
             )}
           </div>
